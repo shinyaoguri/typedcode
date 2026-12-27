@@ -2,16 +2,9 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { CLANG_BUNDLE_SIZE } from '../../code-runtime/src/origins.js';
-import {
-  EditorApp,
-  NEUTRAL_PATH,
-  appendToStoredTabContent,
-  listProofEntries,
-  tamperFirstContentChange,
-  writeZipVariant,
-} from './helpers/app.js';
+import { EditorApp, NEUTRAL_PATH, appendToStoredTabContent, listProofEntries, writeZipVariant } from './helpers/app.js';
 import {
   moveSecondEditOutOfBounds,
   RETIRED_EXAM_PACKAGE_PATH,
@@ -203,7 +196,7 @@ const SHOTS = [
   {
     file: '21-exam-gate-attestation-pending.png',
     caption:
-      'エディタ (試験モード): 試験開始ゲートで人間確認 (Turnstile) を先行取得している最中。ゲートの中に widget が出て、確認を待たずに開始できる旨の案内 (#236)。入口で選んだ問題パッケージが読み込まれている (#889)',
+      'エディタ (試験モード): 試験開始ゲートで人間確認 (Turnstile) を先行取得している最中。ゲートの中に widget (動くので灰色で塗っている) が出て、確認を待たずに開始できる旨の案内 (#236)。入口で選んだ問題パッケージが読み込まれている (#889)',
   },
   {
     file: '22-exam-gate-attestation-verified.png',
@@ -682,14 +675,80 @@ const SHOTS = [
 type ShotFile = (typeof SHOTS)[number]['file'];
 
 /**
- * 打つコード。verify-web-*.spec.ts 等と同じもの (括弧の自動補完で崩れないことが確かめてある)。
- * コマ撮りのため 1〜2 文字ずつ打つ。
+ * 打つコード。コマ撮りのため 1〜2 文字ずつ打つ。閉じ括弧は自動で入るものを使う。自分で `}` を打つと、行の字下げが戻るかが
+ * Monaco の色分けの進み具合で変わり、撮るたびに中身が違う (#1520)
  */
-const CODE = 'int main(void) {\n  return 0;\n}\n';
+const CODE = 'int main(void) {\nreturn 0;';
 const CHARS_PER_FRAME = 2;
 
 function out(file: ShotFile): string {
   return join(OUT, file);
+}
+
+/**
+ * 撮るたびに変わる値 (時計・ハッシュ・イベントの件数など)。場所を残して値だけを見えなくする。Playwright の `mask` は、
+ * ダイアログの背景のぼかしで値の縁が隠した範囲の外へにじみ、毎回違う画像になる (#1520)
+ */
+const VOLATILE_VALUES = [
+  '#titlebar-clock',
+  '#current-hash',
+  '#event-count',
+  '#author-sb-token',
+  '#author-token',
+  '#vp-overall-time',
+  '#status-fetched-at',
+  // Monaco の右端の帯。起動の後に描かれるかどうかが、撮るたびに変わる
+  '.decorationsOverviewRuler',
+].join(', ');
+
+async function hideVolatileValues(context: BrowserContext): Promise<void> {
+  await context.addInitScript((selector) => {
+    const sheet = new CSSStyleSheet();
+    // 件数は桁の幅でも後ろの項目を動かすので、幅も決める
+    sheet.replaceSync(
+      `:is(${selector}) { visibility: hidden !important; } #event-count { display: inline-block; width: 3em; }`
+    );
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }, VOLATILE_VALUES);
+}
+
+/** 続けて 2 回同じ画像になるまで撮り直す回数の上限 */
+const SHOOT_TRIES = 15;
+
+/** Monaco のカーソルは自前のタイマーで点滅し、Playwright の `animations` と `caret` では止まらない */
+const HIDE_CURSOR = '.monaco-editor .cursors-layer { visibility: hidden !important; }';
+
+/** 動き (枠の色の変化・重ね表示の出入り) が止まってから撮る。続けて撮った 2 枚が同じになれば止まっている (#1520) */
+async function shoot(target: Page | Locator, file: ShotFile, options: { fullPage?: boolean } = {}): Promise<void> {
+  const take = () => target.screenshot({ animations: 'disabled', style: HIDE_CURSOR, ...options });
+  let shot = await take();
+  for (let i = 0; i < SHOOT_TRIES; i++) {
+    const next = await take();
+    const settled = next.equals(shot);
+    shot = next;
+    if (settled) break;
+  }
+  writeFileSync(out(file), shot);
+}
+
+/** 撮るたびに変わる値が文の中にあって隠せないとき、その部分を決まった字に置き換える (#1520) */
+async function pinText(target: Locator, pattern: RegExp, fixed: string): Promise<void> {
+  await target.evaluate(
+    (root, { source, flags, fixed }) => {
+      const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        texts.currentNode.nodeValue = texts.currentNode.nodeValue!.replace(new RegExp(source, flags), fixed);
+      }
+    },
+    { source: pattern.source, flags: pattern.flags, fixed }
+  );
+}
+
+/** 開始の画面の人間確認が済むまで待つ。確認中の widget は動き続け、撮るたびに違う画像になる (#1520) */
+async function settleExamGate(page: Page): Promise<void> {
+  await new EditorApp(page)
+    .waitExamAttestation()
+    .catch(() => console.warn('[shots] 人間確認が済まなかったので、開始の画面をそのまま撮る'));
 }
 
 /**
@@ -734,7 +793,7 @@ function bundleWebp(frames: string[], dest: string): void {
 async function shootAuthorWelcome(page: Page, file: ShotFile): Promise<void> {
   await page.goto(authorUrl());
   await expect(page.locator('#author-root')).toHaveAttribute('data-workspace-state', 'welcome', { timeout: 60_000 });
-  await page.screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-sb-token')] });
+  await shoot(page, file);
 }
 
 /** /author の作業画面を撮る (#796)。OPFS の教材フォルダを dev フックで開き、本文を左で編集・右でプレビューする */
@@ -763,7 +822,7 @@ async function shootAuthorWorkspace(page: Page, file: ShotFile): Promise<void> {
   await expect(editorGroup(page, 1)).toHaveAttribute('data-view', 'preview');
   await appendToEditor(page, '\n出力の末尾に改行を付けること。');
   await page.locator('body').click({ position: { x: 5, y: 5 } });
-  await page.screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-sb-token')] });
+  await shoot(page, file);
 }
 
 /**
@@ -783,7 +842,7 @@ async function shootAuthorVerify(page: Page, file: ShotFile): Promise<void> {
   await expect(verifyPanel(page)).toHaveAttribute('data-verify-state', 'done');
   await verifyCell(page, 1, 1).click();
   await page.locator('body').click({ position: { x: 5, y: 5 } });
-  await page.screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-sb-token')] });
+  await shoot(page, file);
 }
 
 /**
@@ -791,8 +850,8 @@ async function shootAuthorVerify(page: Page, file: ShotFile): Promise<void> {
  * 教材フォルダを開いた画面だけが写る
  */
 async function shootAuthorChecks(page: Page, files: readonly [ShotFile, ShotFile, ShotFile]): Promise<void> {
-  const shoot = (file: ShotFile) =>
-    page.screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-sb-token')] });
+  // 確かめた時刻が画面に出る
+  await page.clock.setFixedTime(new Date('2026-12-26T10:00:00+09:00'));
   await openAuthorFolder(page, 'shots-material-1444', {
     ...CHECK_PROBLEMS,
     'max.md': '# 最大値\n\n整数の列の最大値を出力してください。\n',
@@ -814,13 +873,13 @@ async function shootAuthorChecks(page: Page, files: readonly [ShotFile, ShotFile
     await checkedCase(page, 'max.problem.yaml', 1, 1).click();
   }
   await page.mouse.move(640, 5);
-  await shoot(files[0]);
+  await shoot(page, files[0]);
   if (hasChecks) {
     await page.locator('[data-action="view-explorer"]').click();
     await page.locator('#author-bottom [data-action="bottom-issues"]').click();
     await page.mouse.move(640, 5);
   }
-  await shoot(files[1]);
+  await shoot(page, files[1]);
   if (hasChecks) {
     await openChecksView(page);
     await page.locator('#author-bottom [data-action="bottom-verify"]').click();
@@ -828,7 +887,7 @@ async function shootAuthorChecks(page: Page, files: readonly [ShotFile, ShotFile
     await expect(verifyPanel(page)).toHaveAttribute('data-stale', 'true');
   }
   await page.mouse.move(640, 5);
-  await shoot(files[2]);
+  await shoot(page, files[2]);
 }
 
 /** /author で開いている本文のファイルが、画面の外で消えたところを撮る (#1510)。base ではタブに印が付かない */
@@ -840,7 +899,7 @@ async function shootAuthorMissingFile(page: Page, file: ShotFile): Promise<void>
   await page.locator('#author-explorer [data-action="refresh"]').click();
   await expect(explorerItem(page, 'p1.md', 'statement')).toHaveAttribute('data-missing', 'true');
   await page.mouse.move(640, 5);
-  await page.screenshot({ path: out(file), animations: 'disabled' });
+  await shoot(page, file);
 }
 
 /** /author のファイルの操作 (行のメニュー・その場の改名・削除の確認) を撮る (#1508)。base には操作が無いので撮れない */
@@ -852,7 +911,7 @@ async function shootAuthorFileOperations(page: Page, files: readonly [ShotFile, 
   const problem = explorerItem(page, 'p1.problem.yaml');
   await problem.click({ button: 'right' });
   await expect(page.locator('[data-menu="explorer"]')).toBeVisible();
-  await page.screenshot({ path: out(files[0]), animations: 'disabled' });
+  await shoot(page, files[0]);
   await page.keyboard.press('Escape');
 
   await explorerItem(page, 'p1-解答.c', 'solution').focus();
@@ -860,13 +919,13 @@ async function shootAuthorFileOperations(page: Page, files: readonly [ShotFile, 
   await page.locator('[data-inline-edit]').fill('p2.md');
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-inline-error]')).toBeVisible();
-  await page.screenshot({ path: out(files[1]), animations: 'disabled' });
+  await shoot(page, files[1]);
   await page.keyboard.press('Escape');
 
   await problem.focus();
   await page.keyboard.press('Delete');
   await expect(page.locator('[data-dialog="delete-files"]')).toBeVisible();
-  await page.screenshot({ path: out(files[2]), animations: 'disabled' });
+  await shoot(page, files[2]);
 }
 
 /** /author で、授業の回ごとのフォルダに分けた教材 (#1509)。base (フォルダを出さない版) にはフォルダの行が無いので、2 枚目は撮らない */
@@ -885,12 +944,12 @@ async function shootAuthorExplorerTree(page: Page, treeFile: ShotFile, menuFile:
   });
   await explorerItem(page, '第1回/最大値.md').click();
   await expect(editorGroup(page)).toHaveAttribute('data-active-path', '第1回/最大値.md');
-  await page.screenshot({ path: out(treeFile), animations: 'disabled' });
+  await shoot(page, treeFile);
   const folder = explorerItem(page, '第2回');
   if ((await folder.count()) === 0) return;
   await folder.click({ button: 'right' });
   await expect(page.locator('[data-menu="explorer"]')).toBeVisible();
-  await page.screenshot({ path: out(menuFile), animations: 'disabled' });
+  await shoot(page, menuFile);
 }
 
 /** /author で、ファイル名で開く一覧と、教材フォルダ全体の検索 (#1512)。base には無いので、撮らない */
@@ -907,13 +966,13 @@ async function shootAuthorKeyboard(page: Page, quickFile: ShotFile, searchFile: 
   if ((await page.locator('#author-quick-open').count()) === 0) return;
   await page.keyboard.press('Control+p');
   await page.keyboard.type('最大');
-  await page.screenshot({ path: out(quickFile), animations: 'disabled' });
+  await shoot(page, quickFile);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+Shift+f');
   await page.keyboard.type('最大値');
   await expect(page.locator('#author-search')).toHaveAttribute('data-search-state', 'done');
   await page.locator('#author-search [data-line="3"]').first().click();
-  await page.screenshot({ path: out(searchFile), animations: 'disabled' });
+  await shoot(page, searchFile);
 }
 
 /** /author で、使えない名前の問題を作ろうとする (#1511)。base (名前を確かめない版) では、本文と結びつかない問題ができる */
@@ -924,7 +983,7 @@ async function shootAuthorNameError(page: Page, file: ShotFile): Promise<void> {
   await add.locator('[data-field="name"]').fill('a:b');
   await add.locator('[data-action="ok"]').click();
   await expect(add.locator('[data-dialog-error]').or(explorerItem(page, 'a:b.problem.yaml'))).toBeVisible();
-  await page.screenshot({ path: out(file), animations: 'disabled' });
+  await shoot(page, file);
 }
 
 /**
@@ -956,15 +1015,14 @@ async function shootAuthorExam(page: Page, formFile: ShotFile, previewFile: Shot
   await page.locator('#author-explorer [data-explorer-path="中間試験.exam.yaml"]').click();
   await expect(editorGroup(page).locator('[data-exam-form]')).toHaveAttribute('data-state', 'ok');
   const hasView = await showAuthorExport(page, 'exam');
-  const mask = [page.locator('#author-sb-token'), page.locator('#author-token')];
   // ボタンの title (ツールチップ) を写さない
   await page.mouse.move(640, 790);
-  await page.screenshot({ path: out(formFile), animations: 'disabled', mask });
+  await shoot(page, formFile);
 
   await page.locator(hasView ? '[data-action="view-explorer"]' : '#author-settings-toggle').click();
   await editorGroup(page).locator('[data-action="view-preview"]').click();
   await expect(editorGroup(page).locator('[data-exam-preview]')).toHaveAttribute('data-preview-state', 'ok');
-  await page.screenshot({ path: out(previewFile), animations: 'disabled', mask });
+  await shoot(page, previewFile);
 }
 
 /** /author の試験の設定の「入力の条件」を撮る (#1321)。base (条件を書き出しのパネルで選ぶ版) では、そのパネルだけが写る */
@@ -979,15 +1037,13 @@ async function shootAuthorExamInput(page: Page, file: ShotFile): Promise<void> {
   await openExamSettings(page, '中間試験.exam.yaml');
   await setExamInput(page, 'A');
   await page.mouse.move(5, 5);
-  await examForm(page).screenshot({ path: out(file), animations: 'disabled' });
+  await shoot(examForm(page), file);
 }
 
 /** 書き出しのパネルのある版 (base) で、56・67 の代わりにそのパネルを撮る */
 async function shootBaseExportPanel(page: Page, file: ShotFile): Promise<void> {
   await page.mouse.move(5, 5);
-  await page
-    .locator('#author-settings-panel')
-    .screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-token')] });
+  await shoot(page.locator('#author-settings-panel'), file);
 }
 
 /** 試験の設定で、貼り付けを禁止し、補完だけを切り、区分を入れる */
@@ -1013,7 +1069,7 @@ async function shootAuthorClassInput(page: Page, file: ShotFile): Promise<void> 
   await page.locator('[data-assist="completion"]').uncheck();
   await page.locator('[data-assist="indent"]').uncheck();
   await page.mouse.move(5, 5);
-  await examForm(page).screenshot({ path: out(file), animations: 'disabled' });
+  await shoot(examForm(page), file);
 }
 
 /**
@@ -1035,16 +1091,12 @@ async function shootAuthorExport(page: Page, settingsFile: ShotFile, exportFile:
   await openExamSettings(page, '期末試験.exam.yaml');
   if (await page.locator('[data-action="view-export"]').isVisible()) await setExamInput(page, 'B');
   await page.mouse.move(640, 5);
-  await page.screenshot({ path: out(settingsFile), animations: 'disabled', mask: [page.locator('#author-sb-token')] });
+  await shoot(page, settingsFile);
 
   // 前の画面で選んだ条件が未保存のまま残り、p2 の初期コードのファイルは無い
   if (await showAuthorExport(page, 'exam')) await expect(exportReasons(page)).toHaveCount(2);
   await page.mouse.move(640, 5);
-  await page.screenshot({
-    path: out(exportFile),
-    animations: 'disabled',
-    mask: [page.locator('#author-sb-token'), page.locator('#author-token')],
-  });
+  await shoot(page, exportFile);
 }
 
 const CLASS_ASSIST_OFF = {
@@ -1061,8 +1113,8 @@ async function shootClassAssistOff(page: Page, file: ShotFile): Promise<void> {
   await waitDialogOpen(app, 'welcome');
   await loadClassPackage(app, classPackageFile(CLASS_ASSIST_OFF));
   await app.typeCode('int max(int a, int b) {\nreturn a > b ? a : b;');
-  const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
-  await page.screenshot({ path: out(file), animations: 'disabled', mask });
+  await app.waitForSynced();
+  await shoot(page, file);
 }
 
 /** 補助が使えた答案を、補助を切る指定の配布物と照合したカードを撮る (#1315) */
@@ -1084,7 +1136,7 @@ async function shootVerifyClassAssist(page: Page, file: ShotFile): Promise<void>
   const card = page.locator('#card-class-materials');
   await expect(card).toHaveAttribute('data-state', 'compared');
   await web.growPanel();
-  await card.screenshot({ path: out(file), animations: 'disabled' });
+  await shoot(card, file);
 }
 
 /** 条件が外れたまま続けた答案を、試験の入力条件と照合したカード (#1324) */
@@ -1121,7 +1173,9 @@ async function shootVerifyExamInput(page: Page, file: ShotFile): Promise<void> {
   if (!(await card.evaluate((el) => el.classList.contains('expanded')))) {
     await card.locator('.result-card-header').click();
   }
-  await card.screenshot({ path: out(file), animations: 'disabled' });
+  // 条件が外れたイベントの番号は、起動時の画面の変化の件数で変わる
+  await pinText(card, /#\d+/g, '#50');
+  await shoot(card, file);
 }
 
 /** SEB を指定した試験を、SEB の外の、自動操作の兆候もあるブラウザで開いた開始画面 (#1325) */
@@ -1140,8 +1194,9 @@ async function shootExamGateEnvironment(page: Page, file: ShotFile): Promise<voi
     .locator('#exam-gate-environment[data-state="found"]')
     .waitFor({ timeout: 10_000 })
     .catch(() => console.warn('[shots] 入力環境の確認の欄が出なかったので、開始画面をそのまま撮る'));
+  await settleExamGate(page);
   const gate = page.locator('#exam-start-gate .exam-gate-content');
-  await gate.screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#exam-gate-attestation')] });
+  await shoot(gate, file);
 }
 
 /** 画面共有を始めた直後の案内 (下のダイアログを閉じる手順) が出ていれば閉じる。撮りたい所に重なる */
@@ -1162,18 +1217,18 @@ async function shootExamPasteDenied(page: Page, files: { gate: ShotFile; refused
   });
   const app = new EditorApp(page);
   await app.openExam(exam.path);
-  const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
   await closeSharingGuide(page);
-  await page.locator('#exam-start-gate .exam-gate-content').screenshot({
-    path: out(files.gate),
-    animations: 'disabled',
-  });
+  await settleExamGate(page);
+  await shoot(page.locator('#exam-start-gate .exam-gate-content'), files.gate);
   await app.unlockExam(START_TOKEN);
   // 案内は 1 行目に重なるので、コードを下げておく
   await app.typeCode('\n\n\nint a;');
   await app.pasteExternalText('/* pasted */');
   await page.locator('#block-notification:not(.hidden)').waitFor();
-  await page.screenshot({ path: out(files.refused), animations: 'disabled', mask });
+  await app.waitForSynced();
+  // 待つ間に消えることがあるので、出し直す
+  await page.locator('#block-notification').evaluate((el) => el.classList.remove('hidden'));
+  await shoot(page, files.refused);
 
   await app.waitForSynced();
   await page.evaluate(() => {
@@ -1183,7 +1238,8 @@ async function shootExamPasteDenied(page: Page, files: { gate: ShotFile; refused
   await app.answerScreenShareChoice('share');
   await app.waitReady();
   await closeSharingGuide(page);
-  await page.screenshot({ path: out(files.unknown), animations: 'disabled', mask });
+  await app.waitForSynced();
+  await shoot(page, files.unknown);
 }
 
 /** SEB の外で開いた試験で、外からの貼り付けが 3 回拒まれた画面 (#1326) */
@@ -1214,8 +1270,8 @@ async function shootExamConsultation(page: Page, file: ShotFile): Promise<void> 
   }
   // 短い通知は、撮る時点で出ているかが決まらないので消しておく
   await page.locator('#block-notification').evaluate((el) => el.classList.add('hidden'));
-  const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
-  await page.screenshot({ path: out(file), animations: 'disabled', mask });
+  await app.waitForSynced();
+  await shoot(page, file);
 }
 
 /** 補完と括弧の自動閉じを切った試験 (#1323): 監督コードを入れる画面と、試験中の画面 */
@@ -1230,15 +1286,13 @@ async function shootExamAssistOff(page: Page, files: { gate: ShotFile; editing: 
   const app = new EditorApp(page);
   await app.openExam(exam.path);
   await closeSharingGuide(page);
-  await page.locator('#exam-start-gate .exam-gate-content').screenshot({
-    path: out(files.gate),
-    animations: 'disabled',
-  });
+  await settleExamGate(page);
+  await shoot(page.locator('#exam-start-gate .exam-gate-content'), files.gate);
   await app.unlockExam(START_TOKEN);
   await app.typeCode('int max(int a, int b) {\nreturn a > b ? a : b;');
   await closeSharingGuide(page);
-  const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
-  await page.screenshot({ path: out(files.editing), animations: 'disabled', mask });
+  await app.waitForSynced();
+  await shoot(page, files.editing);
 }
 
 /**
@@ -1258,7 +1312,7 @@ async function shootAuthorCopyConflict(page: Page, file: ShotFile): Promise<void
   const result = page.locator('.modal-overlay[data-dialog="copy-result"]:not(.hidden)');
   await expect(result).toHaveAttribute('data-copy-status', 'conflict');
   await page.mouse.move(640, 790);
-  await page.screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-sb-token')] });
+  await shoot(page, file);
 }
 
 /** /author のケースファイルをフォームで撮る (#798)。公開・非公開・完全一致・CRLF の値を混ぜ、2 件目を選んだ状態 */
@@ -1292,7 +1346,7 @@ async function shootAuthorCases(page: Page, file: ShotFile): Promise<void> {
   // ボタンの title (ツールチップ) とフォーカスの枠を写さない
   await page.locator('body').click({ position: { x: 5, y: 5 } });
   await page.mouse.move(640, 790);
-  await page.screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-sb-token')] });
+  await shoot(page, file);
 }
 
 /** 提出物の一覧 (#1443) を、読み込み直後と、絞り込んで行を選んだ状態で撮る */
@@ -1301,13 +1355,13 @@ async function shootSubmissions(page: Page, all: ShotFile, filtered: ShotFile): 
   await web.open('fast');
   await web.addFiles(await writeSubmissionZips(test.info().outputPath('submissions'), MIXED_SUBMISSIONS));
   await expect.poll(() => web.submissionCounts()).toMatchObject({ total: 10, checking: 0 });
-  await page.screenshot({ path: out(all), animations: 'disabled' });
+  await shoot(page, all);
 
   await page.locator('#submission-attention').click();
   await page.locator('#submission-filter').focus();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
-  await page.screenshot({ path: out(filtered), animations: 'disabled' });
+  await shoot(page, filtered);
 }
 
 /** 検証 1 件の画面を、下のパネルの 4 つのタブごとに撮る (#1442) */
@@ -1318,23 +1372,26 @@ async function shootPanelViews(page: Page, files: Record<PanelViewName, ShotFile
   await web.readVerdict('submission_proof.json');
   await web.eachPanelView(async (view) => {
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: out(files[view]), animations: 'disabled' });
+    await shoot(page, files[view]);
   });
 }
 
 /** editor と検証 Web のバージョン情報 (About) を撮る (#1336)。どちらも設定メニューから開く */
 async function shootAbouts(page: Page, editorFile: ShotFile, verifyFile: ShotFile): Promise<void> {
-  const shoot = async (file: ShotFile): Promise<void> => {
+  const shootAbout = async (file: ShotFile): Promise<void> => {
     await page.locator('#settings-btn').click();
     await page.locator('#about-btn').click();
     const about = page.locator('.modal-about');
     await about.waitFor({ state: 'visible' });
-    await about.screenshot({ path: out(file), animations: 'disabled' });
+    // 版とコミットはコミットごとに、日時は起動ごとに変わる
+    await pinText(about, /\b[0-9a-f]{7}\b/g, '0000000');
+    await pinText(about, /^.*\d:\d\d.*$/, '2026/12/28 10:00');
+    await shoot(about, file);
   };
   await new EditorApp(page).openCasualFresh();
-  await shoot(editorFile);
+  await shootAbout(editorFile);
   await new VerifyWebApp(page).open('fast');
-  await shoot(verifyFile);
+  await shootAbout(verifyFile);
 }
 
 test.describe('見た目・動きの証跡 @shots', () => {
@@ -1354,6 +1411,8 @@ test.describe('見た目・動きの証跡 @shots', () => {
     // 撮る前に書く。撮れなかった画面があっても対応表は残す。
     writeFileSync(join(OUT, 'manifest.json'), `${JSON.stringify(SHOTS, null, 2)}\n`);
   });
+
+  test.beforeEach(({ context }) => hideVolatileValues(context));
 
   test('エディタの打鍵から検証 Web の結果までを撮る @shots', async ({ page }) => {
     const app = new EditorApp(page);
@@ -1383,47 +1442,40 @@ test.describe('見た目・動きの証跡 @shots', () => {
     // 02: 打ち終えたエディタ全体。記録が落ち着いてから撮る。撮るたびに変わる時計とハッシュは隠す
     // (before/after で同じ所が違って見えないように)。
     await app.waitForSynced();
-    await page.screenshot({
-      path: out('02-editor.png'),
-      mask: [page.locator('#titlebar-clock'), page.locator('#current-hash')],
-    });
+    await shoot(page, '02-editor.png');
 
     // 26 (#779): 設定メニュー。救出 (#rescue-download-btn) はダウンロードのメニューからここへ移った
     await page.locator('#settings-btn').click();
     await page.locator('#settings-dropdown').waitFor({ state: 'visible' });
-    await page.screenshot({
-      path: out('26-settings-menu.png'),
-      animations: 'disabled',
-      mask: [page.locator('#titlebar-clock'), page.locator('#current-hash')],
-    });
+    await shoot(page, '26-settings-menu.png');
     await page.locator('#settings-btn').click();
 
-    // 03: export した ZIP を検証 Web (fast) に入れ、proof の結果画面を撮る。
+    // 03: export した ZIP を検証 Web (fast) に入れ、proof の結果画面を撮る。打鍵の間隔から描くグラフと数は、撮るたびに変わる。
     const zipPath = await app.exportAllTabs();
     const [proof] = (await listProofEntries(zipPath)).map((n) => basename(n));
     const web = new VerifyWebApp(page);
     await web.open('fast');
     await web.load([zipPath]);
-    if (!proof) {
-      console.warn('[shots] ZIP に proof が無いので検証 Web の画面を飛ばす');
-      return;
+    if (proof) {
+      // readVerdict は data-* 属性が現れるまで待つ (判定が描画し終わった合図)。値は見ない。
+      await web.readVerdict(proof);
+      await shoot(page, '03-verify-result.png');
+    } else {
+      console.warn('[shots] ZIP に proof が無いので 03 を飛ばす');
     }
-    // readVerdict は data-* 属性が現れるまで待つ (判定が描画し終わった合図)。値は見ない。
-    await web.readVerdict(proof);
-    await page.screenshot({ path: out('03-verify-result.png') });
 
     // 04: 正常と改ざんの 2 proof を同時に読み、検証完了後のステータスバーの集約 (#282) を撮る。
-    const tamperedZip = await writeZipVariant(zipPath, {
-      mutateProof: tamperFirstContentChange,
-      renameProof: 'tampered',
-      outName: 'tampered.zip',
-    });
-    const cleanZip = await writeZipVariant(zipPath, { renameProof: 'clean', outName: 'clean.zip' });
+    // その場で書き出した証明は一覧のグラフと時間が撮るたびに変わるので、凍結 proof から作った ZIP を使う (#1520)
     await web.open('fast');
-    await web.load([cleanZip, tamperedZip]);
+    await web.load(
+      await writeSubmissionZips(join(OUT, 'frozen-summary'), {
+        clean: { clean: 'exam' },
+        tampered: { tampered: 'broken' },
+      })
+    );
     // 集約は検証完了の次のタスクで描かれる。data-proof-* が付くのを待つ (値は見ない)。
     await expect.poll(() => web.proofSummary()).not.toBeNull();
-    await page.screenshot({ path: out('04-verify-summary.png') });
+    await shoot(page, '04-verify-summary.png');
   });
 
   // 09〜10 (#413): PoSW の処理待ちを残して閉じた状態 (tabs の content にだけ打鍵が残る) から再開したときの通知。
@@ -1446,18 +1498,18 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await resume.waitFor({ state: 'visible', timeout: 15_000 });
     await resume.click();
     await new EditorApp(resumed).waitReady();
-    const mask = [resumed.locator('#titlebar-clock'), resumed.locator('#current-hash')];
 
     // 09: 通知 (差分を開く前)。
     const dialog = resumed.locator('[data-dialog="unproven-content"]');
     await dialog.locator('.unproven-item').waitFor({ state: 'visible', timeout: 30_000 });
-    await resumed.screenshot({ path: out('09-unproven-content.png'), animations: 'disabled', mask });
+    await new EditorApp(resumed).waitForSynced();
+    await shoot(resumed, '09-unproven-content.png');
 
     // 10: 差分を開いた状態。Monaco の diff editor が行を描くまで待つ。
     await dialog.locator('[data-action="show-diff"]').click();
     await expect(dialog.locator('.unproven-diff')).toHaveAttribute('data-diff-tab-id', /.+/);
     await dialog.locator('.unproven-diff .editor.modified .view-line').first().waitFor({ state: 'visible' });
-    await resumed.screenshot({ path: out('10-unproven-content-diff.png'), animations: 'disabled', mask });
+    await shoot(resumed, '10-unproven-content-diff.png');
   });
 
   // 64 (#1403): 保存に残った typing-proof@1 のタブを開いたときの通知。base (続きを記録する版) では、通知の無い画面が写る
@@ -1481,8 +1533,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
       .locator('[data-dialog="unproven-content"] .unproven-item')
       .waitFor({ state: 'visible', timeout: 10_000 })
       .catch(() => console.warn('[shots] 読むのをやめた仕様の通知が出なかったので、画面をそのまま撮る'));
-    const mask = [resumed.locator('#titlebar-clock'), resumed.locator('#current-hash')];
-    await resumed.screenshot({ path: out('64-retired-tab.png'), animations: 'disabled', mask });
+    // 再開のダイアログが後ろで閉じるのを待つ
+    await resumed.locator('#session-recovery-overlay').waitFor({ state: 'hidden' });
+    await new EditorApp(resumed).waitForSynced();
+    await shoot(resumed, '64-retired-tab.png');
   });
 
   // 65 (#1403): 試験の入口で、読むのをやめた exam-package@1 を選ぶ。base (開く版) では、作業スペースの解錠の段が写る
@@ -1493,7 +1547,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
       .locator('#exam-gate-error[data-reason="unsupported-format"]')
       .waitFor({ state: 'visible', timeout: 10_000 })
       .catch(() => console.warn('[shots] unsupported-format の拒否が出なかったので、画面をそのまま撮る'));
-    await page.screenshot({ path: out('65-exam-gate-retired-format.png'), animations: 'disabled' });
+    await shoot(page, '65-exam-gate-retired-format.png');
   });
 
   // 66 (#1403): 読むのをやめた typing-proof@1 の proof の結果画面。base (検証できる版) では、検証に通った結果が写る
@@ -1502,7 +1556,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await web.open('fast');
     await web.load([writeRetiredProof(join(OUT, 'frozen-retired'), 'retired_proof.json')]);
     await web.readVerdict('retired_proof.json');
-    await page.screenshot({ path: out('66-verify-retired-spec.png'), animations: 'disabled' });
+    await shoot(page, '66-verify-retired-spec.png');
   });
 
   // 14 (#626): 起動時の空き容量の試験で書けなかったときの警告。試験用 DB への書き込みだけを容量切れにする
@@ -1511,11 +1565,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     const app = new EditorApp(page);
     await page.goto('/casual');
     await expect.poll(() => app.openDialogs()).toEqual(['storage-low']);
-    await page.screenshot({
-      path: out('14-storage-low.png'),
-      animations: 'disabled',
-      mask: [page.locator('#titlebar-clock')],
-    });
+    await shoot(page, '14-storage-low.png');
   });
 
   // 15 (#644): `/` は練習のエディタを直接開く。規約に未同意なので上端に利用規約の通知が出る
@@ -1525,11 +1575,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await app.waitReady();
     await expect.poll(() => app.appState()).toBe('ready');
     await page.locator('[data-banner="terms"]').waitFor({ state: 'visible' });
-    await page.screenshot({
-      path: out('15-landing.png'),
-      animations: 'disabled',
-      mask: [page.locator('#titlebar-clock'), page.locator('#current-hash')],
-    });
+    await shoot(page, '15-landing.png');
   });
 
   // 39 / 40 (#712): ターミナルの見出しの「引数」ボタンと、引数のダイアログ
@@ -1537,10 +1583,9 @@ test.describe('見た目・動きの証跡 @shots', () => {
     const app = new EditorApp(page);
     await app.openCasualFresh();
     await saveRunArgs(page, ['hello world', '日本語', '']);
-    const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
-    await page.screenshot({ path: out('39-terminal-run-args-button.png'), animations: 'disabled', mask });
+    await shoot(page, '39-terminal-run-args-button.png');
     await openRunArgsDialog(page);
-    await page.screenshot({ path: out('40-run-args-dialog.png'), animations: 'disabled', mask });
+    await shoot(page, '40-run-args-dialog.png');
   });
 
   // 46 / 47 (#713): ターミナルの見出しの「ソース」ボタンと、一緒にコンパイルするファイルのダイアログ
@@ -1560,10 +1605,9 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await addNamedTab(app, 'other.c', 'int main(void) { return 0; }\n');
     await app.switchToTab(main);
     await saveProgramSources(page, [addC, addH]);
-    const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
-    await page.screenshot({ path: out('46-terminal-program-sources-button.png'), animations: 'disabled', mask });
+    await shoot(page, '46-terminal-program-sources-button.png');
     await openProgramSourcesDialog(page);
-    await page.screenshot({ path: out('47-program-sources-dialog.png'), animations: 'disabled', mask });
+    await shoot(page, '47-program-sources-dialog.png');
   });
 
   // 44 (#705 / #1395): エクスプローラーの入力ファイルと生成物。生成物は C を実行しないとできないので、ここだけ clang を外部から取る
@@ -1583,10 +1627,9 @@ test.describe('見た目・動きの証跡 @shots', () => {
     ]);
     await runAndWait(page);
     await openRunFiles(page);
-    const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
     // ボタンのツールチップを写さない
     await page.mouse.move(640, 500);
-    await page.screenshot({ path: out('44-run-files-dialog.png'), animations: 'disabled', mask });
+    await shoot(page, '44-run-files-dialog.png');
   });
 
   // 94 (#1527): C / C++ のコンパイラの取得中の表示。外部の配信の代わりに、40% で止めた本文を返す
@@ -1599,11 +1642,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
       await delivery.waitForStream(1);
       await delivery.sendUntil(Math.ceil(CLANG_BUNDLE_SIZE * 0.4));
       await expect(page.locator('#clang-loading-overlay')).toHaveAttribute('data-clang-percent', '40');
-      await page.screenshot({
-        path: out('94-c-compiler-download.png'),
-        animations: 'disabled',
-        mask: [page.locator('#titlebar-clock'), page.locator('#current-hash')],
-      });
+      await shoot(page, '94-c-compiler-download.png');
     } finally {
       await delivery.close();
     }
@@ -1621,21 +1660,13 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await page.mouse.move(640, 500);
     await expect(page.locator('#block-notification')).toBeHidden();
     await app.waitForSynced();
-    await page.screenshot({
-      path: out('55-editor-explorer.png'),
-      animations: 'disabled',
-      mask: [page.locator('#titlebar-clock'), page.locator('#current-hash')],
-    });
+    await shoot(page, '55-editor-explorer.png');
 
     // 84 (#1513): 見出しの「…」のメニュー
     await page.locator('#explorer-more-btn').click();
     await expect(page.locator('#closed-tabs-btn')).toBeVisible();
     await page.mouse.move(640, 500);
-    await page.screenshot({
-      path: out('84-editor-explorer-menu.png'),
-      animations: 'disabled',
-      mask: [page.locator('#titlebar-clock'), page.locator('#current-hash')],
-    });
+    await shoot(page, '84-editor-explorer-menu.png');
   });
 
   // 58〜61 (#1311): タブを閉じたファイルの見え方。言語の違うファイルを 2 つ作り、1 つ目から順に閉じる
@@ -1647,29 +1678,28 @@ test.describe('見た目・動きの証跡 @shots', () => {
     const [first, second] = await app.tabs();
     await openExplorer(page);
     await app.closeTab(first!.id);
-    const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
-    const shoot = async (file: ShotFile) => {
+    const shootWorkspace = async (file: ShotFile) => {
       await page.mouse.move(640, 500);
       await expect(page.locator('#block-notification')).toBeHidden();
       await app.waitForSynced();
-      await page.screenshot({ path: out(file), animations: 'disabled', mask });
+      await shoot(page, file);
     };
-    await shoot('58-explorer-closed-file.png');
+    await shootWorkspace('58-explorer-closed-file.png');
 
     await requestDeleteFile(app, first!.id);
-    await shoot('59-delete-file-dialog.png');
+    await shootWorkspace('59-delete-file-dialog.png');
     await page.keyboard.press('Escape');
     await waitDialogClosed(app, 'delete-file');
 
     await page.locator('#download-btn').click();
     await waitDialogOpen(app, 'self-review');
-    await shoot('60-self-review-files.png');
+    await shootWorkspace('60-self-review-files.png');
     await page.locator('[data-dialog="self-review"] [data-action="cancel"]').first().click();
     await waitDialogClosed(app, 'self-review');
 
     await app.closeTab(second!.id);
     await expect(page.locator('#no-open-file')).toBeVisible();
-    await shoot('61-no-open-file.png');
+    await shootWorkspace('61-no-open-file.png');
   });
 
   // 17 (#644): 未知のパスはエディタを起動せず、`/` へのリンクだけを出す
@@ -1677,7 +1707,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     const app = new EditorApp(page);
     await page.goto('/exsm');
     await expect.poll(() => app.appState()).toBe('not-found');
-    await page.screenshot({ path: out('17-not-found.png'), animations: 'disabled' });
+    await shoot(page, '17-not-found.png');
   });
 
   // 16 (#240): 利用規約の Bot 検出の説明。規約は casual 以外で未同意なら出るので class で開く
@@ -1688,7 +1718,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     const bot = page.locator('[data-dialog="terms"] details:has([data-i18n="terms.botDetectionTitle"])');
     await bot.locator('summary').click();
     await bot.locator('[data-i18n-html="terms.botDetectionDesc"]').scrollIntoViewIfNeeded();
-    await page.screenshot({ path: out('16-terms-bot-detection.png'), animations: 'disabled' });
+    await shoot(page, '16-terms-bot-detection.png');
   });
 
   // 18 (#240 / #644): 利用規約のモーダルの冒頭。どのモードでも証明しないことの注記が案内の直後にある
@@ -1696,7 +1726,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     const app = new EditorApp(page);
     await app.openModeFresh('class', { acceptTerms: false, waitReady: false });
     await waitDialogOpen(app, 'terms');
-    await page.screenshot({ path: out('18-terms-modal.png'), animations: 'disabled' });
+    await shoot(page, '18-terms-modal.png');
   });
 
   // 19 (#648): 入出力例付きの .tcclass を読んだときの問題パネル。base (例を読まない版) では例の節が無い画面になる
@@ -1705,7 +1735,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await app.openModeFresh('class', { screenShare: 'share', waitReady: false });
     await waitDialogOpen(app, 'welcome');
     await loadClassPackage(app, classPackageFile(sampleClassPackageWithExamples()));
-    await page.locator('#problem-panel').screenshot({ path: out('19-problem-examples.png'), animations: 'disabled' });
+    await shoot(page.locator('#problem-panel'), '19-problem-examples.png');
   });
 
   // 33 (#828): .tcclass を読んだ直後のタブ列。base (#828 の修正前) では `p1.c.c` / `p2.c.c` と写る
@@ -1715,7 +1745,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await waitDialogOpen(app, 'welcome');
     await loadClassPackage(app);
     // タブ列の帯だけを撮る (時計・ハッシュは入らない)
-    await page.locator('#editor-tabs').screenshot({ path: out('33-class-tabs.png'), animations: 'disabled' });
+    await shoot(page.locator('#editor-tabs'), '33-class-tabs.png');
   });
 
   // 27 (#796): /author の起動画面 (覚えているフォルダが無い新しい context)
@@ -1837,11 +1867,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await expect(page.locator('#author-notice')).toHaveAttribute('data-notice', 'run-load-failed');
     await startVerifyFromExplorer(page, 'max.problem.yaml');
     await expect(verifyPanel(page)).toHaveAttribute('data-verify-state', 'blocked');
-    await page.screenshot({
-      path: out('54-author-runtime-load-failure.png'),
-      animations: 'disabled',
-      mask: [page.locator('#author-sb-token')],
-    });
+    await shoot(page, '54-author-runtime-load-failure.png');
   });
 
   // 20-en / 27-en (#796)・28-en / 29-en (#797)・32-en (#799) ほか: 同じ画面を英語で (画面の言語はブラウザの言語から決まる)
@@ -1953,7 +1979,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
     const attestation = page.locator('#exam-gate-attestation');
     if ((await attestation.count()) === 0) {
-      await page.screenshot({ path: out('21-exam-gate-attestation-pending.png'), animations: 'disabled' });
+      await shoot(page, '21-exam-gate-attestation-pending.png');
       return;
     }
     const state = () => attestation.getAttribute('data-attestation-state');
@@ -1978,14 +2004,24 @@ test.describe('見た目・動きの証跡 @shots', () => {
       // ゲートの高さは確認欄の中身で変わるので、コマの大きさを揃えるため画面全体を撮る
       await page.screenshot({ path, animations: 'disabled' });
       frames.push(path);
-      if (shown) pendingFrames.push(path);
+      if (shown) {
+        // 21 用。widget は動き続けるので、出ている場所だけを残して中を塗る
+        const pendingPath = join(FRAMES, `pending.${String(pendingFrames.length + 1).padStart(4, '0')}.png`);
+        await page.screenshot({
+          path: pendingPath,
+          animations: 'disabled',
+          mask: [page.locator('#exam-gate-turnstile-widget')],
+          maskColor: '#d0d0d0',
+        });
+        pendingFrames.push(pendingPath);
+      }
       if (current !== 'pending') break;
       await page.waitForTimeout(FRAME_MS);
     }
     const pending = pendingFrames[Math.floor(pendingFrames.length / 2)];
     if (pending) copyFileSync(pending, out('21-exam-gate-attestation-pending.png'));
     else console.warn('[shots] widget の出ている pending を撮れなかったので 21 を飛ばす');
-    await page.screenshot({ path: out('22-exam-gate-attestation-verified.png'), animations: 'disabled' });
+    await shoot(page, '22-exam-gate-attestation-verified.png');
     const last = frames.at(-1);
     if (last) for (let i = 0; i < 20; i++) frames.push(last);
     bundleWebp(frames, out('23-exam-gate-attestation.webp'));
@@ -1995,7 +2031,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
   // 44 (#889): `/exam` の入口の、ファイルだけを選ぶ段。監督コードの欄は次の画面 (21) に出る。
   test('試験の入口のファイルを選ぶ段を撮る @shots', async ({ page }) => {
     await new EditorApp(page).openExamEntry();
-    await page.screenshot({ path: out('45-exam-file-step.png'), animations: 'disabled' });
+    await shoot(page, '45-exam-file-step.png');
   });
 
   // 38 (#937): 既定の editor は legacy の `.tcexam` を開かない (#916 の決定 3)。fixture の legacy のパッケージを選んだゲートを撮る。
@@ -2015,10 +2051,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
       .locator('#exam-gate-error[data-reason="legacy-format"]')
       .waitFor({ state: 'visible', timeout: 10_000 })
       .catch(() => console.warn('[shots] legacy-format の拒否が出なかったので、ゲートをそのまま撮る'));
-    await page.locator('#exam-start-gate .exam-gate-content').screenshot({
-      path: out('38-exam-gate-legacy-format.png'),
-      animations: 'disabled',
-    });
+    await shoot(page.locator('#exam-start-gate .exam-gate-content'), '38-exam-gate-legacy-format.png');
   });
 
   // 11〜12 (#301): 分析器の失敗・時間切れを「シグナルなし」と区別する分析カード。同梱の分析器は通常の proof では
@@ -2058,7 +2091,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
       signals: [],
       reviewPriority: 0,
     });
-    await card.screenshot({ path: out('11-verify-analysis-unavailable.png'), animations: 'disabled' });
+    await shoot(card, '11-verify-analysis-unavailable.png');
 
     // 12: 一部の分析器だけが結果を返せなかった (返せた分析器の signal は残る)。
     await renderReport({
@@ -2080,7 +2113,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
       ],
       reviewPriority: 0.24,
     });
-    await card.screenshot({ path: out('12-verify-analysis-partial.png'), animations: 'disabled' });
+    await shoot(card, '12-verify-analysis-partial.png');
   });
 
   // 57 (#1320): 対応していない版の証明は検査しないので、分析のカードもほかのカードと同じ「未評価」にする。
@@ -2097,25 +2130,17 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await card.waitFor({ state: 'visible' });
     await card.locator('.result-card-header').click();
     await expect(card).toHaveClass(/expanded/);
-    await card.screenshot({ path: out('57-verify-analysis-not-evaluated.png'), animations: 'disabled' });
+    await shoot(card, '57-verify-analysis-not-evaluated.png');
   });
 
-  // 13 (#320): 時刻アンカーカード。署名チェックポイント付きの proof が要るので、エディタで打って export した ZIP を
-  // 検証 Web (fast) に入れる。カードは畳まれて出るので見出しを押して開き、詳細 (<details>) も広げてから撮る。
+  // 13 (#320): 時刻アンカーカード。署名チェックポイント付きの凍結 proof を検証 Web (fast) に入れる (その場で書き出すと、発行の時刻が
+  // 撮るたびに変わる。#1520)。カードは畳まれて出るので見出しを押して開き、詳細 (<details>) も広げてから撮る。
   test('検証 Web の時刻アンカーカードを撮る @shots', async ({ page }) => {
-    const app = new EditorApp(page);
-    await app.openCasualFresh();
-    await app.typeCode(CODE);
-    const zipPath = await app.exportAllTabs();
-    const [proof] = (await listProofEntries(zipPath)).map((n) => basename(n));
-    if (!proof) {
-      console.warn('[shots] ZIP に proof が無いので 13 を飛ばす');
-      return;
-    }
+    const proof = writeFrozenProof('exam', join(OUT, 'frozen-anchoring'), 'anchored_proof.json');
     const web = new VerifyWebApp(page);
     await web.open('fast');
-    await web.load([zipPath]);
-    await web.readVerdict(proof);
+    await web.load([proof]);
+    await web.readVerdict('anchored_proof.json');
     await web.openPanelView('evidence');
     const card = page.locator('#card-anchoring');
     await card.waitFor({ state: 'visible' });
@@ -2130,7 +2155,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     // 詳細を広げたカードは 800px に収まらず、下端がステータスバーで切れる。この 1 枚だけ縦に広げて撮る。
     await page.setViewportSize({ width: 1280, height: 1800 });
     await web.growPanel();
-    await card.screenshot({ path: out('13-verify-anchoring.png'), animations: 'disabled' });
+    await shoot(card, '13-verify-anchoring.png');
   });
 
   // 34〜35 (#934): 署名のある typing-proof@2 の proof の結果画面。shared の凍結 proof (試験の答案。署名 cp と token 付き) を検証 Web
@@ -2147,8 +2172,8 @@ test.describe('見た目・動きの証跡 @shots', () => {
     // 「確かめた根拠」の全部は 800px に収まらない。この 1 枚だけ縦に広げ、パネルも広げて撮る
     await page.setViewportSize({ width: 1280, height: 1800 });
     await web.growPanel();
-    await page.screenshot({ path: out('34-verify-spec.png'), animations: 'disabled' });
-    await card.screenshot({ path: out('35-verify-spec-card.png'), animations: 'disabled' });
+    await shoot(page, '34-verify-spec.png');
+    await shoot(card, '35-verify-spec-card.png');
   });
 
   // 48〜49 (#1145): typing-proof@2 で増えた記録のカード。記録を持つ @2 と、この版では記録しない legacy の凍結 proof を入れ、開いて撮る
@@ -2173,7 +2198,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
       if (!(await card.evaluate((el) => el.classList.contains('expanded')))) {
         await card.locator('.result-card-header').click();
       }
-      await card.screenshot({ path: out(file), animations: 'disabled' });
+      await shoot(card, file);
     }
   });
 
@@ -2191,10 +2216,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await web.clickChartTab('integrated');
     await expect.poll(() => web.chartDrawnEvents('integrated')).not.toBeNull();
     await openScreenshotLightbox(page);
-    await page.screenshot({ path: out('52-verify-lightbox.png'), animations: 'disabled' });
+    await shoot(page, '52-verify-lightbox.png');
     await page.keyboard.press('Escape');
     await page.locator('.lightbox-overlay').waitFor({ state: 'hidden' });
-    await page.screenshot({ path: out('53-verify-lightbox-closed.png'), animations: 'disabled' });
+    await shoot(page, '53-verify-lightbox-closed.png');
   });
 
   // 73〜76 (#1442): 検証 1 件の画面の、下のパネルの 4 つのタブ
@@ -2243,12 +2268,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     if ((await page.locator('#status-page').count()) > 0) {
       await expect(page.locator('#status-page')).toHaveAttribute('data-state', 'ready');
     }
-    await page.screenshot({
-      path: out('93-verify-status-page.png'),
-      animations: 'disabled',
-      fullPage: true,
-      mask: [page.locator('#status-fetched-at')],
-    });
+    await shoot(page, '93-verify-status-page.png', { fullPage: true });
   });
 
   // 57 (#812): 編集の位置を文書の外へ動かした答案の、チャートとシークバー
@@ -2261,9 +2281,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await web.readVerdict('range_proof.json');
     await expect.poll(async () => (await web.replayState()).state).toBe('partial');
     await page.setViewportSize({ width: 1280, height: 1800 });
-    await page
-      .locator('#chart-section')
-      .screenshot({ path: out('57-verify-replay-partial.png'), animations: 'disabled' });
+    await shoot(page.locator('#chart-section'), '57-verify-replay-partial.png');
   });
 
   // 36〜37 (#941 / #916 D2b): typing-proof@2 の試験 proof に exam-package@2 を読み込む前後の試験束縛カード。
@@ -2280,7 +2298,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await web.growPanel();
     const card = page.locator('#card-exam-binding');
     await card.waitFor({ state: 'visible' });
-    await card.screenshot({ path: out('36-verify-exam-package-before.png'), animations: 'disabled' });
+    await shoot(card, '36-verify-exam-package-before.png');
 
     await web.loadExamPackage(pkg);
     await expect(async () => {
@@ -2293,7 +2311,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     if (!(await card.evaluate((el) => el.classList.contains('expanded')))) {
       await card.locator('.result-card-header').click();
     }
-    await card.screenshot({ path: out('37-verify-exam-package-bound.png'), animations: 'disabled' });
+    await shoot(card, '37-verify-exam-package-bound.png');
   });
 
   // 41〜43 (#722): 結果画面の「監視の記録」の行。監視の記録 (撮影・共有の開始・共有なしの選択) を持つ proof でだけ出るので、
@@ -2313,7 +2331,11 @@ test.describe('見た目・動きの証跡 @shots', () => {
       await web.openPanelView('screens');
       await page.locator('#monitoring-evidence-row').waitFor({ state: 'visible' });
       await web.growPanel();
-      await page.locator('#result-panel').screenshot({ path: out(file), animations: 'disabled' });
+      const panel = page.locator('#result-panel');
+      await pinText(panel, /計 \d+ 秒/g, '計 1 秒');
+      await pinText(panel, /最大 [\d.]+ 秒/g, '最大 4.4 秒');
+      await pinText(panel, /^\d+:\d\d$/, '0:04');
+      await shoot(panel, file);
     };
 
     // 41〜42: 通常モードで画面共有を始めて打ち、撮影を載せて export する。42 はその ZIP から screenshots/ を除いたもの
@@ -2363,17 +2385,17 @@ test.describe('見た目・動きの証跡 @shots', () => {
       return;
     }
     await web.selectFile(target);
-    const elapsed = page.locator('#vp-overall-time');
 
     // 06: 検証中 (キャンセルボタンが見える)。
-    await page.screenshot({ path: out('06-verify-verifying.png'), animations: 'disabled', mask: [elapsed] });
+    // 動きが止まるのを待つと検証が終わるので、1 回で撮る
+    await page.screenshot({ path: out('06-verify-verifying.png'), animations: 'disabled' });
 
     // 08: キャンセルの前後をコマ撮りする。
     mkdirSync(FRAMES, { recursive: true });
     const frames: string[] = [];
     const snap = async () => {
       const path = join(FRAMES, `frame.${String(frames.length + 1).padStart(4, '0')}.png`);
-      await page.screenshot({ path, animations: 'disabled', mask: [elapsed] });
+      await page.screenshot({ path, animations: 'disabled' });
       frames.push(path);
     };
     for (let i = 0; i < 4; i++) await snap();
@@ -2388,7 +2410,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     if (last) for (let i = 0; i < 10; i++) frames.push(last);
     bundleWebp(frames, out('08-verify-cancel.webp'));
     rmSync(FRAMES, { recursive: true, force: true });
-    await page.screenshot({ path: out('07-verify-cancelled.png'), animations: 'disabled' });
+    await shoot(page, '07-verify-cancelled.png');
   });
 
   // 24〜25 (#718): 試験束縛カードの Starter 行。正規に解錠した proof (PASS) と、改造クライアントの再現で
@@ -2440,7 +2462,9 @@ test.describe('見た目・動きの証跡 @shots', () => {
     if (!(await card.evaluate((el) => el.classList.contains('expanded')))) {
       await card.locator('.result-card-header').click();
     }
-    await card.screenshot({ path: out(file), animations: 'disabled' });
+    // 提出期間の始まりは、fixture を作った時刻
+    await pinText(card, /\d{4}-\d\d-\d\dT[\d:.]+Z(?= …)/g, '2026-12-01T00:00:00.000Z');
+    await shoot(card, file);
   };
 
   test('検証 Web の試験束縛カードの Starter 行 (PASS) を撮る @shots', async ({ page }) => {

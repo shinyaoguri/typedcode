@@ -148,6 +148,8 @@ export default defineConfig({
             '--use-fake-ui-for-media-stream',
             '--use-fake-device-for-media-stream',
             '--auto-select-desktop-capture-source=Entire screen',
+            // 撮影だけ: 画面の一部だけを描き直すと、丸い角の色が 1〜4 段ずれ、同じ画面が違う画像になる (#1520)
+            ...(process.env.SHOTS === '1' ? ['--disable-partial-raster'] : []),
           ],
         },
       },
