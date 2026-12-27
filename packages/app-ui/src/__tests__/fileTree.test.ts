@@ -264,3 +264,9 @@ describe('FileTree entries that open and also have children', () => {
     expect(changed.isConnected).toBe(false);
   });
 });
+
+it('marks the highlighted part of a name and keeps the rest as text (#1512)', () => {
+  tree.render([file('a', { label: 'x <b>y</b>', highlight: [2, 5] })]);
+  expect(document.querySelector('mark')?.textContent).toBe('<b>');
+  expect(labels()).toEqual(['x <b>y</b>']);
+});

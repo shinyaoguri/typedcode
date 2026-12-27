@@ -18,6 +18,7 @@ import type { DroppedFile } from './droppedFiles.js';
 import { type ExplorerTarget, folderOf } from './explorerTree.js';
 import type { ExplorerView } from './ExplorerView.js';
 import { causeMessage, describeOpError, opMessage } from './messages.js';
+import { IS_MAC, modKey } from './shortcuts.js';
 
 export interface FileCommandsHost {
   readonly explorer: () => ExplorerView;
@@ -42,9 +43,7 @@ export function stemEnd(name: string): number {
   return splitStem(name)[0].length;
 }
 
-const IS_MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '');
 const DELETE_KEY = IS_MAC ? '⌘⌫' : 'Delete';
-const modKey = (key: string): string => (IS_MAC ? `⌘${key}` : `Ctrl+${key}`);
 
 export class FileCommands {
   /** コピー・切り取りした行。OS のクリップボードには入れない (ファイルを入れる手段がブラウザに無い) */

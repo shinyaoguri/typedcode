@@ -268,6 +268,21 @@ export const en: TranslationKeys = {
       runNoFile: 'Open a code file to run.',
       runMaterialsBlocked: 'Not running because the materials cannot be passed. ${detail}',
     },
+    quickOpen: {
+      label: 'Go to file',
+      placeholder: 'Type part of a file name or problem title',
+      empty: 'No matching files.',
+    },
+    search: {
+      heading: 'Search',
+      placeholder: 'Search the material folder',
+      matchCase: 'Match case',
+      results: 'Search results',
+      summary: '${n} results in ${files} files',
+      limited: 'Too many results. Showing only the first ${n}, in ${files} files.',
+      none: 'No results.',
+    },
+    layout: { sidebar: 'Toggle side bar', panel: 'Toggle panel' },
     fileMenu: {
       newProblem: 'New Problem...',
       newExam: 'New Exam...',
