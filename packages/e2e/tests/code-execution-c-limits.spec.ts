@@ -15,8 +15,12 @@ import { replaceLines, runAndWait, terminalText } from './helpers/cExecution.js'
  * 説明の文言ごとの場合分けは code-runtime の `runtimeErrorMessage.test.ts` が見る。ここは、ブラウザと SDK が実際に出す
  * 文言がその表に当たることを見る。clang を外部の配信物から取るので `@nightly`。取得と初期化を 1 回で済ませるため、
  * 1 つのページで続けて実行する。
+ *
+ * ブラウザは headless shell ではなく、Chrome と同じ作りの Chromium (`channel`) を使う。既定の headless shell は、wasm の
+ * 範囲外のアクセスを例外にできずにページごと落ちる (docs/pitfalls.md。利用者の Chrome では起きない)。
  */
 
+test.use({ channel: 'chromium' });
 test.describe.configure({ timeout: 360_000 });
 
 let page: Page;
