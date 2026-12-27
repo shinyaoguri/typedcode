@@ -43,8 +43,8 @@ describe('buildTimeline', () => {
     const { points, unplaced } = ready([...staging, ...beta, ...production]);
     expect(points.map((point) => [pointName(point), point.behind])).toEqual([
       ['本番', 316],
-      ['beta', 4],
-      ['ステージング・main の先頭', 0],
+      ['ベータ版', 4],
+      ['開発版・main の先頭', 0],
     ]);
     expect(gapsOf(points).map(({ count }) => count)).toEqual([312, 4]);
     expect(unplaced).toEqual([]);
@@ -63,7 +63,7 @@ describe('buildTimeline', () => {
   it('does not call a commit that main does not have the head of main', () => {
     const { points } = ready(row('staging', live('dev+eeeeeee', 'eeeeeee'), at(0, HEAD, 2)));
     expect(points.map((point) => [pointName(point), point.ahead])).toEqual([
-      ['ステージング', 2],
+      ['開発版', 2],
       ['main の先頭', 0],
     ]);
   });
@@ -83,7 +83,7 @@ describe('buildTimeline', () => {
       ...row('beta', { kind: 'unavailable', reason: 'network' }, null, ['workers']),
     ]);
     expect(points.map(({ environments }) => environments[0]?.apps)).toEqual([['editor', 'verify'], ['author']]);
-    expect(points.map(pointName)).toEqual(['beta (editor・verify)', 'beta (author)・main の先頭']);
+    expect(points.map(pointName)).toEqual(['ベータ版 (editor・verify)', 'ベータ版 (author)・main の先頭']);
     expect(unplaced).toEqual([{ id: 'beta', apps: ['workers'] }]);
   });
 
@@ -93,7 +93,7 @@ describe('buildTimeline', () => {
     ['has no distance', live('2027.2.0', BETA), { kind: 'unavailable', reason: 'http', httpStatus: 403 } as const],
   ])('leaves an environment that %s out of the points', (_label, cell, distance) => {
     const { points, unplaced } = ready([...staging, ...row('beta', cell, distance)]);
-    expect(points.map(pointName)).toEqual(['ステージング・main の先頭']);
+    expect(points.map(pointName)).toEqual(['開発版・main の先頭']);
     expect(unplaced).toEqual([{ id: 'beta', apps: APPS }]);
   });
 

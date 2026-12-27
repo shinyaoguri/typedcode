@@ -2,6 +2,8 @@
 
 staging・beta・production の editor・verify・author・workers で、いま配信中の版とコミットを 1 ページで見比べ、それぞれが main の履歴のどこにいるかを図で見る、開発者向けのページ (#1506)。`status/index.html`・`src/status/`・`version.json`・`/status/*` の配信ヘッダを触るときに読む。
 
+画面での環境の呼び方は「開発版 (`staging`)・ベータ版 (`beta`)・本番 (`production`)」(#1526。`model.ts` の `ENVIRONMENT_NAMES`)。この文書と `data-*` は内部の名前で書く。
+
 検証画面とは別の入口で、互いに読み込まない。利用者の画面からは開けず、staging にだけ配るので、文言は日本語だけで i18n の辞書に入れない。
 
 ## 配る範囲

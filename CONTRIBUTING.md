@@ -22,9 +22,17 @@ feature   ●─●    ●─●        ●─●                             �
 | `release/A.B` と `vA.B.P` タグ | 期間外 (学期中) の patch (緊急修正のときだけ) | patch の起動がタグの ref で配信を起こす → **production** (承認ゲート付き) |
 | `<type>/*` | 機能開発 (`feat/*`, `fix/*`, ...) | PR → preview URL 自動発行 (editor・verify・author。`https://pr-<PR 番号>.<project>.pages.dev`) |
 
+環境の呼び方 (#1526)。URL・ワークフロー・設定では内部の名前を使う:
+
+| 呼び方 | 内部の名前 | いつ更新されるか |
+|---|---|---|
+| **開発版** | `staging` | main に入ると自動で |
+| **ベータ版** | `beta` | 開発版から昇格したとき (日次・自動。急ぐときは手で起こす) |
+| **本番** | `production` | 2 月・8 月のメンテナンス期間に、ベータ版から昇格したとき。期間外は緊急修正の patch だけ |
+
 公開先は GitHub からも開ける: PR 画面の「View deployment」(その PR の editor の preview。verify と author の URL は PR のコメント)、リポジトリのトップ右の Deployments 欄 (環境ごとの最新)、https://github.com/shinyaoguri/typedcode/deployments (環境ごとの履歴)。
 
-いま各環境で配信中の版とコミットは、staging の verify の `/status/` (`https://staging.<verify のプロジェクト>.pages.dev/status/`) で見比べられる (#1506。[packages/verify/docs/status-page.md](packages/verify/docs/status-page.md))。
+いま各環境で配信中の版とコミットは、開発版 (staging) の verify の `/status/` (`https://staging.<verify のプロジェクト>.pages.dev/status/`) で見比べられる (#1506。[packages/verify/docs/status-page.md](packages/verify/docs/status-page.md))。
 
 - `develop` / `hotfix/*` ブランチは**ありません**。`release/A.B` はメンテナンス期間の外 (学期中) の緊急修正のときだけ、そのサイクルの最後の正式版のタグから切ります (下の「本番緊急修正」)。それ以外は main が常にリリース候補です。
 - **Pages は editor・verify・author の 3 つのプロジェクトに分かれ、origin も別** (#857 / #858 / [ADR-0052](docs/adr/0052-independent-app-packages-and-deployments.md))。各アプリの dist をそのまま自分のプロジェクトへ送る (重ね合わせない)。editor の origin の `/verify` は verify の、`/author`・`/author.html` は author の正規の origin へ 302 で転送する (`_redirects`)。互いの origin はビルド時の `VITE_VERIFY_URL` / `VITE_EDITOR_URL` / `VITE_AUTHOR_URL` で埋め込むので、URL は環境 (preview・staging・beta・production) ごとに決まる。配信の前提 (人が用意するもの):

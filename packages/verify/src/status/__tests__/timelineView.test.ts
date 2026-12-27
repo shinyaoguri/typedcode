@@ -56,7 +56,7 @@ describe('timeline view', () => {
     ]);
     expect(points()[1]?.textContent).toContain('1 つ前の点から 312 コミット');
     expect(gaps().map((gap) => gap.querySelector('summary')?.textContent)).toEqual([
-      '本番 → beta・ステージング・main の先頭: 312 コミット',
+      '本番 → ベータ版・開発版・main の先頭: 312 コミット',
     ]);
   });
 
@@ -79,8 +79,8 @@ describe('timeline view', () => {
     });
     expect(points().map(({ dataset }) => dataset.environments)).toEqual(['production', 'staging']);
     expect([...document.querySelectorAll('#timeline-unplaced li')].map((li) => li.textContent)).toEqual([
-      'beta: 位置が分からない',
-      'ステージング (author): 位置が分からない',
+      'ベータ版: 位置が分からない',
+      '開発版 (author): 位置が分からない',
     ]);
   });
 

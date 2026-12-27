@@ -14,6 +14,8 @@ import {
   describeFailure,
   describeMembers,
   ENVIRONMENT_IDS,
+  ENVIRONMENT_NAMES,
+  ENVIRONMENT_UPDATES,
   formatJst,
   groupByCommit,
   type MainDistance,
@@ -85,7 +87,7 @@ function renderCell(
   td.append(element('div', 'status-cell-app', app), ...cellLines(cell, group));
   if (url) {
     const link = externalLink(url, app === 'workers' ? '/health を開く' : '開く');
-    link.setAttribute('aria-label', `${environment} の ${app} を開く`);
+    link.setAttribute('aria-label', `${ENVIRONMENT_NAMES[environment]}の ${app} を開く`);
     td.append(element('div', 'status-open', link));
   }
   return td;
@@ -109,8 +111,8 @@ export function renderStatus({ cells }: StatusSnapshot): void {
   const groups = groupByCommit(cells);
   const groupOf = (cell: StatusCell) => groups.find((group) => group.members.includes(cell));
 
-  const header = (scope: 'col' | 'row', text: string) => {
-    const th = element('th', '', text);
+  const header = (scope: 'col' | 'row', ...content: (Node | string)[]) => {
+    const th = element('th', '', ...content);
     th.scope = scope;
     return th;
   };
@@ -120,7 +122,12 @@ export function renderStatus({ cells }: StatusSnapshot): void {
       element(
         'tr',
         '',
-        header('row', id),
+        header(
+          'row',
+          ENVIRONMENT_NAMES[id],
+          element('div', 'status-environment-id', id),
+          element('div', 'status-environment-note', ENVIRONMENT_UPDATES[id])
+        ),
         ...cells.filter((cell) => cell.environment === id).map((cell) => renderCell(cell, groupOf(cell)))
       )
     )

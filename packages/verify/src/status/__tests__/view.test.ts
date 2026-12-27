@@ -37,6 +37,21 @@ describe('status page view', () => {
     expect(lines.map((line) => line.dataset.environments)).toEqual(['staging beta', 'production']);
   });
 
+  it('names each environment, its internal id, and when it is updated', async () => {
+    await show();
+    const headings = [...document.querySelectorAll('#status-environments th')];
+    expect(headings.map((heading) => [...heading.childNodes].map((node) => node.textContent))).toEqual([
+      ['開発版', 'staging', 'main に入ると自動で更新'],
+      ['ベータ版', 'beta', '開発版から昇格して更新'],
+      ['本番', 'production', '2 月と 8 月にベータ版から昇格'],
+    ]);
+    const members = [...document.querySelectorAll('#status-commits .status-members')];
+    expect(members.map((line) => line.textContent)).toEqual(['開発版 (すべて)、ベータ版 (すべて)', '本番 (すべて)']);
+    expect(cell('staging', 'editor').querySelector('.status-open a')?.getAttribute('aria-label')).toBe(
+      '開発版の editor を開く'
+    );
+  });
+
   it('links each commit to GitHub in a new tab without handing over the opener', async () => {
     await show();
     const link = cell('beta', 'editor').querySelector<HTMLAnchorElement>('.status-commit')!;

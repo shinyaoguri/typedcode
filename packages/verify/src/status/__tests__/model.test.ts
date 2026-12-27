@@ -141,16 +141,16 @@ describe('groupByCommit', () => {
     ];
     expect(groupByCommit(cells).map(({ label, commit, members }) => [label, commit, describeMembers(members)])).toEqual(
       [
-        ['A', '53593f67', 'staging (editor)、beta (editor)'],
-        ['B', '5ccd31ad73b30edc4a1322111024e1f8f43300c1', 'production (editor)'],
+        ['A', '53593f67', '開発版 (editor)、ベータ版 (editor)'],
+        ['B', '5ccd31ad73b30edc4a1322111024e1f8f43300c1', '本番 (editor)'],
       ]
     );
   });
 
   it('says すべて only when every app of the environment is on the commit', () => {
     const all = (['editor', 'verify', 'author', 'workers'] as const).map((app) => cell('beta', app, '53593f6'));
-    expect(describeMembers(all)).toBe('beta (すべて)');
-    expect(describeMembers(all.slice(1))).toBe('beta (verify・author・workers)');
+    expect(describeMembers(all)).toBe('ベータ版 (すべて)');
+    expect(describeMembers(all.slice(1))).toBe('ベータ版 (verify・author・workers)');
   });
 });
 

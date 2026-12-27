@@ -141,7 +141,9 @@ test('位置の分からない環境は、図に置かず「位置が分から�
     .locator('#timeline-points > li')
     .evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.environments));
   expect(placed).toEqual(['production', 'staging']);
-  await expect(page.locator('#timeline-unplaced > li[data-environment="beta"]')).toHaveText('beta: 位置が分からない');
+  await expect(page.locator('#timeline-unplaced > li[data-environment="beta"]')).toHaveText(
+    'ベータ版: 位置が分からない'
+  );
 });
 
 test('幅 390px では図が縦に並び (上が新しい)、間を開いても横にはみ出さない (#1506)', async ({ page }) => {

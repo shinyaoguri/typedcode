@@ -8,6 +8,18 @@
 export const ENVIRONMENT_IDS = ['staging', 'beta', 'production'] as const;
 export type EnvironmentId = (typeof ENVIRONMENT_IDS)[number];
 
+/** 画面での環境の呼び方と、いつ更新されるか。URL や設定に使う名前 (`EnvironmentId`) とは別に決める (CONTRIBUTING.md「全体像」) */
+export const ENVIRONMENT_NAMES: Readonly<Record<EnvironmentId, string>> = {
+  staging: '開発版',
+  beta: 'ベータ版',
+  production: '本番',
+};
+export const ENVIRONMENT_UPDATES: Readonly<Record<EnvironmentId, string>> = {
+  staging: 'main に入ると自動で更新',
+  beta: '開発版から昇格して更新',
+  production: '2 月と 8 月にベータ版から昇格',
+};
+
 /** `version.json` を持つアプリ (workers だけは `/health` から読む) */
 export const PAGES_APPS = ['editor', 'verify', 'author'] as const;
 export type PagesApp = (typeof PAGES_APPS)[number];
@@ -271,7 +283,7 @@ export function describeMembers(members: readonly StatusCell[]): string {
     const own = members.filter((member) => member.environment === environment);
     if (own.length === 0) return [];
     const apps = own.length === APP_IDS.length ? 'すべて' : own.map((member) => member.app).join('・');
-    return [`${environment} (${apps})`];
+    return [`${ENVIRONMENT_NAMES[environment]} (${apps})`];
   }).join('、');
 }
 
