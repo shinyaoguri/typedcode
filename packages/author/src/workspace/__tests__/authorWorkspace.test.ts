@@ -148,7 +148,7 @@ describe('AuthorWorkspace documents', () => {
     expect([result.status, fs.readFile('最大値.md'), workspace.document('最大値.md')]).toEqual([
       'conflict',
       'theirs',
-      { path: '最大値.md', savedText: '# 最大値\n', text: 'mine', dirty: true },
+      { path: '最大値.md', savedText: '# 最大値\n', text: 'mine', dirty: true, missing: false },
     ]);
   });
 
@@ -173,6 +173,7 @@ describe('AuthorWorkspace documents', () => {
       savedText: 'theirs',
       text: 'theirs',
       dirty: false,
+      missing: false,
     });
   });
 
@@ -232,6 +233,110 @@ describe('AuthorWorkspace documents', () => {
     const { workspace } = await setup();
     const opened = await workspace.open('無い.md');
     expect([opened.ok, workspace.documents()]).toEqual([false, []]);
+  });
+});
+
+describe('AuthorWorkspace external changes on refresh (#1510)', () => {
+  const PATH = '最大値.md';
+
+  it('replaces an open, unedited document with the content written outside', async () => {
+    const { fs, workspace } = await setup();
+    await workspace.open(PATH);
+    fs.writeExternally(PATH, '# 外で直した本文\n');
+    await workspace.refresh();
+    expect(workspace.document(PATH)).toMatchObject({ text: '# 外で直した本文\n', dirty: false, missing: false });
+  });
+
+  it('saves without a conflict after taking in the outside content', async () => {
+    const { fs, workspace } = await setup();
+    await workspace.open(PATH);
+    fs.writeExternally(PATH, '# 外で直した本文\n');
+    await workspace.refresh();
+    workspace.setText(PATH, '# 続きの編集\n');
+    expect((await workspace.save(PATH)).status).toBe('saved');
+  });
+
+  it('keeps unsaved edits and still reports the conflict when saving', async () => {
+    const { fs, workspace } = await setup();
+    await workspace.open(PATH);
+    workspace.setText(PATH, '# 手元の編集\n');
+    fs.writeExternally(PATH, '# 外で直した本文\n');
+    await workspace.refresh();
+    const kept = workspace.document(PATH)?.text;
+    expect([kept, (await workspace.save(PATH)).status, fs.readFile(PATH)]).toEqual([
+      '# 手元の編集\n',
+      'conflict',
+      '# 外で直した本文\n',
+    ]);
+  });
+
+  it('exports the content written outside even if nobody reloaded the folder', async () => {
+    const { fs, workspace } = await setup();
+    await workspace.open(PATH);
+    fs.writeExternally(PATH, '# 外で直した本文\n');
+    const result = await workspace.buildExamBundle('中間.exam.yaml');
+    expect(result.status === 'ok' && result.problems[0]?.statement).toBe('# 外で直した本文\n');
+  });
+
+  it('reads an open, unedited definition again so that the index follows it', async () => {
+    const { fs, workspace } = await setup();
+    await workspace.open('最大値.problem.yaml');
+    fs.writeExternally('最大値.problem.yaml', TWO_PROBLEMS['最大値.problem.yaml']!.replace('数列の最大値', '新しい題'));
+    await workspace.refresh();
+    const problem = workspace.problem('最大値.problem.yaml');
+    expect(problem?.status === 'ok' && problem.definition.title).toBe('新しい題');
+  });
+
+  it('marks an open document whose file is gone, keeps its text, and clears the mark when it is written again', async () => {
+    const { fs, workspace } = await setup();
+    await workspace.open(PATH);
+    fs.deleteExternally(PATH);
+    await workspace.refresh();
+    const gone = workspace.document(PATH);
+    await workspace.save(PATH, { overwrite: true });
+    expect([gone?.missing, gone?.text, workspace.document(PATH)?.missing, workspace.listedPath(PATH)]).toEqual([
+      true,
+      '# 最大値\n',
+      false,
+      PATH,
+    ]);
+  });
+
+  it('clears the mark when the file comes back from outside', async () => {
+    const { fs, workspace } = await setup();
+    await workspace.open(PATH);
+    fs.deleteExternally(PATH);
+    await workspace.refresh();
+    fs.writeExternally(PATH, '# 戻した\n');
+    await workspace.refresh();
+    expect(workspace.document(PATH)).toMatchObject({ text: '# 戻した\n', missing: false });
+  });
+
+  it('notifies nobody when nothing changed in the folder', async () => {
+    const { workspace } = await setup();
+    await workspace.open(PATH);
+    const changes: string[] = [];
+    workspace.onChange((change) => changes.push(change.kind));
+    await workspace.refresh();
+    expect(changes).toEqual([]);
+  });
+
+  it('notifies the index when only the list of files changed', async () => {
+    const { fs, workspace } = await setup();
+    const changes: string[] = [];
+    workspace.onChange((change) => changes.push(change.kind));
+    fs.writeExternally('メモ.txt', '');
+    await workspace.refresh();
+    expect(changes).toEqual(['index']);
+  });
+
+  it('leaves the document of a file that cannot be read now as it is', async () => {
+    const { fs, folder, workspace } = await setup();
+    await workspace.open(PATH);
+    fs.writeExternally(PATH, '# 外で直した本文\n');
+    folder.changeSinceRead = () => Promise.reject(new Error('busy'));
+    await workspace.refresh();
+    expect(workspace.document(PATH)).toMatchObject({ text: '# 最大値\n', dirty: false, missing: false });
   });
 });
 
@@ -409,6 +514,7 @@ describe('AuthorWorkspace problem operations', () => {
       savedText: fs.readFile('最大値.problem.yaml'),
       text: fs.readFile('最大値.problem.yaml'),
       dirty: false,
+      missing: false,
     });
   });
 

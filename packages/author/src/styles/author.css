@@ -506,6 +506,11 @@ body {
 .editor-tab:has(> .author-tab-main:focus-visible) {
   outline: -webkit-focus-ring-color auto 1px;
 }
+/* フォルダから消えたファイルのタブ (#1510) */
+.author-groups .editor-tab.missing .tab-filename {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+}
 .author-tab-dirty {
   font-size: 10px;
   color: var(--text-primary);
