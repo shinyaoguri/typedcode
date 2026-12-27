@@ -103,7 +103,7 @@ export interface RunnerPageFile {
   fileName: string;
   source: string | Uint8Array;
   contentType: string;
-  /** opaque origin の runner の Worker が fetch で読む (dev サーバが CORS を許す。本番は `deliveryHeaders.ts` の規則) */
+  /** opaque origin の runner が fetch で読む (dev サーバが CORS を許す。本番は `deliveryHeaders.ts` の規則) */
   cors?: boolean;
 }
 

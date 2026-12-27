@@ -880,7 +880,7 @@ test('production build: JS の実行が sandbox (iframe 内の Worker) で動き
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });
 
-/** Python の実行が取りに行く Pyodide の本体と、外の CDN への要求 (runner の中の Worker の要求も context の request に現れる) */
+/** Python の実行が取りに行く Pyodide の本体と、外の CDN への要求 (runner の中の要求は Worker のものも context の request に現れる) */
 function watchPyodideRequests(page: Page): { own: Set<string>; cdn: string[] } {
   const seen = { own: new Set<string>(), cdn: [] as string[] };
   page.context().on('request', (request) => {
@@ -901,8 +901,7 @@ const pyodideFilesOf = (origin: string): string[] =>
 const PYTHON_FIRST_RUN_TIMEOUT_MS = 90_000;
 
 /**
- * Pyodide の本体は自分の配信物から読む (#1414)。runner は opaque origin なので、wasm・標準ライブラリ・lock file は CORS の規則が
- * 無いと読めない。CSP の違反 0 件は afterEach が見る。入力・停止・隔離は `@nightly` (python-isolation.spec.ts と下の Python)。
+ * Pyodide の本体は自分の配信物から読む (#1414)。runner は opaque origin なので、CORS の規則が無いと読めない。CSP の違反 0 件は afterEach が見る。入力・停止・隔離は `@nightly` (python-isolation.spec.ts と下の Python)。
  */
 for (const entry of ['/casual', '/seb/casual']) {
   test(`production build: ${entry} の Python は使うまで Pyodide を読まず、実行は jsDelivr に触れずに自分の配信物だけで動く (#1414)`, async ({

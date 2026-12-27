@@ -338,7 +338,7 @@ test('python: Pyodide を取得できないと runner の初期化が error で�
   await expect(runner).toHaveCount(1);
   await expect(runner).toHaveAttribute('sandbox', 'allow-scripts');
   await expect(runner).toHaveAttribute('allow', 'cross-origin-isolated');
-  // runner が cross-origin isolated で動き始め、Worker が Pyodide を取りに来た (fail closed の手前まで進んだ)
+  // runner が cross-origin isolated で動き始め、runner の文書が Pyodide を取りに来た (fail closed の手前まで進んだ)
   await expect.poll(() => requested, { timeout: 30_000 }).toBe(true);
   releaseRoute();
 

@@ -15,8 +15,8 @@
  * - Wasmer の worker (`/<assetsDir>/wasm-runtime/*`): `/*` の CSP を外して、アプリの CSP の script-src に `'unsafe-eval'`
  *   だけを足したものを付ける。C / C++ の実行系の Worker と、その中から起こす Wasmer の worker は同じ origin の URL の
  *   worker なので自分の応答の CSP を受け、Wasmer の glue (wasm-bindgen) が `new Function` を使う
- * - Pyodide の本体 (`/runner/python/pyodide-<版>/*`。#1414): runner の中の Worker は opaque origin なので、wasm・標準ライブラリ・
- *   lock file の fetch は `Origin: null` の CORS の要求になる。どの origin からも読めるようにし (認証の無い公開の静的なファイル)、
+ * - Pyodide の本体 (`/runner/python/pyodide-<版>/*`。#1414): runner の文書は opaque origin なので、fetch は
+ *   `Origin: null` の CORS の要求になる。どの origin からも読めるようにし (認証の無い公開の静的なファイル)、
  *   版がパスに入るので長くキャッシュさせる。Pages は両方のヘッダを既定で付けるので、外してから付ける。CSP・COEP・CORP は
  *   上の規則とアプリの規則のまま
  *
@@ -85,7 +85,7 @@ function replaceCsp(path: string, csp: string, extra: Readonly<Record<string, st
   return { path, detach: [CSP_HEADER], headers: { [CSP_HEADER]: csp, ...extra } };
 }
 
-/** Pyodide の本体の規則 (#1414)。opaque origin の Worker から読め、長くキャッシュさせる */
+/** Pyodide の本体の規則 (#1414)。opaque origin の runner から読め、長くキャッシュさせる */
 function pyodideRule(): HeaderRule {
   const headers = {
     'Access-Control-Allow-Origin': '*',
