@@ -72,6 +72,9 @@ import type { NonInteractiveRunner } from '@typedcode/code-runtime/non-interacti
 import type { CodeExecutionController } from '@typedcode/code-runtime/execution';
 import type { CTerminal } from '@typedcode/code-runtime/terminal';
 
+/** ウィンドウに戻ってから、フォルダを読み直すまで待つ時間 */
+const FOCUS_REFRESH_DELAY_MS = 200;
+
 export type WorkspaceState = 'welcome' | 'opening' | 'open';
 
 export class AuthorPage {
@@ -88,6 +91,7 @@ export class AuthorPage {
   private skipUnloadConfirm = false;
   /** フォルダを開く操作の通し番号 (後から始めた操作が勝つ。起動時の再開と競合させない) */
   private openSeq = 0;
+  private focusRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   /** 直前のアクティブな文書 (試験定義を開いたら書き出しの対象にする) */
   private lastActivePath: string | null = null;
   private exec: CodeExecutionController | null = null;
@@ -419,10 +423,33 @@ export class AuthorPage {
   // エクスプローラーと文書
   // ==========================================================================
 
-  /** 「フォルダを読み直す」: 一覧と定義に加えて、確かめた内容・ケースの中身の、画面の外での変更も拾う (#1444) */
+  /**
+   * 「フォルダを読み直す」: 一覧・定義・開いている未編集の文書 (#1510) に加えて、確かめた内容・ケースの中身の、画面の外での
+   * 変更も拾う (#1444)
+   */
   private async handleRefresh(): Promise<void> {
-    await this.workspace?.refresh();
-    await this.checks.reload();
+    try {
+      await this.workspace?.refresh();
+      await this.checks.reload();
+    } catch (cause) {
+      this.reportOpenFailure(cause);
+    }
+  }
+
+  /**
+   * ほかのアプリから戻ってきた: 外での変更を拾う (#1510)。戻るためのクリックが押している最中に一覧を描き直すと、
+   * 押した行が無くなって click が届かないので、少し待つ。フォルダが消えた・権限が無くなったことは、次の操作で知らせる
+   */
+  private scheduleFocusRefresh(): void {
+    if (this.focusRefreshTimer !== null) clearTimeout(this.focusRefreshTimer);
+    this.focusRefreshTimer = setTimeout(() => {
+      this.focusRefreshTimer = null;
+      if (this.root.dataset.workspaceState !== 'open') return;
+      void (async () => {
+        await this.workspace?.refresh();
+        await this.checks.reload();
+      })().catch(() => undefined);
+    }, FOCUS_REFRESH_DELAY_MS);
   }
 
   private renderExplorer(): void {
@@ -707,6 +734,8 @@ export class AuthorPage {
       e.preventDefault();
       e.returnValue = '';
     });
+
+    window.addEventListener('focus', () => this.scheduleFocusRefresh());
 
     // アプリ設定: テーマ / 言語。
     this.el('author-theme-toggle').addEventListener('click', () => this.toggleTheme());

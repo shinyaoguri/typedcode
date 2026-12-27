@@ -18,7 +18,9 @@
  *
  * 索引と書き出しの読み込みは、文書として開いているファイルならディスクでなく文書の保存済みのテキストを使う。
  * `MaterialFolder.readText` は読んだときの `lastModified` を覚え直すので、開いている文書のファイルを裏で読み直すと、
- * その後の保存で外部の変更を競合として検出できなくなるため。
+ * その後の保存で外部の変更を競合として検出できなくなるため。代わりに `refresh()` が、索引を作る前に開いている文書を
+ * フォルダに合わせる (#1510): 未編集の文書は、外で変わっていれば新しい内容に入れ替える。未保存の編集がある文書は
+ * 触らず、保存のときに競合として選ばせる。消えたファイルの文書は内容を残し、`missing` の印を付ける。
  */
 
 import type { ClassMaterialInput, ExamBundleProblem } from '@typedcode/shared';
@@ -41,7 +43,7 @@ import {
   type ExamGap,
   type WorkspaceIssue,
 } from './examBundle.js';
-import type { FolderWriteResult, WriteTextOptions } from './materialFolder.js';
+import type { FolderFileChange, FolderWriteResult, WriteTextOptions } from './materialFolder.js';
 import {
   problemIdFromPath,
   type ReferenceRejection,
@@ -55,6 +57,7 @@ import type { WorkspaceReader } from './reader.js';
 export interface WorkspaceFolder extends WorkspaceReader {
   readonly name: string;
   listFiles(): Promise<string[]>;
+  changeSinceRead(path: string): Promise<FolderFileChange>;
   writeText(path: string, text: string, options?: WriteTextOptions): Promise<FolderWriteResult>;
   createFile(path: string, content?: string | Uint8Array): Promise<FolderWriteResult>;
 }
@@ -129,6 +132,8 @@ export interface WorkspaceDocument {
   /** 今のテキスト */
   readonly text: string;
   readonly dirty: boolean;
+  /** 最後にフォルダを読み直したとき、ファイルが消えていた (#1510) */
+  readonly missing: boolean;
 }
 
 export type OpenDocumentResult =
@@ -188,6 +193,27 @@ interface DocumentRecord {
   path: string;
   savedText: string;
   text: string;
+  missing: boolean;
+}
+
+/** 索引の中身を決めるもの (一覧・定義のテキスト・読めなかった理由) が同じか */
+function sameIndexSource(
+  a: { index: WorkspaceIndex; texts: ReadonlyMap<string, string> },
+  b: { index: WorkspaceIndex; texts: ReadonlyMap<string, string> }
+): boolean {
+  const unreadable = ({ problems, examDefinitions }: WorkspaceIndex): string =>
+    JSON.stringify(
+      [...problems, ...examDefinitions].flatMap((entry) =>
+        entry.status === 'unreadable' ? [[entry.path, entry.message]] : []
+      )
+    );
+  return (
+    a.index.files.length === b.index.files.length &&
+    a.index.files.every((file, i) => file === b.index.files[i]) &&
+    a.texts.size === b.texts.size &&
+    [...a.texts].every(([path, text]) => b.texts.get(path) === text) &&
+    unreadable(a.index) === unreadable(b.index)
+  );
 }
 
 function nfc(path: string): string {
@@ -200,6 +226,7 @@ function snapshot(record: DocumentRecord): WorkspaceDocument {
     savedText: record.savedText,
     text: record.text,
     dirty: record.text !== record.savedText,
+    missing: record.missing,
   };
 }
 
@@ -269,10 +296,14 @@ export class AuthorWorkspace {
   // 索引
   // ==========================================================================
 
-  /** フォルダを読み直して索引を作り直す */
+  /**
+   * フォルダを読み直して、開いている文書と索引を合わせる。何も変わっていなければ知らせない (ウィンドウに戻るたびに
+   * 呼ばれるので、画面を無駄に描き直さない。#1510)
+   */
   async refresh(): Promise<WorkspaceIndex> {
     const generation = ++this.refreshGeneration;
     const files = await this.folder.listFiles();
+    await this.syncDocuments();
     const listed = new Map(files.map((file) => [nfc(file), file] as const));
     const texts = new Map<string, string>();
     const problems: IndexedProblem[] = [];
@@ -285,12 +316,38 @@ export class AuthorWorkspace {
     for (const path of exams) examDefinitions.push(await this.indexExam(path, texts));
     // 後から始まった読み直しが先に終わっていれば、古い結果で上書きしない
     if (generation === this.refreshGeneration) {
+      const index: WorkspaceIndex = { files, problems, exams, examDefinitions };
+      const same = sameIndexSource({ index: this.currentIndex, texts: this.definitionTexts }, { index, texts });
       this.listed = listed;
       this.definitionTexts = texts;
-      this.currentIndex = { files, problems, exams, examDefinitions };
-      this.emit({ kind: 'index' });
+      this.currentIndex = index;
+      if (!same) this.emit({ kind: 'index' });
     }
     return this.currentIndex;
+  }
+
+  /** 開いている文書を、フォルダの今の内容に合わせる (ファイルの冒頭の説明。#1510) */
+  private async syncDocuments(): Promise<void> {
+    for (const record of [...this.docs.values()]) {
+      const before = record.savedText;
+      let change: FolderFileChange;
+      try {
+        change = await this.folder.changeSinceRead(record.path);
+      } catch {
+        continue; // 読めない理由は、開く・保存するときに出る
+      }
+      // 調べている間に閉じた・保存した文書には触らない
+      if (this.docs.get(record.path) !== record || record.savedText !== before) continue;
+      let changed = record.missing !== (change.status === 'deleted');
+      record.missing = change.status === 'deleted';
+      if (change.status === 'modified' && record.text === record.savedText) {
+        change.accept();
+        changed ||= record.savedText !== change.text;
+        record.savedText = change.text;
+        record.text = change.text;
+      }
+      if (changed) this.emit({ kind: 'document', path: record.path });
+    }
   }
 
   /** 問題定義 (一覧の綴りでも NFC でもよい) */
@@ -455,7 +512,7 @@ export class AuthorWorkspace {
     // 読んでいる間に別の呼び出しが開いていたら、そちらを使う
     const raced = this.docs.get(actual);
     if (raced) return { ok: true, document: snapshot(raced) };
-    const record: DocumentRecord = { path: actual, savedText: text, text };
+    const record: DocumentRecord = { path: actual, savedText: text, text, missing: false };
     this.docs.set(actual, record);
     this.emit({ kind: 'document', path: actual });
     return { ok: true, document: snapshot(record) };
@@ -501,8 +558,11 @@ export class AuthorWorkspace {
     const result = await this.folder.writeText(record.path, text, options);
     if (result.status === 'saved') {
       record.savedText = text;
+      // 消えていたファイルを書き直したら、一覧にも戻す
+      const restored = record.missing;
+      record.missing = false;
       this.emit({ kind: 'document', path: record.path });
-      if (isDefinitionPath(record.path)) await this.refresh();
+      if (restored || isDefinitionPath(record.path)) await this.refresh();
     }
     return result;
   }
@@ -526,6 +586,7 @@ export class AuthorWorkspace {
     }
     record.savedText = text;
     record.text = text;
+    record.missing = false;
     this.emit({ kind: 'document', path: record.path });
     if (isDefinitionPath(record.path)) await this.refresh();
     return { ok: true, document: snapshot(record) };
