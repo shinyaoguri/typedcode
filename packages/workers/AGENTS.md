@@ -27,7 +27,7 @@
 2. **`CHECKPOINT_SIGNING_KEY_*` シークレット**: 本番では `wrangler secret put` で投入。秘密鍵を git に入れない
 3. **公開鍵レジストリは append-only**: `packages/shared/src/checkpointKeys/registry.ts`。失効は `status: 'revoked'` で表現し、削除しない。**鍵のローテは必ず `keyId` の変更を伴う**: `getSigningKey` は署名のたびにレジストリの公開鍵と env の秘密 JWK が対であること (`SIGNING_KEY_MISMATCH`) と、その鍵が今有効であること (`SIGNING_KEY_INVALID`) を確かめるので、同一 `keyId` のまま JWK だけを差し替えると 500 になる。キャッシュは `keyId` と JWK 文字列の**両方**が一致したときだけ再利用する (#285)
 4. **KV は eventually consistent**: 同一 key への高頻度書き込みは ~1 write/sec の制限あり。cp トリガが頻発しないよう shared 側がハイブリッドトリガを使う ([docs/adr/0001-hybrid-checkpoint-trigger.md](../../docs/adr/0001-hybrid-checkpoint-trigger.md))
-5. **CORS のオリジン**: 編集 / 検証アプリのドメインを許可。ワイルドカード禁止 ([docs/api.md](docs/api.md)「CORS と濫用防止の設計」参照)
+5. **CORS のオリジン**: 編集 / 検証アプリのドメインを許可。ワイルドカード禁止 (例外は `/health` だけ。[docs/api.md](docs/api.md)「CORS と濫用防止の設計」参照)
 6. **`sessionId` は信用しない**: クライアントが投げる任意の文字列。サーバ側で `firstSeenAt` を KV に保存し改ざんを防ぐ
 7. **`/api/checkpoint/sign` は `sessionStartToken` 前提** (ADR-0027): token 検証は KV read より**前**に行い、無認証リクエストに KV コストを払わない。sessionId は token に束縛され、新規 sessionId の作成コスト = Turnstile 1 回になる。exam は署名専用 token を editor が best-effort 取得する (root には焼かない)。**token の最大有効期間 `SESSION_TOKEN_MAX_AGE_MS` (30 日) は sign 経路 (`signingDecisions.ts` の `judgeTokenUse`) だけで検査し、検証器 (`verifySessionStartToken`) は age を見ない** (#227): 検証器も同じ関数を呼ぶので、そこに入れると過去の proof の採点が壊れる。無期限だと KV TTL (同じ 30 日) ごとに `signedCount` とタブ台帳がリセットされ続けるのを有界化する。未来の `issuedAt` は弾かない (作れるのは署名鍵を持つ者だけで、その者は sign を経由しなくてよい)。**2 つ目以降の cp で record が無ければ署名せず 409** (#1010。[docs/kv.md](docs/kv.md))
 8. **`serverTimestamp` は同一 record 内で厳密増加させる** (#226): 検証器は連続する署名 cp の `serverTimestamp` に厳密増加を要求するので、`clampServerTimestamp` が署名前に `max(now, lastServerTimestamp + 1ms)` へクランプし、その値で署名・保存する (発動時は `console.warn`、sessionId は出さない)。既に読んだ record を使うので KV の読み書きは増やさない。限界: KV は結果整合なので、別コロで record が stale に見える窓や、put が 429 で落ちた直後は塞げない (そこは検証器側の許容 = 別件)。冪等再送は前回 envelope を返すので対象外
@@ -69,7 +69,7 @@ src/
 | `/api/checkpoint/sign` | POST | 未署名 cp に ECDSA-P256 署名 + `serverTimestamp` 付与。**`sessionStartToken` 前提** (ADR-0027: body に同送された token を registry で検証し `sessionId` 一致を要求)。cp の種類は token の種類 (legacy の token → legacy の cp、`session-token@2` → `signed-checkpoint@2`。#915) |
 | `/api/checkpoint/public-keys` | GET | 公開鍵レジストリ取得 (検証側のキャッシュ用) |
 | `/api/dev/seb-probe` | GET / POST | **dev 限定** (#1043): SEB の調査用。GET は要求 URL と許可リストのヘッダ (`X-SafeExamBrowser-*` など) を返して同じ内容を `console.log` し、POST は結果を `console.log` する。`ENVIRONMENT !== 'development'` では未知の経路と同じ 404 |
-| `/health` | GET | ヘルスチェック。記録の保存先 `checkpointStore` も返す。dev (`npm run dev` の `--var DEV_WORKTREE_ID`) では作業ツリーの識別子 `worktree` も返す (e2e の照合用。#552)。署名鍵の readiness は [README の `/health`](README.md#get-health) を参照 |
+| `/health` | GET | ヘルスチェック。記録の保存先 `checkpointStore` と、配信した版 `version`・`gitCommit` (#1506) も返す。どの Origin からも読める (`/api/*` は別)。dev (`npm run dev` の `--var DEV_WORKTREE_ID`) では作業ツリーの識別子 `worktree` も返す (e2e の照合用。#552)。署名鍵の readiness は [README の `/health`](README.md#get-health) を参照 |
 
 `/api/session/start` (ADR-0017) は **Turnstile ゲート + root アンカー + 人間ゲート**を 1 リクエストで兼ねる。`handleSessionStart` (`src/index.ts`) が `verifyTurnstile` + hostname 照合 → `getSigningKey` (checkpoint.ts から export、鍵流用) で `createSessionStartToken` (legacy) か `issueSessionTokenV2` (新仕様) を署名発行。**KV を使わない** (ステートレス・冪等不要)。入力検証は shared の `validateSessionStartInput` (sessionId / fingerprintHash)。トークン検証 (registry-only) は shared の `verifySessionStartToken` (legacy) と `verifySessionTokenV2WithRegistry` (新仕様)。
 

@@ -4,6 +4,8 @@
 
 E2E (`packages/e2e`) は判定を翻訳テキストや色クラスではなく、ここに挙げる **data-\* 属性** で読む ([ADR-0034](../../../docs/adr/0034-replace-manual-verification-with-automated-tests.md))。値はすべて生の enum (shared / TrustCalculator / VerificationController の値そのもの) で、翻訳しない。
 
+開発者向けの状況ページ (`/status/`) の属性だけは [status-page.md](status-page.md) にある。
+
 | 要素 | 属性 | 取りうる値 | 意味 |
 |---|---|---|---|
 | `#app > .beta-notice` | `data-release-channel` | `beta` | beta のビルドの「BETA」の印・注意書き・安定版へのリンクの帯 (#1103。`ui/BetaNotice.ts`)。beta でないビルドでは要素が無い |

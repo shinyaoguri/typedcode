@@ -19,6 +19,7 @@
 | `state/VerificationQueue`、`TrustCalculator`、タブの status の決め方 | [docs/verification.md](docs/verification.md) |
 | 色・枠・寸法 | [packages/app-ui/docs/workbench-look.md](../app-ui/docs/workbench-look.md) |
 | 提出物の一覧、1 件の画面の枠 (コード・下のパネル・左右のサイドバー)、カード、シークバー、チャート | [docs/result-ui.md](docs/result-ui.md) |
+| 開発者向けの状況ページ (`/status/`。staging のビルドだけ)、`version.json` | [docs/status-page.md](docs/status-page.md) |
 
 ## 重要な不変条件
 

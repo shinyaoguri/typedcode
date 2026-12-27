@@ -87,13 +87,57 @@ describe('verify deliveryHeaders', () => {
   });
 });
 
+/** `/version.json` に足すヘッダ (#1506) */
+const VERSION_FILE = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
+
 describe('verify deliveryHeaderRules', () => {
-  it('serves every path with the same headers from a single /* rule, and reads back from the rendered _headers', () => {
+  it('serves every path of the verifier with the same headers, and reads back from the rendered _headers', () => {
     const rules = deliveryHeaderRules();
-    expect(rules).toEqual([{ path: '/*', detach: [], headers: deliveryHeaders() }]);
-    for (const path of ['/', '/index.html', '/assets/main-1.js', '/assets/verificationWorker-1.js']) {
+    expect(rules.map((r) => r.path)).toEqual(['/*', '/version.json']);
+    expect(rules[0]).toEqual({ path: '/*', detach: [], headers: deliveryHeaders() });
+    for (const path of ['/', '/index.html', '/assets/main-1.js', '/assets/verificationWorker-1.js', '/status/']) {
       expect(effectiveHeaders(rules, path), path).toEqual(deliveryHeaders());
     }
     expect(parseHeadersFile(renderHeadersFile(rules))).toEqual(rules);
+  });
+
+  it('lets any origin read /version.json and never caches it, replacing the Pages default (#1506)', () => {
+    const rules = deliveryHeaderRules();
+    expect(rules.find((r) => r.path === '/version.json')?.detach).toEqual(['Cache-Control']);
+    expect(effectiveHeaders(rules, '/version.json')).toEqual({ ...deliveryHeaders(), ...VERSION_FILE });
+  });
+});
+
+describe('verify deliveryHeaderRules with the status page (#1506)', () => {
+  const rules = deliveryHeaderRules({
+    statusPage: { editor: 'https://staging.typedcode.pages.dev', author: 'https://staging.author.pages.dev' },
+  });
+
+  it('leaves the verifier itself with the same headers as a build without the page', () => {
+    for (const path of ['/', '/assets/main-1.js', '/version.json']) {
+      expect(effectiveHeaders(rules, path), path).toEqual(effectiveHeaders(deliveryHeaderRules(), path));
+    }
+  });
+
+  it('widens only connect-src on the page, to the environments, their Workers and the GitHub API', () => {
+    const page = parseCsp(effectiveHeaders(rules, '/status/')[CSP] ?? '');
+    expect(page.get('connect-src')).toEqual([
+      "'self'",
+      'https://staging.typedcode.pages.dev',
+      'https://staging.author.pages.dev',
+      'https://beta.typedcode.dev',
+      'https://verify-beta.typedcode.dev',
+      'https://author-beta.typedcode.dev',
+      'https://typedcode.dev',
+      'https://verify.typedcode.dev',
+      'https://author.typedcode.dev',
+      'https://*.workers.dev',
+      'https://*.typedcode.dev',
+      'https://api.github.com',
+      'https://cloudflareinsights.com',
+    ]);
+    expect(new Map([...page].filter(([name]) => name !== 'connect-src'))).toEqual(
+      new Map([...csp()].filter(([name]) => name !== 'connect-src'))
+    );
   });
 });

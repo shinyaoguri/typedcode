@@ -11,6 +11,7 @@
  * - `/*`: COOP / COEP と、アプリのページの CSP (`contentSecurityPolicyDirectives`)
  * - 実行系の配信物 (runner のページと、Wasmer の worker `/assets/wasm-runtime/*`): editor と同じ規則を code-runtime の
  *   `codeRuntimeHeaderRules` が作る (`/*` の CSP を外して、runner の CSP / アプリの CSP に `'unsafe-eval'` を足したものを付ける)
+ * - `/version.json`: 別の origin の状況ページから読ませ、キャッシュさせない (#1506。`versionFileHeaderRule`)
  *
  * 許可は author が実際に使う配信元だけにする。
  * - **`script-src` に `'unsafe-inline'` と `'unsafe-eval'` を入れない** (editor と同じ。#897)。`'unsafe-eval'` が要る Wasmer の
@@ -33,7 +34,12 @@
 import { codeRuntimeHeaderRules, withAssetsCache } from '@typedcode/code-runtime/delivery-headers';
 import { CLANG_ASSETS_ORIGIN, CROSS_ORIGIN_ISOLATION_HEADERS } from '@typedcode/code-runtime/origins';
 // `_headers` の書式の汎用部分は editor・verify と共有する。相対パスで読むので、vite.config.ts の読み込みではこのファイルと一緒に束ねられる
-import { type CspDirectives, type HeaderRule, serializeCsp } from '../../../../scripts/pages-headers.mjs';
+import {
+  type CspDirectives,
+  type HeaderRule,
+  serializeCsp,
+  versionFileHeaderRule,
+} from '../../../../scripts/pages-headers.mjs';
 
 export { CROSS_ORIGIN_ISOLATION_HEADERS };
 
@@ -76,5 +82,6 @@ export function deliveryHeaderRules(): HeaderRule[] {
     { path: '/*', detach: [], headers: deliveryHeaders() },
     withAssetsCache({ path: `/${AUTHOR_ASSETS_DIR}/*`, detach: [], headers: {} }),
     ...codeRuntimeHeaderRules({ assetsDir: AUTHOR_ASSETS_DIR, appCsp: contentSecurityPolicyDirectives() }),
+    versionFileHeaderRule(),
   ];
 }

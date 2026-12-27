@@ -19,10 +19,19 @@
  *   verify は Workers の `/api` を一切呼ばない (AGENTS.md の不変条件 3)。コードも実行しない
  * - `frame-src 'none'`・`object-src 'none'`: iframe も plugin も使わない
  *
+ * 例外は開発者向けの状況ページ (`/status/*`。#1506) だけで、`connect-src` をほかの環境のアプリ・Worker・GitHub の公開 API に
+ * 広げる。staging のビルドにだけ含めるページなので、含めないビルドではこの規則も出さない。検証画面の CSP は変わらない。
+ *
  * 許可を足す・外すときは、ここと `__tests__/deliveryHeaders.test.ts` を同じ変更で直す。
  */
 
-import { type CspDirectives, type HeaderRule, serializeCsp } from '../../../../scripts/pages-headers.mjs';
+import { APP_ORIGINS } from '../../../../scripts/app-origins.mjs';
+import {
+  type CspDirectives,
+  type HeaderRule,
+  serializeCsp,
+  versionFileHeaderRule,
+} from '../../../../scripts/pages-headers.mjs';
 
 /** cross-origin isolation (editor と同じ値)。verify は SharedArrayBuffer を使わないが、editor と同じ隔離の下で配る */
 export const CROSS_ORIGIN_ISOLATION_HEADERS = {
@@ -60,7 +69,48 @@ export function deliveryHeaders(): Record<string, string> {
   };
 }
 
-/** 配信の規則。verify はパスで CSP を差し替えないので `/*` の 1 つだけ */
-export function deliveryHeaderRules(): HeaderRule[] {
-  return [{ path: '/*', detach: [], headers: deliveryHeaders() }];
+/** 状況ページが読む、staging の editor と author の origin (verify は自分の origin) */
+export interface StatusPageOrigins {
+  readonly editor: string;
+  readonly author: string;
+}
+
+/**
+ * 状況ページの CSP。検証画面の CSP の `connect-src` だけを広げる。Worker の origin は環境ごとの secret にあり、
+ * ビルドのときには分からないので、`workers.dev` と `typedcode.dev` のサブドメインで許す
+ */
+export function statusPageCspDirectives(staging: StatusPageOrigins): CspDirectives {
+  const origins = [
+    staging.editor,
+    staging.author,
+    ...(['beta', 'production'] as const).flatMap((channel) => [
+      APP_ORIGINS.editor[channel],
+      APP_ORIGINS.verify[channel],
+      APP_ORIGINS.author[channel],
+    ]),
+  ];
+  const connect = [
+    "'self'",
+    ...origins,
+    'https://*.workers.dev',
+    'https://*.typedcode.dev',
+    'https://api.github.com',
+    WEB_ANALYTICS_CONNECT_ORIGIN,
+  ];
+  return contentSecurityPolicyDirectives().map(([name, sources]) =>
+    name === 'connect-src' ? ([name, connect] as const) : ([name, sources] as const)
+  );
+}
+
+/** 配信の規則。`statusPage` は、状況ページを含めるビルドでだけ渡す */
+export function deliveryHeaderRules({ statusPage }: { statusPage?: StatusPageOrigins | null } = {}): HeaderRule[] {
+  const csp = 'Content-Security-Policy';
+  return [
+    { path: '/*', detach: [], headers: deliveryHeaders() },
+    // Pages は同じ名前のヘッダを重ねて両方送るので、外してから付ける
+    ...(statusPage
+      ? [{ path: '/status/*', detach: [csp], headers: { [csp]: serializeCsp(statusPageCspDirectives(statusPage)) } }]
+      : []),
+    versionFileHeaderRule(),
+  ];
 }

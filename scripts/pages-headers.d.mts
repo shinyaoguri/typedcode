@@ -12,6 +12,7 @@ export interface HeaderRule {
   headers: Readonly<Record<string, string>>;
 }
 
+export function versionFileHeaderRule(): HeaderRule;
 export function serializeCsp(directives: CspDirectives): string;
 export function renderHeadersFile(rules: readonly HeaderRule[]): string;
 export function parseHeadersFile(text: string): HeaderRule[];

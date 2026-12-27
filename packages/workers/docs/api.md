@@ -60,7 +60,9 @@ CORS は `ALLOWED_ORIGINS` (env var, カンマ区切り) による**許可リス
 2. `ENVIRONMENT === 'development'` のとき `localhost` / `127.0.0.1` → 自動許可 (DX)
 3. それ以外 → `Access-Control-Allow-Origin` を**付与しない** (ブラウザのクロスオリジン読み取りを拒否)
 
-ワイルドカード `*` は一切返さない (Origin 不在のリクエストにはヘッダ自体を付けない)。許可オリジンは `wrangler.{production,beta,staging}.toml` の `[vars]` に直接 commit する (公開ドメインでありシークレットではない)。
+`/api/*` はワイルドカード `*` を一切返さない (Origin 不在のリクエストにはヘッダ自体を付けない)。許可オリジンは `wrangler.{production,beta,staging}.toml` の `[vars]` に直接 commit する (公開ドメインでありシークレットではない)。
+
+例外は `/health` だけで、いつも `Access-Control-Allow-Origin: *` を返す (#1506)。別の origin の状況ページ ([packages/verify/docs/status-page.md](../../verify/docs/status-page.md)) が版を読むためで、応答は利用者のデータも秘密も含まない読み取り専用のもの。
 
 **fail-closed**: 非 development で `ALLOWED_ORIGINS` が空 / 不一致なら拒否する。以前は未設定時に任意 Origin を reflect する fail-open だったが、staging/production (と beta) の config に値を commit したため廃止した。**新しい環境を追加するときは `ALLOWED_ORIGINS` の設定が必須** (未設定だとフロントから API を読めない)。
 

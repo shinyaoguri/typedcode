@@ -69,6 +69,18 @@ describe('CORS allowed-origin policy', () => {
     expect(res.headers.get('Access-Control-Allow-Origin')).not.toBe('*');
   });
 
+  it('lets any origin read /health, while the API still answers only the allowed origins (#1506)', async () => {
+    const env = baseEnv({ ALLOWED_ORIGINS: 'https://app.example.com' });
+    const allowOrigin = async (path: string, origin: string) => {
+      const res = await worker.fetch(new Request(`https://api.test${path}`, { headers: { Origin: origin } }), env);
+      return res.headers.get('Access-Control-Allow-Origin');
+    };
+    expect(await allowOrigin('/health', 'https://staging-verify.example.com')).toBe('*');
+    const api = '/api/checkpoint/public-keys';
+    expect(await allowOrigin(api, 'https://staging-verify.example.com')).toBeNull();
+    expect(await allowOrigin(api, 'https://app.example.com')).toBe('https://app.example.com');
+  });
+
   // ---- production の実設定 ----
   describe('with production ALLOWED_ORIGINS', () => {
     const prod = () => baseEnv({ ALLOWED_ORIGINS: 'https://typedcode.dev,https://typedcode.pages.dev' });

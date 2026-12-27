@@ -6,8 +6,10 @@ import { applyAppOrigin, stableAppUrl } from '../../scripts/app-origins.mjs';
 import { resolveAppVersion } from '../../scripts/app-version.mjs';
 import { legacyRedirectTarget, renderPagesRedirects } from '../../scripts/pages-redirects.mjs';
 import { PRODUCTION_TREESHAKE } from '../../scripts/production-treeshake.mjs';
+import { versionFile } from '../../scripts/version-file.mjs';
 import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs';
 import {
+  apiOriginOf,
   CROSS_ORIGIN_ISOLATION_HEADERS,
   deliveryHeaderRules,
   devServerCrossOriginHeaders,
@@ -170,6 +172,12 @@ export default defineConfig({
     ...codeRuntime.plugins,
     legacyRedirectsFile(),
     deliveryHeadersFile(),
+    // API の origin は、CSP の connect-src (deliveryHeadersFile) と同じ値
+    versionFile({
+      app: 'editor',
+      buildInfo,
+      apiOrigin: (mode) => apiOriginOf(loadEnv(mode, import.meta.dirname, 'VITE_').VITE_API_URL),
+    }),
     fontAwesomeLicense(),
     ...licenses.plugins,
     // vite-plugin-top-level-await は使わない (#255)。このプラグインは

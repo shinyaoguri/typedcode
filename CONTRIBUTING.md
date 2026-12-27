@@ -24,6 +24,8 @@ feature   ●─●    ●─●        ●─●                             �
 
 公開先は GitHub からも開ける: PR 画面の「View deployment」(その PR の editor の preview。verify と author の URL は PR のコメント)、リポジトリのトップ右の Deployments 欄 (環境ごとの最新)、https://github.com/shinyaoguri/typedcode/deployments (環境ごとの履歴)。
 
+いま各環境で配信中の版とコミットは、staging の verify の `/status/` (`https://staging.<verify のプロジェクト>.pages.dev/status/`) で見比べられる (#1506。[packages/verify/docs/status-page.md](packages/verify/docs/status-page.md))。
+
 - `develop` / `hotfix/*` ブランチは**ありません**。`release/A.B` はメンテナンス期間の外 (学期中) の緊急修正のときだけ、そのサイクルの最後の正式版のタグから切ります (下の「本番緊急修正」)。それ以外は main が常にリリース候補です。
 - **Pages は editor・verify・author の 3 つのプロジェクトに分かれ、origin も別** (#857 / #858 / [ADR-0052](docs/adr/0052-independent-app-packages-and-deployments.md))。各アプリの dist をそのまま自分のプロジェクトへ送る (重ね合わせない)。editor の origin の `/verify` は verify の、`/author`・`/author.html` は author の正規の origin へ 302 で転送する (`_redirects`)。互いの origin はビルド時の `VITE_VERIFY_URL` / `VITE_EDITOR_URL` / `VITE_AUTHOR_URL` で埋め込むので、URL は環境 (preview・staging・beta・production) ごとに決まる。配信の前提 (人が用意するもの):
   - Cloudflare の verify 用と author 用の Pages プロジェクト (Direct Upload、production branch は `main`) と、それぞれの名前を入れたリポジトリの **variable** `CLOUDFLARE_VERIFY_PROJECT_NAME` / `CLOUDFLARE_AUTHOR_PROJECT_NAME` (公開 URL に出るので secret にしない。例: `typedcode-verify` / `typedcode-author`)。無いと build-preview・editor / verify / author の公開 (`publish-app.yml`)・deploy-preview の最初の step が落ちる

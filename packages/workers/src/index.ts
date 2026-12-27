@@ -50,6 +50,12 @@ interface Env extends CheckpointEnv {
    * 別の worktree の workers を再利用していないかの照合に使う。staging / production の設定には無い。
    */
   DEV_WORKTREE_ID?: string;
+  /**
+   * 配信した版とコミット (#1506)。publish-app.yml が `wrangler deploy --var APP_VERSION:<版> --var GIT_COMMIT:<コミット>` で
+   * 渡し、`/health` が `version`・`gitCommit` として返す。渡さない配信と手元の dev には無い。
+   */
+  APP_VERSION?: string;
+  GIT_COMMIT?: string;
 }
 
 /** CORS の許可判定に必要な env の最小サブセット */
@@ -509,11 +515,19 @@ async function route(request: Request, env: Env): Promise<Response> {
       environment: env.ENVIRONMENT,
       signing,
       checkpointStore: resolveCheckpointStore(env),
+      ...(env.APP_VERSION ? { version: env.APP_VERSION } : {}),
+      ...(env.GIT_COMMIT ? { gitCommit: env.GIT_COMMIT } : {}),
       ...(env.DEV_WORKTREE_ID ? { worktree: env.DEV_WORKTREE_ID } : {}),
     };
     return new Response(JSON.stringify(health), {
       status: signing.ok ? 200 : 503,
-      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+        // 別の origin の状況ページから読む (#1506)。利用者のデータを返さない読み取り専用の応答なので、どの Origin にも許す。
+        // `/api/*` の CORS (ALLOWED_ORIGINS) はこれまでどおり
+        'Access-Control-Allow-Origin': '*',
+      },
     });
   }
 

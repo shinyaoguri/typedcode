@@ -12,6 +12,7 @@
 | `charts/` | `processLanes` (「書いた字と消した字」の帯の図の値を作る純関数。#1442), `ProcessLanesView` (その図), `TimelineChart`, `MouseChart`, `IntegratedChart`, `SeekbarController` (Chart.js), `DeferredChartPanels` (見えているパネルだけを描き、非表示のパネルはタブを表示したときに描く。#1073 / #1077), `pointSeries` (統合グラフの点の系列の定義の一覧。種類ごとの高さ・色・形。#1353), `typingSpeedSeries` (統合グラフとタイムラインが共有する速度の系列), `eventIndexLookup` (点からイベント列の位置を引く表) |
 | `services/` | `specResult` (`verifyProofBySpec` の結果を既存の表示が読む形へ写す純関数。写しは verify-cli と同じ shared の `projectSpecResult` / `projectExamBinding`), `proofEvents` (検査していない proof の events と本文を、読める形のときだけ返す), `FileSystemAccessService`, `FolderSyncManager`, `SyntaxHighlighter`, `TrustCalculator`, `tabTrust` (タブの材料から信頼度を求め、status に写す。結果パネルと一覧の両方が通る), `verdictHeadline` (最上部の整合性の文と時刻の文の選び方。#1441), `DiffService`, `ChartPreferencesService`, `LayoutPreferencesService` (枠の開閉の保存。#1442), `proofVerification` (shared への委譲アダプタ + 総合判定 / 保証入力の写像), `submissionReading` (提出物 (ZIP・JSON 単体・フォルダのファイルの一覧) を verifier で 1 回だけ読み、一覧の材料を取り出す。Worker が呼ぶ), `folderSubmission` (開いたフォルダに直接あるファイルの材料と、最後に付けた照合。#1281), `submissionScreenshots` (verifier の画像の照合を表示の形に写す), `screenshotImageUrl` (画像の表示用の URL を作る・解放する。#1284), `classMaterials` (授業の配布物の原本 `.tcclass` の読み込みと、照合のカードを出すかの決め方。照合は shared の `checkClassAttachments`。#1258) |
 | `workers/` | `verificationWorker.ts` (Web Worker のメッセージ入出力のみ)、`verificationWorkerCore.ts` (メッセージ 1 件ごとの処理: 提出物の読み込み・proof の検証・提出物を手放す。検証は `services/proofVerification` と verifier へ) |
+| `status/` | 開発者向けの状況ページ (`status/index.html` の入口。検証画面とは別。#1506)。[status-page.md](status-page.md) |
 
 ## データフロー
 

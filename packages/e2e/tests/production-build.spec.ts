@@ -14,6 +14,7 @@ import {
   SANDBOX_RUNNER_CSP,
 } from '../../code-runtime/src/origins.js';
 import { effectiveHeaders, parseCsp, parseHeadersFile } from '../../editor/src/config/deliveryHeaders.js';
+import { APP_VERSION_PATTERN } from '../../../scripts/app-version.mjs';
 import { renderPagesRedirects } from '../../../scripts/pages-redirects.mjs';
 import { E2E_BUILD_AUTHOR_ORIGIN, E2E_BUILD_VERIFY_ORIGIN, E2E_PORTS, E2E_PREVIEW_PORTS } from '../ports.js';
 import { EditorApp, installTermsAccepted, listProofEntries, readProofJson } from './helpers/app.js';
@@ -78,6 +79,9 @@ import { loadClassPackage, waitDialogOpen } from './helpers/scenario.js';
  *
  * アイコン (#1413 / #1446): 3 つのアプリとも自分の origin の font で描き、CDN へ要求しないこと。editor は Font Awesome (配信する CSS に
  * ライセンスのコメントが残る)、検証 Web と作問画面は Codicons で、Font Awesome を配らないこと。
+ *
+ * 配信中の版 (#1506): 3 つのアプリとも `/version.json` が、画面に埋め込んだ版とコミットを、別の origin から読めてキャッシュされない形で
+ * 返すこと。開発者向けの状況ページ (`/status/`) は、staging だけに渡す環境変数の無いこのビルドには含まれないこと。
  *
  * ライセンスの一覧 (#1415): 3 つのアプリとも、画面のリンクから、配っている外部のソフトウェアのライセンス文を新しいタブで開けること。
  *
@@ -1076,6 +1080,55 @@ test('production build: TS の実行が transpile されて runner のページ�
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });
 
+/** `/version.json` の配信の規則 (#1506)。3 つのアプリで同じ */
+const VERSION_FILE_RULE = {
+  path: '/version.json',
+  detach: ['Cache-Control'],
+  headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' },
+};
+
+for (const { app, origin, dist, extra } of [
+  // API の origin は、このビルドの CSP と同じ workers (playwright.build.config.ts)
+  {
+    app: 'editor',
+    origin: EDITOR_ORIGIN,
+    dist: EDITOR_DIST,
+    extra: { apiOrigin: `http://localhost:${E2E_PORTS.workers}` },
+  },
+  { app: 'verify', origin: VERIFY_ORIGIN, dist: VERIFY_DIST, extra: {} },
+  { app: 'author', origin: AUTHOR_ORIGIN, dist: AUTHOR_DIST, extra: {} },
+]) {
+  test(`production build: ${app} の /version.json が、画面と同じ版とコミットを、別の origin から読めキャッシュされない形で返す (#1506)`, async ({
+    request,
+  }) => {
+    const response = await request.get(`${origin}/version.json`);
+    expect(response.status()).toBe(200);
+    expect(response.headers()).toMatchObject({ 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
+
+    const file = (await response.json()) as Record<string, string>;
+    expect(file).toEqual({
+      app,
+      version: expect.any(String),
+      gitCommit: expect.stringMatching(/^[0-9a-f]{7,40}$/),
+      gitCommitDate: expect.any(String),
+      buildDate: expect.any(String),
+      ...extra,
+    });
+    // TYPEDCODE_VERSION を渡したビルドならその版、渡さなければ dev+<コミット>
+    if (!APP_VERSION_PATTERN.test(file.version ?? '')) expect(file.version).toBe(`dev+${file.gitCommit}`);
+    expect(Number.isNaN(Date.parse(file.buildDate ?? ''))).toBe(false);
+    // 画面が読む版 (バンドルに埋め込んだ `__APP_VERSION__`) と同じ値
+    const scripts = jsFilesUnder(join(dist, 'assets')).map((name) => readFileSync(join(dist, 'assets', name), 'utf8'));
+    expect(scripts.some((text) => text.includes(file.version ?? ''))).toBe(true);
+  });
+}
+
+test('production build: 状況ページ (/status/) は、staging のビルドでなければ dist に含まれない (#1506)', () => {
+  const names = readdirSync(VERIFY_DIST, { recursive: true, encoding: 'utf8' });
+  expect(names).toContain('index.html');
+  expect(names.filter((name) => /status/i.test(name))).toEqual([]);
+});
+
 /**
  * 本番の配信ヘッダ (#411 / #897)。`_headers` は editor のビルドが dist の直下に生成する (vite.config.ts の `deliveryHeadersFile`。
  * API の origin がビルドごとに違うので静的なファイルにしない)。deploy.yml は editor の dist をそのまま送るので、この `_headers` は
@@ -1093,6 +1146,7 @@ test('production build: 生成した _headers の規則どおりの CSP と COOP
   const CSP = 'Content-Security-Policy';
   const COEP = 'Cross-Origin-Embedder-Policy';
   const rules = parseHeadersFile(readFileSync(join(EDITOR_DIST, '_headers'), 'utf8'));
+  expect(rules.pop()).toEqual(VERSION_FILE_RULE);
   const coepPaths = ['/seb', '/seb/*', '/assets/*', '/runner/*'];
   const cspPaths = ['/runner/js/*', '/runner/python/*', '/runner/p5/*', `/assets/${WASM_RUNTIME}/*`];
   // Pyodide の本体の規則はキャッシュだけで、COEP と CSP に触れない (値は下の配信の検査で見る。#1414)
@@ -1196,7 +1250,8 @@ test('production build: verify の生成した _headers の規則どおりの CS
 }) => {
   const CSP = 'Content-Security-Policy';
   const rules = parseHeadersFile(readFileSync(join(VERIFY_DIST, '_headers'), 'utf8'));
-  expect(rules.map((r) => r.path)).toEqual(['/*']);
+  // 状況ページの規則 (`/status/*`) は、ページを含めないこのビルドには出ない (#1506)
+  expect(rules.map((r) => r.path)).toEqual(['/*', '/version.json']);
   const headers = rules[0]?.headers ?? {};
   expect(headers['Cross-Origin-Opener-Policy']).toBe('same-origin');
   expect(headers['Cross-Origin-Embedder-Policy']).toBe('credentialless');
@@ -1240,6 +1295,7 @@ test('production build: author の生成した _headers の規則どおりの CS
 }) => {
   const CSP = 'Content-Security-Policy';
   const rules = parseHeadersFile(readFileSync(join(AUTHOR_DIST, '_headers'), 'utf8'));
+  expect(rules.pop()).toEqual(VERSION_FILE_RULE);
   expect(rules.map((r) => r.path)).toEqual([
     '/*',
     '/assets/*',

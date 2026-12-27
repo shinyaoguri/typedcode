@@ -1,0 +1,173 @@
+/* 開発者向けの状況ページ (#1506。status/index.html)。検証画面の main.css とは別に読む */
+
+@import "@typedcode/app-ui/styles/variables/_colors.css";
+@import "./variables/_colors.css";
+@import "./base/_reset.css";
+
+/* 検証画面と違い、枠を固定せずページごとスクロールする */
+html,
+body {
+  height: auto;
+  overflow: visible;
+}
+
+.status-page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.status-page h1 {
+  font-size: 18px;
+}
+
+.status-page h2 {
+  margin: 24px 0 4px;
+  font-size: 13px;
+}
+
+.status-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.status-reload {
+  height: 26px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 1px solid var(--button-border);
+  border-radius: 4px;
+  background-color: var(--button-secondary-bg);
+}
+
+.status-reload:hover {
+  background-color: var(--button-secondary-hover-bg);
+}
+
+.status-fetched-at,
+.status-note,
+.status-detail {
+  color: var(--text-secondary);
+}
+
+.status-note {
+  margin: 4px 0 8px;
+}
+
+.status-commits {
+  list-style: none;
+  border-top: 1px solid var(--border-color);
+}
+
+.status-commits > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 16px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.status-commit-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+/* 同じコミットの印。色だけに頼らないよう、文字で見分ける */
+.status-mark {
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background-color: var(--badge-bg);
+  color: var(--badge-fg);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.status-commit,
+.status-version {
+  font-family: "Consolas", "Monaco", "Courier New", monospace;
+}
+
+.status-commit {
+  text-decoration: underline;
+}
+
+.status-version {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.status-members {
+  overflow-wrap: anywhere;
+}
+
+.status-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.status-table th,
+.status-table td {
+  padding: 8px;
+  border: 1px solid var(--border-color);
+  vertical-align: top;
+}
+
+.status-table th {
+  background-color: var(--bg-secondary);
+}
+
+.status-table thead th:first-child {
+  width: 100px;
+}
+
+.status-cell > div + div {
+  margin-top: 2px;
+}
+
+.status-cell-app {
+  display: none;
+}
+
+.status-unavailable {
+  color: var(--accent-danger);
+}
+
+.status-recorded {
+  color: var(--badge-warning-text);
+}
+
+/* 狭い画面では、環境ごとに欄を縦に並べる */
+@media (max-width: 860px) {
+  .status-table,
+  .status-table tbody,
+  .status-table tr,
+  .status-table tbody th,
+  .status-table td {
+    display: block;
+  }
+
+  .status-table thead {
+    display: none;
+  }
+
+  .status-table tr + tr {
+    margin-top: 16px;
+  }
+
+  .status-table td {
+    border-top: none;
+  }
+
+  .status-cell-app {
+    display: block;
+    font-weight: 600;
+  }
+}
