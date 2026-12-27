@@ -55,6 +55,7 @@ import { VerifyWebApp } from './verifyWeb.js';
 export type ScreenId =
   | 'casual-ready'
   | 'casual-explorer'
+  | 'casual-explorer-menu'
   | 'casual-about'
   | 'casual-self-review'
   | 'casual-delete-file'
@@ -104,6 +105,7 @@ export const FLOW_SCREENS: Readonly<Record<TourFlow, readonly ScreenId[]>> = {
   casual: [
     'casual-ready',
     'casual-explorer',
+    'casual-explorer-menu',
     'casual-about',
     'casual-self-review',
     'casual-delete-file',
@@ -186,6 +188,11 @@ export async function walkTour(page: Page, flow: TourFlow, visit: ScreenVisitor)
       // エクスプローラー (#1394)。閉じてから次へ進む (他の画面は、初めの閉じた状態で巡る)
       await openExplorer(page);
       await at('casual-explorer');
+      await page.locator('#explorer-more-btn').click();
+      await expect(page.locator('#closed-tabs-btn')).toBeVisible();
+      await at('casual-explorer-menu');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#closed-tabs-btn')).toBeHidden();
       await page.locator('#explorer [data-action="close"]').click();
 
       await page.locator('#settings-btn').click();
@@ -214,6 +221,7 @@ export async function walkTour(page: Page, flow: TourFlow, visit: ScreenVisitor)
       await expect(page.locator('#block-notification')).toHaveClass(/hidden/, { timeout: 10_000 });
       await at('casual-closed-tabs');
       await closeClosedTabs(app);
+      await page.locator('#explorer [data-action="close"]').click();
 
       // ファイルは残っていて、開いているタブが無い (#1311)
       const left = (await app.tabs())[0]!.id;

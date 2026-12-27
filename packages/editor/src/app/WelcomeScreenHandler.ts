@@ -53,7 +53,7 @@ export function hideWelcomeScreen(ctx: AppContext): void {
 /**
  * ウェルカム画面から新規ファイル作成
  */
-async function handleWelcomeNewFile(ctx: AppContext): Promise<void> {
+export async function handleWelcomeNewFile(ctx: AppContext): Promise<void> {
   const { showNotification, initializeLogViewer } = await import('./AppHelpers.js');
 
   hideWelcomeScreen(ctx);
@@ -81,7 +81,7 @@ async function handleWelcomeNewFile(ctx: AppContext): Promise<void> {
 /**
  * ウェルカム画面からテンプレート読み込み
  */
-async function handleWelcomeImportTemplate(ctx: AppContext): Promise<void> {
+export async function handleWelcomeImportTemplate(ctx: AppContext): Promise<void> {
   const { handleTemplateImport, initializeLogViewer } = await import('./AppHelpers.js');
 
   await handleTemplateImport(ctx);

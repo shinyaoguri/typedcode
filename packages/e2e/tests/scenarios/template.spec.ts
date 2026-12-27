@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { EditorApp, readAllProofEvents, readProofEvents } from '../helpers/app.js';
+import { clickExplorerAction } from '../helpers/explorer.js';
 import { runVerifyCli } from '../helpers/verifyCli.js';
 import {
-  clickMainMenuItem,
   dropFileOnWorkbench,
   templateFile,
   templateYaml,
@@ -12,7 +12,7 @@ import {
 } from '../helpers/scenario.js';
 
 /**
- * #434-9: テンプレート (YAML) の取込。メインメニューの「テンプレートを読み込む」とドロップの 2 経路で、
+ * #434-9: テンプレート (YAML) の取込。エクスプローラーの「テンプレート読込」とドロップの 2 経路で、
  * 確認ダイアログ (`data-dialog="template-import"`) を経て既存のタブを閉じ、ファイルごとにタブを作り、
  * 各 proof に templateInjection が載る。テンプレートでないファイルのドロップは externalInput
  * (`insertFromDrop`) として記録される。どれも export が verify-cli (fast) で pass する。
@@ -60,7 +60,7 @@ async function expectImportedAndVerified(app: EditorApp, previousIds: string[]):
   await app.expectConsistent();
 }
 
-test('メインメニューからテンプレートを読み込むと既存のタブを閉じてファイルごとのタブができ、verify が pass する', async ({
+test('エクスプローラーからテンプレートを読み込むと既存のタブを閉じてファイルごとのタブができ、verify が pass する', async ({
   page,
 }) => {
   const app = new EditorApp(page);
@@ -70,7 +70,7 @@ test('メインメニューからテンプレートを読み込むと既存の�
   const previousIds = (await app.tabs()).map((t) => t.id);
 
   const chooser = page.waitForEvent('filechooser');
-  await clickMainMenuItem(page, 'import-template-btn');
+  await clickExplorerAction(page, 'import-template-btn');
   await (await chooser).setFiles(templateFile(NAME, FILES));
   await confirmImport(app);
   await expectImportedAndVerified(app, previousIds);

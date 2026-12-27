@@ -183,12 +183,6 @@ export async function confirmResetAndWaitReload(app: EditorApp, pathPattern: Reg
   await expect(page).toHaveURL(pathPattern);
 }
 
-/** 左のメインメニュー (`#main-menu-btn`) を開いて項目を押す。 */
-export async function clickMainMenuItem(page: Page, itemId: string): Promise<void> {
-  await page.locator('#main-menu-btn').click();
-  await page.locator(`#${itemId}`).click();
-}
-
 /** ダイアログ (`data-dialog`) が開くまで待つ。 */
 export async function waitDialogOpen(app: EditorApp, name: string): Promise<void> {
   await expect.poll(() => app.openDialogs(), { timeout: 30_000 }).toContain(name);

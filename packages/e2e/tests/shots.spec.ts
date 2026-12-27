@@ -121,10 +121,6 @@ const SHOTS = [
       '検証 Web: 正常な proof と改ざんした proof の ZIP を同時に読んだときのステータスバーの集約 (確認した件数と、合わない所のある件数)',
   },
   {
-    file: '05-main-menu.png',
-    caption: 'エディタ (通常モード): メインメニューを開いた状態 (時計とハッシュは隠している)',
-  },
-  {
     file: '06-verify-verifying.png',
     caption: '検証 Web (full モード): 検証中の proof の進捗表示とキャンセルボタン (経過時間は隠している)',
   },
@@ -397,6 +393,10 @@ const SHOTS = [
   {
     file: '55-editor-explorer.png',
     caption: 'エディタ (自由利用): 左のバーのボタンで開いたエクスプローラー。開いているソースが並ぶ (#1394)',
+  },
+  {
+    file: '84-editor-explorer-menu.png',
+    caption: 'エディタ (自由利用): エクスプローラーの見出しの「…」。テンプレート読込と、削除したファイルが並ぶ (#1513)',
   },
   {
     file: '56-author-exam-input.png',
@@ -1240,17 +1240,6 @@ test.describe('見た目・動きの証跡 @shots', () => {
       mask: [page.locator('#titlebar-clock'), page.locator('#current-hash')],
     });
 
-    // 05: メインメニュー (#main-menu-btn) を開いた状態。項目の増減 (#442) が見た目で分かるように撮る。
-    // 番号は manifest の並びを保つため末尾の 05 のまま、撮る順は 02 の直後 (まだエディタ画面にいるうち)。
-    await page.locator('#main-menu-btn').click();
-    await page.locator('#main-menu-dropdown').waitFor({ state: 'visible' });
-    await page.screenshot({
-      path: out('05-main-menu.png'),
-      animations: 'disabled',
-      mask: [page.locator('#titlebar-clock'), page.locator('#current-hash')],
-    });
-    await page.locator('#main-menu-btn').click();
-
     // 26 (#779): 設定メニュー。救出 (#rescue-download-btn) はダウンロードのメニューからここへ移った
     await page.locator('#settings-btn').click();
     await page.locator('#settings-dropdown').waitFor({ state: 'visible' });
@@ -1452,7 +1441,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await page.screenshot({ path: out('44-run-files-dialog.png'), animations: 'disabled', mask });
   });
 
-  // 55 (#1394): エクスプローラー。言語の違うソースを 2 つ開いておく
+  // 55 (#1394)・84 (#1513): エクスプローラー。言語の違うソースを 2 つ開いておく
   test('エクスプローラーを撮る @shots', async ({ page }) => {
     const app = new EditorApp(page);
     await app.openCasualFresh();
@@ -1466,6 +1455,16 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await app.waitForSynced();
     await page.screenshot({
       path: out('55-editor-explorer.png'),
+      animations: 'disabled',
+      mask: [page.locator('#titlebar-clock'), page.locator('#current-hash')],
+    });
+
+    // 84 (#1513): 見出しの「…」のメニュー
+    await page.locator('#explorer-more-btn').click();
+    await expect(page.locator('#closed-tabs-btn')).toBeVisible();
+    await page.mouse.move(640, 500);
+    await page.screenshot({
+      path: out('84-editor-explorer-menu.png'),
       animations: 'disabled',
       mask: [page.locator('#titlebar-clock'), page.locator('#current-hash')],
     });

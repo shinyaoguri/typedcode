@@ -10,7 +10,7 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  * `TypeError: URL.revokeObjectURL is not a function` が pageerror になり、URL は解放されなかった。
  *
  * 画像は editor の export を要さないので、手で作った PNG を OPFS のフォルダの `screenshots/` に置き、
- * 「フォルダを開く」から入れる (`showDirectoryPicker` だけを OPFS のハンドルに差し替える。走査と監視は本物)。
+ * 「フォルダを追加」から入れる (`showDirectoryPicker` だけを OPFS のハンドルに差し替える。走査と監視は本物)。
  * 外部更新 (#696) は OPFS のファイルの上書きで起こし、3 秒間隔のフォルダ監視に拾わせる。
  * 表示されたかは `naturalWidth` (PNG ごとに幅を変えてある) で、解放されたかは `URL.revokeObjectURL` の
  * 呼び出しの記録で見る。
@@ -38,15 +38,14 @@ async function writeScreenshot(page: Page, name: string, bytes: Buffer): Promise
   );
 }
 
-/** `FOLDER` を「フォルダを開く」から開く (選択ダイアログだけを OPFS のハンドルに差し替える)。 */
+/** `FOLDER` を「フォルダを追加」から開く (選択ダイアログだけを OPFS のハンドルに差し替える)。 */
 async function openPictureFolder(page: Page): Promise<void> {
   await page.evaluate(async (folder) => {
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder);
     (window as unknown as { showDirectoryPicker: () => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker =
       async () => dir;
   }, FOLDER);
-  await page.locator('#main-menu-btn').click();
-  await page.locator('#open-folder-btn').click();
+  await page.locator('#add-folder-btn').click();
   // サブフォルダは畳まれて並ぶので、screenshots/ を開いて画像の行を出す
   await page
     .locator('#file-list .folder-item')

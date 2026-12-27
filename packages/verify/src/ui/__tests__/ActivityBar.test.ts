@@ -18,8 +18,6 @@ function modeButton(): HTMLElement {
 
 function mountActivityBar(initialVerifyMode: VerificationMode, onVerifyModeChange = vi.fn()): void {
   new ActivityBar({
-    onOpenFile: () => {},
-    onOpenFolder: () => {},
     onThemeToggle: () => {},
     onVerifyModeChange,
     initialVerifyMode,

@@ -64,8 +64,6 @@ export class AppController {
 
     // Initialize UI components (registers its own DOM listeners; no reference needed)
     new ActivityBar({
-      onOpenFile: () => this.openFileDialog(),
-      onOpenFolder: () => this.folderController.openFolderDialog(),
       onThemeToggle: () => this.themeManager.toggle(),
       onExplorerToggle: () => this.toggleSidebar(),
       onLanguageToggle: () => this.toggleLanguage(),

@@ -33,6 +33,23 @@
   color: var(--text-secondary);
 }
 
+.explorer-actions {
+  display: flex;
+  gap: 2px;
+}
+
+/* 「…」のメニュー。狭い画面でもはみ出さないよう、ボタンの下に右端をそろえて出す */
+.explorer-menu-container {
+  position: relative;
+}
+
+.explorer-menu {
+  top: 100%;
+  right: 0;
+  bottom: auto;
+  left: auto;
+}
+
 .explorer-control-btn {
   display: flex;
   align-items: center;

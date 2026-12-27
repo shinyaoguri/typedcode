@@ -1,6 +1,6 @@
 /**
  * DropdownMenu - ボタンで開閉するドロップダウンメニューの管理
- * Activity Bar のメインメニューと設定メニューが 1 つずつ使う
+ * Activity Bar の設定メニューと、エクスプローラーの「…」(#1513) が 1 つずつ使う
  */
 
 export interface DropdownMenuOptions {
@@ -12,10 +12,12 @@ export class DropdownMenu {
   private button: HTMLElement | null = null;
   private dropdown: HTMLElement | null = null;
   private boundHandleOutsideClick: (e: MouseEvent) => void;
+  private boundHandleKeydown: (e: KeyboardEvent) => void;
 
   /** @param name 要素が見つからないときの警告の接頭辞 */
   constructor(private readonly name: string) {
     this.boundHandleOutsideClick = this.handleOutsideClick.bind(this);
+    this.boundHandleKeydown = this.handleKeydown.bind(this);
   }
 
   /**
@@ -45,12 +47,11 @@ export class DropdownMenu {
     this.button.setAttribute('aria-haspopup', 'true');
     this.syncExpanded();
 
-    this.button.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.toggle();
-    });
+    // クリックは document まで伝える。もう一方のメニューが開いていれば、そちらが外側のクリックとして閉じる
+    this.button.addEventListener('click', () => this.toggle());
 
     document.addEventListener('click', this.boundHandleOutsideClick);
+    document.addEventListener('keydown', this.boundHandleKeydown);
   }
 
   /**
@@ -63,6 +64,14 @@ export class DropdownMenu {
     if (!this.dropdown.contains(target) && !this.button.contains(target)) {
       this.close();
     }
+  }
+
+  /** Escape で閉じ、メニューの中にあったフォーカスは開いたボタンへ戻す */
+  private handleKeydown(e: KeyboardEvent): void {
+    if (e.key !== 'Escape' || !this.isVisible) return;
+    const focusInside = this.dropdown?.contains(document.activeElement);
+    this.close();
+    if (focusInside) this.button?.focus();
   }
 
   /**
@@ -106,6 +115,7 @@ export class DropdownMenu {
    */
   dispose(): void {
     document.removeEventListener('click', this.boundHandleOutsideClick);
+    document.removeEventListener('keydown', this.boundHandleKeydown);
     this.button = null;
     this.dropdown = null;
   }

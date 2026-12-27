@@ -490,7 +490,7 @@ export class VerifyWebApp {
   }
 
   /**
-   * `files` を 1 つのフォルダ `folderName` に入れ、メインメニューの「フォルダを開く」(`#open-folder-btn`) から
+   * `files` を 1 つのフォルダ `folderName` に入れ、サイドバーの見出しの「フォルダを追加」(`#add-folder-btn`) から
    * 開く (#590)。検証の完了は待たない (続けて `waitSettled` を呼ぶ)。
    *
    * フォルダの選択ダイアログ (`showDirectoryPicker`) はブラウザの外の UI で Playwright から操作できないので、
@@ -517,8 +517,7 @@ export class VerifyWebApp {
       },
       { folderName, entries }
     );
-    await this.page.locator('#main-menu-btn').click();
-    await this.page.locator('#open-folder-btn').click();
+    await this.page.locator('#add-folder-btn').click();
   }
 
   /**

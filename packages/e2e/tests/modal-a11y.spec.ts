@@ -1,6 +1,6 @@
 import { test, expect, type FileChooser, type Locator, type Page } from '@playwright/test';
 import { EditorApp } from './helpers/app.js';
-import { requestDeleteFile } from './helpers/explorer.js';
+import { openExplorer, requestDeleteFile } from './helpers/explorer.js';
 import { failStorageProbe } from './helpers/faults.js';
 import { classPackageFile, openSelfReviewForExport, waitDialogClosed, waitDialogOpen } from './helpers/scenario.js';
 
@@ -471,7 +471,8 @@ test('the menu buttons announce their popup and report aria-expanded as the menu
   const app = new EditorApp(page);
   await app.openCasualFresh();
 
-  for (const id of ['main-menu-btn', 'settings-btn']) {
+  await openExplorer(page);
+  for (const id of ['explorer-more-btn', 'settings-btn']) {
     const button = page.locator(`#${id}`);
     await expect(button).toHaveAttribute('aria-haspopup', 'true');
     await expect(button).toHaveAttribute('aria-expanded', 'false');

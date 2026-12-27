@@ -56,10 +56,6 @@ export const en: TranslationKeys = {
   },
 
   activityBar: {
-    menu: 'Menu',
-    newFile: 'New File',
-    importTemplate: 'Import Template',
-    closedTabs: 'Closed tabs',
     toggleTerminal: 'Toggle Terminal',
     toggleLogPanel: 'Toggle Log Panel',
     runCode: 'Run Code (Ctrl+Enter)',
@@ -74,6 +70,10 @@ export const en: TranslationKeys = {
 
   explorer: {
     title: 'Explorer',
+    newFile: 'New File',
+    moreActions: 'More Actions',
+    importTemplate: 'Import Template',
+    deletedFiles: 'Deleted files',
     empty: 'No files.',
     closed: 'closed',
     delete: 'Delete "${name}"',
@@ -97,7 +97,7 @@ export const en: TranslationKeys = {
   deleteFileDialog: {
     title: 'Delete File',
     warning: '"${name}" will be removed from the list and from your submission.',
-    kept: 'The code and its record stay in this browser. You can bring them back from "Closed tabs" in the main menu.',
+    kept: 'The code and its record stay in this browser. You can bring them back from "Deleted files" under "…" in the Explorer.',
     confirm: 'Delete',
   },
 
@@ -630,7 +630,7 @@ export const en: TranslationKeys = {
     description: 'Description',
     filesToCreate: 'Files to Create',
     warningExistingTabs:
-      'All current files, including closed ones, will be removed from the list and from your submission. You can bring them back from "Closed tabs" in the main menu.',
+      'All current files, including closed ones, will be removed from the list and from your submission. You can bring them back from "Deleted files" under "…" in the Explorer.',
     import: 'Import',
     importing: 'Importing template...',
     success: 'Created ${count} files',
@@ -657,7 +657,7 @@ export const en: TranslationKeys = {
     warningKeep: 'If you choose "New Session", you can keep your previous files or delete them permanently.',
     freshMessage: 'What should happen to the files of your previous session?',
     keepHint:
-      '"Keep previous files" keeps your previous files and records in this browser. You can reopen them from "Closed tabs" in the main menu.',
+      '"Keep previous files" keeps your previous files and records in this browser. You can reopen them from "Deleted files" under "…" in the Explorer.',
     deleteHint:
       '"Delete permanently" deletes all code, records and screenshots of the previous session. This cannot be undone. Choose this on a shared computer.',
     keepPrevious: 'Keep previous files',
@@ -667,15 +667,15 @@ export const en: TranslationKeys = {
   },
 
   closedTabs: {
-    title: 'Closed tabs',
+    title: 'Deleted files',
     description:
       'Files you deleted, and files set aside when a template was imported or a new session was started. Their code and records are kept in this browser but are not in your submission. Reopen one to put it back and continue recording it.',
-    empty: 'There are no closed tabs.',
-    itemMeta: '${language} · ${count} events · closed ${time}',
+    empty: 'There are no deleted files.',
+    itemMeta: '${language} · ${count} events · removed ${time}',
     reopen: 'Reopen',
     close: 'Close',
-    loadFailed: 'Could not load the closed tabs.',
-    reopenFailed: 'Could not reopen the closed tab.',
+    loadFailed: 'Could not load the deleted files.',
+    reopenFailed: 'Could not reopen the file.',
   },
 
   // Original code that did not match the proof on restore (#413)

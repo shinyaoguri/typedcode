@@ -120,12 +120,6 @@
   transform: translateX(0);
 }
 
-/* Top dropdowns: align to top of button */
-#main-menu-dropdown {
-  bottom: auto;
-  top: 0;
-}
-
 .dropdown-item {
   display: flex;
   align-items: center;

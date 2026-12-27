@@ -23,9 +23,6 @@ export const ja: VerifyTranslationKeys = {
   },
 
   activityBar: {
-    menu: 'メニュー',
-    openFile: 'ファイルを開く',
-    openFolder: 'フォルダを開く',
     explorer: 'エクスプローラー',
     settings: '設定',
     themeToggle: 'テーマ切替',
