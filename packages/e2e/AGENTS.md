@@ -73,6 +73,7 @@ npm run test:headed -w @typedcode/e2e        # 失敗調査 (ブラウザ表示)
 - 打鍵 1 文字は約 5 件のイベントになり、処理の速さは負荷で大きく変わる (#892)
 - 打鍵した改行は `\r\n` になる
 - Monaco が処理するキー (undo / redo・全選択・文書末尾への移動) は Ctrl 系で押す
+- 補完の一覧は、打鍵の途中で自動でも開く (#1543)
 - WebKit の project では CDP が使えず、キーは Mac の UA に従う (#1048)
 - `page.clock` の時刻表記は `hh:mm:ss`
 - AI 一括投入の再現は dev フック経由

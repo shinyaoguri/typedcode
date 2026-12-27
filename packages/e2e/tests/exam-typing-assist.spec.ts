@@ -133,7 +133,8 @@ test('指定が無ければ、今までと同じ補助が働く', async ({ page 
   await expect(html(page)).toHaveAttribute('data-assist-off', '');
   await expect(page.locator('#problem-conditions')).toBeHidden();
   await app.typeCode('f(a) {\ntotal_1323 = "b";\ntot');
-  await expect(suggestions(page).first()).toContainText('total_1323');
+  // 打ち終えた `tot` そのものが先頭に入ることがある (#1468) ので、先頭とは限らない
+  await expect(suggestions(page).filter({ hasText: 'total_1323' })).toBeVisible();
   await editor.press('Escape');
   await expectCode(editor, 'f(a) {\n    total_1323 = "b";\n    tot\n}');
 
