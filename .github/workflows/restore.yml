@@ -6,20 +6,20 @@ name: Restore app
 # 使い方・拒否されたときにすること・戻るものと戻らないものは CONTRIBUTING.md「本番を戻す」。
 #
 # 戻し方:
-#   dev・staging — target は deploy.yml の run ID。その run の publish-app.yml が上げた成果物 `<app>-<環境>` (dist と
-#                manifest.sha256) と記録 `publish-record-<app>-<環境>` を download し、digest を照合してから、再ビルドせずに
-#                `--branch=<環境>` で送り直す (Cloudflare の rollback は production の deployment にしか効かない)。
+#   dev — target は deploy.yml の run ID。その run の publish-app.yml が上げた成果物 `<app>-dev` (dist と
+#                manifest.sha256) と記録 `publish-record-<app>-dev` を download し、digest を照合してから、再ビルドせずに
+#                `--branch=dev` で送り直す (Cloudflare の rollback は production の deployment にしか効かない)。
 #                成果物の保存期間 (30 日) を過ぎた run へは戻せない
 #   production — target は Pages の production の deployment ID。Cloudflare の rollback API で、Cloudflare に残っている成功した
 #                production の deployment へ戻す (再ビルドも送り直しもしない)
 # Workers は対象にしない (`wrangler rollback` の手順のまま)。
 #
 # 送る前の検査 (scripts/publish-guard.mjs)。どれかに当たれば、何も送らずに落ちる:
-#   - dev・staging の target が、このリポジトリの main の deploy.yml の push / workflow_dispatch の run であること (source-run)
+#   - dev の target が、このリポジトリの main の deploy.yml の push / workflow_dispatch の run であること (source-run)
 #   - 成果物が、記録の digest・app・environment・commit と一致すること (verify-artifact)
 #   - 戻す先と現役のコミットで鍵の信頼情報が同じで、戻す先が形式の下限 (publish-guard.mjs の FORMAT_FLOOR) を含むこと (check)。
-#     現役のコミットは Cloudflare の deployment に記録されたもの (dev・staging は branch が同じ名前の最新の成功、production は
-#     プロジェクトの canonical_deployment)。dev・staging は送り直すときに戻す先のコミットを記録するので、戻した後も中身と一致する
+#     現役のコミットは Cloudflare の deployment に記録されたもの (dev は branch が dev の最新の成功、production は
+#     プロジェクトの canonical_deployment)。dev は送り直すときに戻す先のコミットを記録するので、戻した後も中身と一致する
 #
 # 直列化と記録は publish-app.yml と同じ。job の concurrency `publish-<app>-<environment>` はリポジトリ全体で効くので、
 # deploy.yml の同じアプリと環境への公開と待ち合う (他のアプリは止めない)。記録は summary の表・`::notice`・成果物
@@ -42,10 +42,9 @@ on:
         required: true
         options:
           - dev
-          - staging
           - production
       target:
-        description: 戻す先 (dev と staging は deploy.yml の run ID、production は Pages の deployment ID)
+        description: 戻す先 (dev は deploy.yml の run ID、production は Pages の deployment ID)
         type: string
         required: true
 
@@ -82,7 +81,7 @@ jobs:
     steps:
       # 送る前の検査 (publish-guard.mjs) と形式の下限は、checkout した ref のものを使う。main 以外の ref から起こすと、
       # 古いか書き換えた検査で戻せてしまうので、main の ref だけで走らせる (gh workflow run は既定で main。
-      # dev と staging は Environment の Deployment branches でも main に絞っている。docs/setup.md)。
+      # dev は Environment の Deployment branches でも main に絞っている。docs/setup.md)。
       # target は API の URL と download の run ID に入るので、形を確かめてから使う (値はログに出さない)
       - name: Require the main ref and a known app, environment and target
         run: |
@@ -95,7 +94,7 @@ jobs:
             *) echo "::error::app は editor / verify / author のどれか (Workers は wrangler rollback で戻す)"; exit 1 ;;
           esac
           case "$TARGET_ENV" in
-            dev|staging)
+            dev)
               if [[ ! "$TARGET" =~ ^[1-9][0-9]{0,19}$ ]]; then
                 echo "::error::$TARGET_ENV の target は deploy.yml の run ID (数字。gh run list --workflow deploy.yml --branch main で引く)"
                 exit 1
@@ -107,7 +106,7 @@ jobs:
                 exit 1
               fi
               ;;
-            *) echo "::error::environment は dev / staging / production のどれか"; exit 1 ;;
+            *) echo "::error::environment は dev / production のどちらか"; exit 1 ;;
           esac
 
       - name: Require the Pages project name
@@ -138,7 +137,7 @@ jobs:
           node-version-file: .node-version
           cache: ${{ inputs.environment != 'production' && 'npm' || '' }}
 
-      # dev と staging は wrangler で送り直すので、package-lock.json の wrangler を入れる (publish-app.yml と同じ版で送る)。
+      # dev は wrangler で送り直すので、package-lock.json の wrangler を入れる (publish-app.yml と同じ版で送る)。
       # production は curl で Cloudflare の API を呼ぶだけで、publish-guard.mjs と post-deploy-check.mjs は標準の
       # モジュールだけを使うので入れない
       - name: Install dependencies
@@ -190,8 +189,8 @@ jobs:
             --app "$APP" --environment "$TARGET_ENV" --commit "$SOURCE_COMMIT"
 
       # Pages API (https://api.cloudflare.com/client/v4/accounts/<account>/pages/projects/<project>/...) から、
-      # production では戻す先の deployment (`deployments/<id>`) と現役 (プロジェクトの canonical_deployment)、dev・staging では
-      # 現役 (`deployments?env=preview` のうち branch が環境と同じ名前の最新の成功) を引く。応答の検査と取り出しは publish-guard.mjs
+      # production では戻す先の deployment (`deployments/<id>`) と現役 (プロジェクトの canonical_deployment)、dev では
+      # 現役 (`deployments?env=preview` のうち branch が dev の最新の成功) を引く。応答の検査と取り出しは publish-guard.mjs
       # (success が false なら、応答の errors を添えて落ちる)
       - name: Read the deployments from Cloudflare
         id: cloudflare
@@ -259,7 +258,7 @@ jobs:
           id="$(jq -r '.result.id // empty' "$response")"
           echo "id=${id:-$TARGET_ID}" >> "$GITHUB_OUTPUT"
 
-      # 戻した deployment の不変 URL で見る (dev・staging は送り直した deployment、production は戻す先の deployment)。
+      # 戻した deployment の不変 URL で見る (dev は送り直した deployment、production は戻す先の deployment)。
       # 転送先の origin は publish-app.yml の同じ step と同じ値 (ビルドに渡した VITE_VERIFY_URL / VITE_AUTHOR_URL)
       - name: Check the deployed app
         id: check

@@ -280,7 +280,7 @@ describe('checkArtifact', () => {
   const COMMIT = sha('b');
   const record = (overrides = {}) => ({
     app: 'author',
-    environment: 'staging',
+    environment: 'dev',
     commit: COMMIT,
     digest: FIXTURE_DIGEST,
     ...overrides,
@@ -291,7 +291,7 @@ describe('checkArtifact', () => {
       manifest: Buffer.from(FIXTURE_MANIFEST, 'utf8'),
       rebuilt: FIXTURE_MANIFEST,
       app: 'author',
-      environment: 'staging',
+      environment: 'dev',
       commit: COMMIT,
       ...overrides,
     });
@@ -344,7 +344,7 @@ describe('checkArtifact', () => {
 });
 
 // ---------------------------------------------------------------------------
-// staging の戻す先の run
+// dev の戻す先の run
 // ---------------------------------------------------------------------------
 
 describe('checkSourceRun', () => {
@@ -402,7 +402,7 @@ describe('checkSourceRun', () => {
 // ---------------------------------------------------------------------------
 
 /** Pages API の deployment の形 (Cloudflare の公式 SDK の型にある項目だけ) */
-const deployment = ({ id, branch = 'staging', environment = 'preview', status = 'success', created, commit }) => ({
+const deployment = ({ id, branch = 'dev', environment = 'preview', status = 'success', created, commit }) => ({
   id,
   environment,
   created_on: created,
@@ -412,42 +412,29 @@ const deployment = ({ id, branch = 'staging', environment = 'preview', status = 
 });
 
 describe('pickDeployment', () => {
-  it('picks the newest successful deployment of the staging branch as the active staging deployment', () => {
+  it('picks the newest successful deployment of the dev branch as the active dev deployment', () => {
     const response = {
       success: true,
       result: [
         deployment({ id: 'pr-newest', branch: 'pr-42', created: '2026-12-17T03:00:00Z', commit: sha('1') }),
         deployment({ id: 'failed-newer', status: 'failure', created: '2026-12-17T02:00:00Z', commit: sha('2') }),
-        deployment({ id: 'staging-older', created: '2026-12-16T00:00:00Z', commit: sha('3') }),
-        deployment({ id: 'staging-active', created: '2026-12-17T01:00:00Z', commit: sha('4') }),
+        deployment({ id: 'dev-older', created: '2026-12-16T00:00:00Z', commit: sha('3') }),
+        deployment({ id: 'dev-active', created: '2026-12-17T01:00:00Z', commit: sha('4') }),
       ],
     };
-    const { problems, deployment: picked } = pickDeployment({ role: 'active', environment: 'staging', response });
+    const { problems, deployment: picked } = pickDeployment({ role: 'active', environment: 'dev', response });
     assert.deepEqual(problems, []);
-    assert.equal(picked.id, 'staging-active');
+    assert.equal(picked.id, 'dev-active');
     assert.equal(picked.commit, sha('4'));
   });
 
-  it('tells the dev deployments from the staging ones of the same project (#1532)', () => {
-    const response = {
-      success: true,
-      result: [
-        deployment({ id: 'staging-newer', created: '2026-12-17T02:00:00Z', commit: sha('1') }),
-        deployment({ id: 'dev-active', branch: 'dev', created: '2026-12-17T01:00:00Z', commit: sha('2') }),
-      ],
-    };
-    const picked = (environment) => pickDeployment({ role: 'active', environment, response }).deployment?.id;
-    assert.equal(picked('dev'), 'dev-active');
-    assert.equal(picked('staging'), 'staging-newer');
-  });
-
-  it('refuses when no successful staging deployment is listed', () => {
+  it('refuses when no successful dev deployment is listed', () => {
     const response = {
       success: true,
       result: [deployment({ id: 'pr-only', branch: 'pr-1', created: '2026-12-17T00:00:00Z', commit: sha('1') })],
     };
-    const { problems } = pickDeployment({ role: 'active', environment: 'staging', response });
-    assert.match(problems.join('\n'), /現役の staging の deployment が一覧に無い/);
+    const { problems } = pickDeployment({ role: 'active', environment: 'dev', response });
+    assert.match(problems.join('\n'), /現役の dev の deployment が一覧に無い/);
   });
 
   it('takes the canonical deployment of the project as the active production deployment', () => {
@@ -510,13 +497,13 @@ describe('pickDeployment', () => {
 
   it('refuses an API response that is not a success and shows its errors', () => {
     const response = { success: false, errors: [{ code: 8000007, message: 'Project not found' }], result: null };
-    const { problems } = pickDeployment({ role: 'active', environment: 'staging', response });
+    const { problems } = pickDeployment({ role: 'active', environment: 'dev', response });
     assert.match(problems.join('\n'), /Project not found/);
   });
 
-  it('throws a usage error for a staging target, which comes from a deploy.yml run instead', () => {
+  it('throws a usage error for a dev target, which comes from a deploy.yml run instead', () => {
     assert.throws(
-      () => pickDeployment({ role: 'target', environment: 'staging', response: { success: true } }),
+      () => pickDeployment({ role: 'target', environment: 'dev', response: { success: true } }),
       UsageError
     );
   });
@@ -557,9 +544,9 @@ describe('CLI', () => {
     const record = join(build, 'publish-record.json');
     writeFileSync(
       record,
-      JSON.stringify({ app: 'verify', environment: 'staging', commit: sha('b'), digest: FIXTURE_DIGEST })
+      JSON.stringify({ app: 'verify', environment: 'dev', commit: sha('b'), digest: FIXTURE_DIGEST })
     );
-    return ['verify-artifact', '--dir', build, '--record', record, '--app', 'verify', '--environment', 'staging'];
+    return ['verify-artifact', '--dir', build, '--record', record, '--app', 'verify', '--environment', 'dev'];
   };
 
   it('verify-artifact writes the digest to GITHUB_OUTPUT for a build that matches its record', () => {
@@ -721,7 +708,7 @@ describe('restore.yml', () => {
     assert.match(inEveryStep, /name: publish-record-\$\{\{ inputs\.app \}\}-\$\{\{ inputs\.environment \}\}\n/);
     assert.match(inEveryStep, /--app "\$APP" --environment "\$TARGET_ENV"/);
     assert.match(inEveryStep, /restore-build\/dist .*--branch=\$\{\{ inputs\.environment \}\} /);
-    assert.doesNotMatch(inEveryStep, /inputs\.environment == '(dev|staging)'/);
+    assert.doesNotMatch(inEveryStep, /inputs\.environment == 'dev'/);
   });
 
   it('restores only the Pages apps (Workers keep their wrangler rollback procedure)', () => {

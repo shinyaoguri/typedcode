@@ -2,7 +2,7 @@ name: Deploy
 
 on:
   # release/** はメンテナンス期間の外の patch のブランチ (ADR-0055 の決定 6、#1106)。push と PR で test / check / e2e を走らせるが、
-  # 開発版 (dev と staging) へは出さない (publish-dev-*・publish-staging-* は main の ref だけ)
+  # 開発版 (dev) へは出さない (publish-dev-* は main の ref だけ)
   push:
     branches: [main, 'release/**']
   pull_request:
@@ -11,7 +11,7 @@ on:
   # beta (beta 形のタグ → beta 環境。#845) が、タグの ref を指定して起こす (`gh workflow run deploy.yml --ref <tag>`)。
   # 指定した ref にある定義で走るので、配信の定義はタグのコミットのものになる (release/* は自分のコードに合う定義を持つ。
   # #844)。タグの push では走らない。
-  # main の ref で起こすと開発版 (dev と staging) へ出す。どちらも `apps` で公開するアプリを選べる (#1104。例:
+  # main の ref で起こすと開発版 (dev) へ出す。どちらも `apps` で公開するアプリを選べる (#1104。例:
   # `gh workflow run deploy.yml --ref main -f apps=author`)
   workflow_dispatch:
     inputs:
@@ -22,7 +22,7 @@ on:
         default: editor,verify,author,workers
 
 # デフォルトは read-only。デプロイ等が必要な job は各 job の permissions で個別に昇格する
-# (publish-staging-* / publish-dev-* / publish-beta-* / publish-production-*)。リポジトリ設定は既に default_workflow_permissions: read だが、
+# (publish-dev-* / publish-beta-* / publish-production-*)。リポジトリ設定は既に default_workflow_permissions: read だが、
 # 将来の設定変更に対する防御として明示する。
 permissions:
   contents: read
@@ -47,7 +47,6 @@ concurrency:
 #                            空や知らない名前は落とす。#1104)
 #   publish-dev-<app>      — main の push か main の ref の workflow_dispatch で、選んだアプリを dev (開発版) へ公開する
 #                            (<app> = workers・editor・verify・author。publish-app.yml を呼ぶ。Pages は --branch=dev)
-#   publish-staging-<app>  — 上と同じ条件で、editor・verify・author を以前の名前の staging へも公開する (止めるまで。#1532)
 #   e2e-dev                — main の push で、publish-dev-{editor,verify,author} の Pages の URL をブラウザで round-trip する
 #                            (packages/e2e の test:deployed。secrets を持たない。production には無い。#655)
 #   publish-beta-<app>     — beta 形のタグ (`v*-beta.N`) の ref の workflow_dispatch で、選んだアプリを beta 環境へ公開する
@@ -85,7 +84,7 @@ concurrency:
 #   - タグの位置 (.0 は main の祖先、.0 の後の版は vA.B.0 の子孫で main か release/A.B の祖先) は release-gate が
 #     scripts/release.mjs verify-tag で検証する。環境を持たない job なので、production の承認待ちより前に止まる。
 #   - Pages の Cloudflare バンドルは VITE_API_URL・VITE_VERIFY_URL・VITE_EDITOR_URL・VITE_AUTHOR_URL が baked-in なので、
-#     ターゲットごとに build を回す (staging・beta・production の build は別物)。
+#     ターゲットごとに build を回す (dev・beta・production の build は別物)。
 
 jobs:
   # --------------------------------------------------------------------
@@ -389,20 +388,20 @@ jobs:
   #
   # **この job は secrets.* を一切参照しない** (#582)。npm ci の install script と build は PR が
   # 書いたコードで、`$GITHUB_ENV` / `$GITHUB_PATH` に書けば同じ job の後続 step を乗っ取れる。
-  # 以前はここで staging の CLOUDFLARE_API_TOKEN を使って `pages deploy` していたが、Cloudflare の
+  # 以前はここで開発版の CLOUDFLARE_API_TOKEN を使って `pages deploy` していたが、Cloudflare の
   # API トークンはアカウント単位でしか絞れず、本番と共通の Pages プロジェクトへ書ける。
   # そのため build の成果物を artifact (preview-dist・preview-verify-dist・preview-author-dist) に上げるだけで終わり、
   # トークンを使う `pages deploy` と PR へのコメントは deploy-preview.yml (workflow_run。default branch の
   # 定義で動き、PR のコードを checkout も実行もしない) が行う。
   #
   # VITE_API_URL / VITE_TURNSTILE_SITE_KEY はバンドルに埋め込まれる公開値なので、トークンを
-  # 持たない GitHub 環境 `preview` の variables (vars.*) から読む。値は staging と同じ
-  # (staging Workers の URL と staging の Turnstile site key)。
+  # 持たない GitHub 環境 `preview` の variables (vars.*) から読む。値は開発版 (dev) と同じ
+  # (staging Workers の URL と開発版の Turnstile site key)。
   #
   # preview は editor・verify・author を、それぞれのプロジェクトの `pr-<PR 番号>` という branch で出す (#857 / #858)。
   # PR の head のブランチ名を使わないのは、Pages が branch 名から alias (`<alias>.<project>.pages.dev`) を
   # 作るときの切り詰めの規則が文書に無く、長いブランチ名では alias を前もって組めないため。短い名前に固定すれば、
-  # 互いの origin (VITE_VERIFY_URL / VITE_EDITOR_URL / VITE_AUTHOR_URL) をビルドの前に決められる。staging / main とも衝突しない。
+  # 互いの origin (VITE_VERIFY_URL / VITE_EDITOR_URL / VITE_AUTHOR_URL) をビルドの前に決められる。dev / main とも衝突しない。
   # deploy-preview.yml も同じ `pr-<N>` で送る (変えるときは両方を揃える)。
   # --------------------------------------------------------------------
   build-preview:
@@ -528,7 +527,7 @@ jobs:
         run: node scripts/deploy-apps.mjs
 
   # --------------------------------------------------------------------
-  # main の push / main の ref の workflow_dispatch: 選んだアプリを開発版 (dev と、止めるまでは staging も) へ公開する
+  # main の push / main の ref の workflow_dispatch: 選んだアプリを開発版 (dev) へ公開する
   # 自動デプロイ。承認ゲートなし。main = 常時統合ブランチ (ADR-0028)。
   # 公開の中身 (build・digest・成果物・配信・配信後検査・記録) は publish-app.yml。アプリごとに別の job なので、
   # author だけを出し直す (`gh workflow run deploy.yml --ref main -f apps=author`) と他のアプリの配信は変わらない。
@@ -548,51 +547,6 @@ jobs:
 
   # editor は Worker を呼ぶので workers の後に出す。workers を選ばなかった run (skipped) では待たずに出す。
   # skipped の needs があると既定の success() で skipped になるので、!cancelled() と各 needs の結果で書く
-  publish-staging-editor:
-    needs: [test, check, e2e, select-apps, publish-dev-workers]
-    if: >-
-      !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-      && contains(needs.select-apps.outputs.apps, ',editor,')
-      && needs.test.result == 'success' && needs.check.result == 'success' && needs.e2e.result == 'success'
-      && (needs.publish-dev-workers.result == 'success' || needs.publish-dev-workers.result == 'skipped')
-    permissions:
-      contents: read
-      deployments: write
-    uses: ./.github/workflows/publish-app.yml
-    with:
-      app: editor
-      environment: staging
-    secrets: inherit
-
-  # verify と author は Worker を呼ばない (ADR-0052 §3) ので workers を待たない
-  publish-staging-verify:
-    needs: [test, check, e2e, select-apps]
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && contains(needs.select-apps.outputs.apps, ',verify,')
-    permissions:
-      contents: read
-      deployments: write
-    uses: ./.github/workflows/publish-app.yml
-    with:
-      app: verify
-      environment: staging
-    secrets: inherit
-
-  publish-staging-author:
-    needs: [test, check, e2e, select-apps]
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && contains(needs.select-apps.outputs.apps, ',author,')
-    permissions:
-      contents: read
-      deployments: write
-    uses: ./.github/workflows/publish-app.yml
-    with:
-      app: author
-      environment: staging
-    secrets: inherit
-
-  # --------------------------------------------------------------------
-  # 開発版の Pages の本体は dev の alias (dev.<project>.pages.dev)。上の publish-staging-* は、以前の名前の alias へ同じ
-  # コミットを出すだけで、staging を止めるときに消す (#1532)。Worker は 1 つで、editor は両方ともその後に出す。
-  # --------------------------------------------------------------------
   publish-dev-editor:
     needs: [test, check, e2e, select-apps, publish-dev-workers]
     if: >-
@@ -609,6 +563,7 @@ jobs:
       environment: dev
     secrets: inherit
 
+  # verify と author は Worker を呼ばない (ADR-0052 §3) ので workers を待たない
   publish-dev-verify:
     needs: [test, check, e2e, select-apps]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && contains(needs.select-apps.outputs.apps, ',verify,')

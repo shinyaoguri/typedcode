@@ -38,12 +38,12 @@ feature   ●─●    ●─●        ●─●                             �
 - **Pages は editor・verify・author の 3 つのプロジェクトに分かれ、origin も別** (#857 / #858 / [ADR-0052](docs/adr/0052-independent-app-packages-and-deployments.md))。各アプリの dist をそのまま自分のプロジェクトへ送る (重ね合わせない)。editor の origin の `/verify` は verify の、`/author`・`/author.html` は author の正規の origin へ 302 で転送する (`_redirects`)。互いの origin はビルド時の `VITE_VERIFY_URL` / `VITE_EDITOR_URL` / `VITE_AUTHOR_URL` で埋め込むので、URL は環境 (preview・dev・beta・production) ごとに決まる。配信の前提 (人が用意するもの):
   - Cloudflare の verify 用と author 用の Pages プロジェクト (Direct Upload、production branch は `main`) と、それぞれの名前を入れたリポジトリの **variable** `CLOUDFLARE_VERIFY_PROJECT_NAME` / `CLOUDFLARE_AUTHOR_PROJECT_NAME` (公開 URL に出るので secret にしない。例: `typedcode-verify` / `typedcode-author`)。無いと build-preview・editor / verify / author の公開 (`publish-app.yml`)・deploy-preview の最初の step が落ちる
   - production の `verify.typedcode.dev` と `author.typedcode.dev` を、それぞれのプロジェクトのカスタムドメインにすること (#857 / #858 を含む最初の正式版より前に)。手順は [docs/setup.md](docs/setup.md) の M2・M3
-- **開発版の内部の名前は `staging` から `dev` に変えた** (#1532)。Worker (`typedcode-api-staging`・`wrangler.staging.toml`)・署名鍵の環境・verify-cli の `--allow-staging-keys` は `staging` のままで、`dev` の editor と PR プレビューがこの Worker を使う。`staging` への配信を止めるまでは、main の push で editor・verify・author を `staging.<project>.pages.dev` にも出す
+- **開発版の内部の名前は `staging` から `dev` に変えた** (#1532)。Worker (`typedcode-api-staging`・`wrangler.staging.toml`)・署名鍵の環境・verify-cli の `--allow-staging-keys` は `staging` のままで、`dev` の editor と PR プレビューがこの Worker を使う。以前の `staging.<project>.pages.dev` へは配信せず、`dev` へ転送する (`redirect-staging.yml` で 1 度だけ出した配信)
 - `release/A.B` は自分のコミットの `deploy.yml` で配信されるので、分割より前の正式版の patch は旧構成 (verify や author を editor の dist に重ねた 1 つのプロジェクト) のまま出る
-- **公開の単位はアプリ + 環境** (#1104 / [ADR-0052](docs/adr/0052-independent-app-packages-and-deployments.md) §2)。`deploy.yml` は、アプリごとに別の job (`publish-dev-<app>` / `publish-staging-<app>` / `publish-beta-<app>` / `publish-production-<app>`) で再利用ワークフロー [`publish-app.yml`](.github/workflows/publish-app.yml) を呼ぶ。そのアプリだけを build し、dist のファイルごとの sha256 の一覧 (`manifest.sha256`) とその sha256 (digest) を作って、成果物 `<app>-<environment>` (dev・staging・beta は 30 日、production は 90 日保存) に上げてから送る。送った後はそのアプリの配信後検査をし、app・environment・commit SHA・digest・配信 ID (Pages は deployment ID、Workers は Version ID) を run の summary と成果物 `publish-record-<app>-<environment>` に残す
-  - main の push では全アプリ (editor・verify・author・workers) を dev へ、workers を除く 3 つを staging へも出す。1 つのアプリだけを出し直すときは、`workflow_dispatch` の入力 `apps` (カンマ区切り) で選ぶ。test / check / e2e は毎回走る
+- **公開の単位はアプリ + 環境** (#1104 / [ADR-0052](docs/adr/0052-independent-app-packages-and-deployments.md) §2)。`deploy.yml` は、アプリごとに別の job (`publish-dev-<app>` / `publish-beta-<app>` / `publish-production-<app>`) で再利用ワークフロー [`publish-app.yml`](.github/workflows/publish-app.yml) を呼ぶ。そのアプリだけを build し、dist のファイルごとの sha256 の一覧 (`manifest.sha256`) とその sha256 (digest) を作って、成果物 `<app>-<environment>` (dev と beta は 30 日、production は 90 日保存) に上げてから送る。送った後はそのアプリの配信後検査をし、app・environment・commit SHA・digest・配信 ID (Pages は deployment ID、Workers は Version ID) を run の summary と成果物 `publish-record-<app>-<environment>` に残す
+  - main の push では全アプリ (editor・verify・author・workers) を dev へ出す。1 つのアプリだけを出し直すときは、`workflow_dispatch` の入力 `apps` (カンマ区切り) で選ぶ。test / check / e2e は毎回走る
     ```bash
-    gh workflow run deploy.yml --ref main -f apps=author          # dev と staging の author だけ (他のアプリの配信は変わらない)
+    gh workflow run deploy.yml --ref main -f apps=author          # dev の author だけ (他のアプリの配信は変わらない)
     gh workflow run deploy.yml --ref main -f apps=verify,author   # 複数
     gh workflow run deploy.yml --ref <beta タグ> -f apps=verify   # beta の verify だけ (承認なし)
     gh workflow run deploy.yml --ref <tag> -f apps=verify         # production の verify だけ (正式版と patch のタグ。承認が要る)
@@ -83,7 +83,7 @@ gh pr merge --squash --delete-branch
   - **`--rebase` は付けない** (UI の「Update with rebase」も同じ)。GitHub がサーバー上で rebase したコミットは署名されず、押した人の名義で force push されるので、ruleset の `required_signatures` でマージできなくなる。merge 方式なら GitHub が merge コミットに署名するので通る (#923)
   - **Dependabot の PR は自分で更新しない**。`@dependabot rebase` をコメントすると、Dependabot が署名付きで作り直す。Dependabot 以外が push すると、Dependabot はその PR の rebase を引き受けなくなる (#919 で踏んだ。戻すには `@dependabot recreate`)
 - 「完了」の基準は下記「完了の定義」。**CI が緑なら手動の動作確認は不要**にすることが目標で、そのためにテストを足す。
-- マージされると main push の CI が開発版 (dev) へ自動デプロイする。どの環境もデプロイ直後に `scripts/post-deploy-check.mjs` がその deploy の不変 URL (alias・custom domain ではなく) で editor / verify / author の COOP・COEP・CSP (editor は SEB 用の入口と runner のページの COEP も) と editor の旧入口 (`/verify`・`/author`) の転送、Worker の署名 readiness、Pages の Origin に対する CORS preflight を検査し、不備があれば deploy job を失敗させる (#579)。beta の Worker では、dev・staging・production の editor の Origin が通らないことも見る (#845)。検査はアプリごとに分かれていて (`CHECK_APP`。#1104)、公開した job はそのアプリの検査だけをする。開発版では続く `e2e-dev` job がその deploy (dev へ出したもの) の URL をブラウザで通す (打鍵 → 署名付き checkpoint → export → verify-cli と `/verify/`。#655)。開発版は Turnstile の公開テストキーで動くので、本物の Turnstile は production でしか通らない ([ADR-0049](docs/adr/0049-staging-turnstile-testing-keys.md))。人が触って確かめるなら https://dev.typedcode.pages.dev で。
+- マージされると main push の CI が開発版 (dev) へ自動デプロイする。どの環境もデプロイ直後に `scripts/post-deploy-check.mjs` がその deploy の不変 URL (alias・custom domain ではなく) で editor / verify / author の COOP・COEP・CSP (editor は SEB 用の入口と runner のページの COEP も) と editor の旧入口 (`/verify`・`/author`) の転送、Worker の署名 readiness、Pages の Origin に対する CORS preflight を検査し、不備があれば deploy job を失敗させる (#579)。beta の Worker では、dev と production の editor の Origin が通らないことも見る (#845)。検査はアプリごとに分かれていて (`CHECK_APP`。#1104)、公開した job はそのアプリの検査だけをする。開発版では続く `e2e-dev` job がその deploy (dev へ出したもの) の URL をブラウザで通す (打鍵 → 署名付き checkpoint → export → verify-cli と `/verify/`。#655)。開発版は Turnstile の公開テストキーで動くので、本物の Turnstile は production でしか通らない ([ADR-0049](docs/adr/0049-staging-turnstile-testing-keys.md))。人が触って確かめるなら https://dev.typedcode.pages.dev で。
 - **マージしたら、メインのチェックアウトから `git sweep` を実行して**ローカルブランチと worktree を掃除する (下記「マージ後の掃除」)。
 
 ## 完了の定義 (Definition of Done)
@@ -307,7 +307,7 @@ beta 版は、利用者が次の正式版を先に試せる環境へ配信する
 - **配信**: `release.yml` の beta が Release を作った後に `gh workflow run deploy.yml --ref <beta タグ>` を打つ。タグの ref の run で test / check / e2e を通ってから、`publish-beta-<app>` が承認なしで出す (main の ref では開発版だけ、正式版と patch のタグでは production だけが走る)。`dry_run` では起こさない。配信に失敗したら、原因を直して同じコマンドを打ち直す (タグは打ち直さない)
 - **分かれているもの**: Worker (`typedcode-api-beta`)・KV・署名鍵・Turnstile の widget は、staging とも production とも別。利用者のブラウザの保存データ (書きかけの作業・教材フォルダの記憶・設定) も origin ごとなので、beta と production で別になる
 - **beta で作った proof の確かめ方**: beta の署名鍵 (registry の `environment: 'beta'`) は、production の verify と、既定の verify-cli では時刻の証拠に数えない (改ざん扱いにはならず、アンカーの無い proof と同じになる)。https://verify-beta.typedcode.dev で検証するか、verify-cli に `--allow-beta-keys` を付ける。授業や試験の提出物は production で作ってもらう
-- **前の beta へ戻す**: 前の beta タグの ref で Deploy を起こし直す。タグのコミットから build し直すので、test / check / e2e を通るぶん時間がかかる (`restore.yml` は dev・staging・production だけを扱う)
+- **前の beta へ戻す**: 前の beta タグの ref で Deploy を起こし直す。タグのコミットから build し直すので、test / check / e2e を通るぶん時間がかかる (`restore.yml` は dev と production だけを扱う)
 
   ```bash
   gh release list --limit 10                                                   # 戻す先の beta タグを選ぶ
@@ -332,7 +332,7 @@ beta 版は、利用者が次の正式版を先に試せる環境へ配信する
 Pages のアプリは [`restore.yml`](.github/workflows/restore.yml) で、アプリと環境を指定して 1 つずつ戻す。戻るのは指定したアプリだけで、他のアプリと Workers の配信は変わらない。
 
 ```bash
-# dev と staging (別々に戻す): 戻す先の main の Deploy の run を選ぶ (その run が戻すアプリを公開していること。main の push の run は全アプリを出す)
+# dev: 戻す先の main の Deploy の run を選ぶ (その run が戻すアプリを公開していること。main の push の run は全アプリを出す)
 gh run list --workflow deploy.yml --branch main -L 10
 gh workflow run restore.yml -f app=author -f environment=dev -f target=<run ID>
 
@@ -345,11 +345,11 @@ gh workflow run restore.yml -f app=editor -f environment=production -f target=<d
 # 結果は run の summary (app・commit・digest・配信 ID・配信後検査・戻す元・置き換えた現役) と、成果物 publish-record-<app>-<environment>
 ```
 
-- **dev と staging** は、その run が保存した成果物 (`publish-app.yml` の `<app>-<環境>`) を、再ビルドせずに `--branch=<環境>` で送り直す。送る前に dist を記録の digest と照合し、一致しなければ送らない。Cloudflare の rollback は production デプロイにしか効かない (dev と staging は `--branch=<環境>` の preview デプロイ) ので、送り直す形にしている
+- **dev** は、その run が保存した成果物 (`publish-app.yml` の `<app>-dev`) を、再ビルドせずに `--branch=dev` で送り直す。送る前に dist を記録の digest と照合し、一致しなければ送らない。Cloudflare の rollback は production デプロイにしか効かない (dev は `--branch=dev` の preview デプロイ) ので、送り直す形にしている
 - **production** は Cloudflare の rollback API で、Cloudflare に残っている成功した production デプロイへ戻す (再ビルドも送り直しもしない)
 - 同じアプリと環境への公開 (`deploy.yml`) とは直列になる (job の concurrency `publish-<app>-<environment>`)。記録は公開と同じ形で、戻す元と置き換えた現役が足される
 - 前へ戻すとき (戻した版から新しい版へ) も同じ操作で、新しい方の run・デプロイを target にする
-- 成果物は dev と staging が 30 日、production が 90 日で消える。dev と staging で成果物の消えた run へ戻すなら、その run の `publish-<環境>-<app>` job を再実行して build から出し直す (`gh run rerun <run-id> --job <job-id>`)。元のデプロイとバイト単位では同じにならない (`__BUILD_DATE__` とアセット名が変わり、secrets も再実行の時点の値を使う)。この経路は下の検査を通らないので、先に手元で `node scripts/publish-guard.mjs check --target <その run の commit> --current <現役の commit>` を打って確かめる (全履歴が要る)
+- 成果物は dev が 30 日、production が 90 日で消える。dev で成果物の消えた run へ戻すなら、その run の `publish-dev-<app>` job を再実行して build から出し直す (`gh run rerun <run-id> --job <job-id>`)。元のデプロイとバイト単位では同じにならない (`__BUILD_DATE__` とアセット名が変わり、secrets も再実行の時点の値を使う)。この経路は下の検査を通らないので、先に手元で `node scripts/publish-guard.mjs check --target <その run の commit> --current <現役の commit>` を打って確かめる (全履歴が要る)
 - **beta は `restore.yml` では戻さない**。前の beta タグの ref で `deploy.yml` を起こす (上の「beta 環境」)
 - **v2027.2.0 より前の production (v1.5.x) は `restore.yml` で戻せない**。`release/1.5` のコミットは下の形式の下限を含まないので拒否される (v1.5.x の production は、verify と author を editor に重ねた 1 つのプロジェクトでもある)。その間は、Cloudflare のダッシュボードの Workers & Pages → `<project>` → Deployments → All deployments で、戻す先の行の ⋯ → "Rollback to this deployment" を選ぶ
 
@@ -357,10 +357,10 @@ gh workflow run restore.yml -f app=editor -f environment=production -f target=<d
 
 - **鍵の信頼情報が違う**: 戻す先のコミットと現役のコミット (Cloudflare のデプロイに記録されたもの) で、`packages/shared/src/checkpointKeys/` か `packages/shared/src/examAuthorityKeys/` が違う。Pages のバンドルは鍵の registry を埋め込んでいるので、戻すと鍵の失効・追加まで巻き戻る ([ADR-0052](docs/adr/0052-independent-app-packages-and-deployments.md) §2)。差分は `git diff <戻す先> <現役> -- packages/shared/src/checkpointKeys packages/shared/src/examAuthorityKeys`
 - **形式の下限より前**: 戻す先のコミットが #1388 (`fb4cb95`) を含まない (上の「書き手の版より前へ Pages を戻さない」)
-- **成果物が記録と一致しない** (dev・staging): dist が `manifest.sha256` と違う、`manifest.sha256` の sha256 が記録の digest と違う、記録の app・environment・commit が戻すものと違う
-- **target が違う** (dev・staging): main の `deploy.yml` の push / workflow_dispatch の run でない (fork の PR の run は、同じ名前の成果物を上げられる)
+- **成果物が記録と一致しない** (dev): dist が `manifest.sha256` と違う、`manifest.sha256` の sha256 が記録の digest と違う、記録の app・environment・commit が戻すものと違う
+- **target が違う** (dev): main の `deploy.yml` の push / workflow_dispatch の run でない (fork の PR の run は、同じ名前の成果物を上げられる)
 
-当たったときは、壊れた振る舞いを直す fix を main に入れ、dev と staging は main の push で、production は次の版 (上の「リリース」の昇格か、下の「本番緊急修正」の patch) で前へ進める。鍵を失効させた後に壊れたなら、失効を残したまま直す (古い成果物へ戻すと、失効させた鍵を信頼し直すことになる)。
+当たったときは、壊れた振る舞いを直す fix を main に入れ、dev は main の push で、production は次の版 (上の「リリース」の昇格か、下の「本番緊急修正」の patch) で前へ進める。鍵を失効させた後に壊れたなら、失効を残したまま直す (古い成果物へ戻すと、失効させた鍵を信頼し直すことになる)。
 
 ### Workers
 

@@ -11,11 +11,11 @@
  *   (`publish-app.yml` の `<app>-<environment>`。`<dir>/dist/` と `<dir>/manifest.sha256`) が、公開の記録
  *   (`publish-record-<app>-<environment>`) の digest と一致するかを確かめる。dist から一覧を作り直して保存された一覧と比べ、
  *   その sha256 を記録の digest と比べる。記録の app・environment・commit も照合する。`GITHUB_OUTPUT` に `digest=` を書く
- * - `source-run --run <file> --repository <owner/repo>`: staging の戻す先の run (`gh api repos/<repo>/actions/runs/<id>` の応答)
+ * - `source-run --run <file> --repository <owner/repo>`: dev の戻す先の run (`gh api repos/<repo>/actions/runs/<id>` の応答)
  *   が、このリポジトリの main の deploy.yml の push / workflow_dispatch の run かを確かめる。fork の PR の run は、同じ名前の
  *   成果物を上げられるので送らない。`GITHUB_OUTPUT` に `commit=` (その run の head_sha) を書く
  * - `deployment --role target|active --environment <env> --response <file> [--id <deployment id>]`: Cloudflare の Pages API の
- *   応答から、戻す先 (`target`。production の deployment の取得の応答) か現役 (`active`。staging は preview の deployment の
+ *   応答から、戻す先 (`target`。production の deployment の取得の応答) か現役 (`active`。dev は preview の deployment の
  *   一覧、production はプロジェクトの取得の応答) の deployment を取り出す。`GITHUB_OUTPUT` に `<role>-id=`・`<role>-commit=`・
  *   `<role>-url=` を書く
  *
@@ -53,11 +53,11 @@ export const TRUST_PATHS = Object.freeze([
 
 /** 戻せるアプリ (Pages のアプリ。Workers は `wrangler rollback` の手順のまま) と環境 */
 export const RESTORABLE_APPS = Object.freeze(['editor', 'verify', 'author']);
-export const ENVIRONMENTS = Object.freeze(['dev', 'staging', 'production']);
+export const ENVIRONMENTS = Object.freeze(['dev', 'production']);
 
 /** 拒否したときに添える案内 */
 export const FORWARD_FIX =
-  '戻さずに、fix を main に入れて前へ進む (dev と staging は main の push、production は次の版の昇格か patch。CONTRIBUTING.md「本番を戻す」)';
+  '戻さずに、fix を main に入れて前へ進む (dev は main の push、production は次の版の昇格か patch。CONTRIBUTING.md「本番を戻す」)';
 
 const FULL_SHA = /^[0-9a-f]{40}$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
@@ -227,7 +227,7 @@ export function checkArtifact({ record, manifest, rebuilt, app, environment, com
   if (!RESTORABLE_APPS.includes(app))
     throw new UsageError(`app は ${RESTORABLE_APPS.join(' / ')} のどれか (受け取った値: ${app})`);
   if (!ENVIRONMENTS.includes(environment)) {
-    throw new UsageError(`environment は ${ENVIRONMENTS.join(' / ')} のどれか (受け取った値: ${environment})`);
+    throw new UsageError(`environment は ${ENVIRONMENTS.join(' / ')} のどちらか (受け取った値: ${environment})`);
   }
   requireSha('戻す先のコミット (--commit)', commit);
   if (record === null || typeof record !== 'object')
@@ -261,14 +261,14 @@ export function checkArtifact({ record, manifest, rebuilt, app, environment, com
 }
 
 // ---------------------------------------------------------------------------
-// source-run: dev・staging の戻す先の run
+// source-run: dev の戻す先の run
 // ---------------------------------------------------------------------------
 
-/** 成果物 `<app>-dev`・`<app>-staging` を上げる workflow (publish-app.yml を呼ぶ側) */
+/** 成果物 `<app>-dev` を上げる workflow (publish-app.yml を呼ぶ側) */
 export const SOURCE_WORKFLOW = '.github/workflows/deploy.yml';
 
 /**
- * dev・staging の戻す先の run (Actions の API の run の応答) を確かめる。
+ * dev の戻す先の run (Actions の API の run の応答) を確かめる。
  * @returns {{ problems: string[], commit: string | null }}
  */
 export function checkSourceRun(run, repository) {
@@ -291,9 +291,7 @@ export function checkSourceRun(run, repository) {
     problems.push(`run ${run.id} は main の push / workflow_dispatch ではない (event: ${run.event})`);
   }
   if (run.head_branch !== 'main') {
-    problems.push(
-      `run ${run.id} は main の run ではない (branch: ${run.head_branch})。dev と staging へ出すのは main だけ`
-    );
+    problems.push(`run ${run.id} は main の run ではない (branch: ${run.head_branch})。dev へ出すのは main だけ`);
   }
   const commit = FULL_SHA.test(run.head_sha ?? '') ? run.head_sha : null;
   if (!commit) problems.push(`run ${run.id} の head_sha が読めない (${JSON.stringify(run.head_sha)})`);
@@ -311,8 +309,8 @@ const succeeded = (deployment) =>
  * Pages API の応答 (`{ success, result }`) から deployment を 1 つ選び、配信 ID・コミット・URL を返す。
  * - target (production の戻す先。`GET .../deployments/<id>` の応答): production で成功したもの (rollback できるのは成功した
  *   production の deployment だけ)。`id` を渡すと、応答の ID と照らす
- * - active の dev・staging (`GET .../deployments?env=preview` の応答): branch が環境と同じ名前で成功した deployment のうち、
- *   作られたのが最新のもの (`<環境>.<project>.pages.dev` が指すもの。wrangler の `pages deployment tail` が最新を選ぶのと同じ選び方)
+ * - active の dev (`GET .../deployments?env=preview` の応答): branch が `dev` で成功した deployment のうち、
+ *   作られたのが最新のもの (`dev.<project>.pages.dev` が指すもの。wrangler の `pages deployment tail` が最新を選ぶのと同じ選び方)
  * - active の production (`GET .../projects/<project>` の応答): プロジェクトの `canonical_deployment`
  * @returns {{ problems: string[], deployment: { id: string, commit: string, url: string } | null }}
  */
@@ -320,7 +318,7 @@ export function pickDeployment({ role, environment, response, id }) {
   if (!['target', 'active'].includes(role))
     throw new UsageError(`role は target / active のどちらか (受け取った値: ${role})`);
   if (!ENVIRONMENTS.includes(environment)) {
-    throw new UsageError(`environment は ${ENVIRONMENTS.join(' / ')} のどれか (受け取った値: ${environment})`);
+    throw new UsageError(`environment は ${ENVIRONMENTS.join(' / ')} のどちらか (受け取った値: ${environment})`);
   }
   if (role === 'target' && environment !== 'production') {
     throw new UsageError(
