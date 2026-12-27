@@ -1,0 +1,397 @@
+/* 開発者向けの状況ページ (#1506。status/index.html)。検証画面の main.css とは別に読む */
+
+@import "@typedcode/app-ui/styles/variables/_colors.css";
+@import "./variables/_colors.css";
+@import "./base/_reset.css";
+
+/* 検証画面と違い、枠を固定せずページごとスクロールする */
+html,
+body {
+  height: auto;
+  overflow: visible;
+}
+
+.status-page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.status-page h1 {
+  font-size: 18px;
+}
+
+.status-page h2 {
+  margin: 24px 0 4px;
+  font-size: 13px;
+}
+
+.status-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.status-reload {
+  height: 26px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 1px solid var(--button-border);
+  border-radius: 4px;
+  background-color: var(--button-secondary-bg);
+}
+
+.status-reload:hover {
+  background-color: var(--button-secondary-hover-bg);
+}
+
+.status-fetched-at,
+.status-note,
+.status-detail {
+  color: var(--text-secondary);
+}
+
+.status-note {
+  margin: 4px 0 8px;
+}
+
+/*
+ * main の履歴での位置。古い点から順に並ぶ `ol` を、狭い画面 (と、点が多いとき) は下から上へ、広い画面では左から右へ並べる。
+ * 線は、点と間のそれぞれが自分の幅 (縦なら高さ) の分を `::before` で引く
+ */
+.timeline {
+  --timeline-line: var(--text-secondary);
+  /* 線から点の中身までと、main に無いコミットを持つ点を線から離す距離 */
+  --timeline-inset: 36px;
+  --timeline-branch: 16px;
+
+  display: flex;
+  flex-direction: column-reverse;
+  margin-top: 12px;
+  list-style: none;
+}
+
+.timeline > li {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.timeline-point,
+.timeline-gap {
+  position: relative;
+  padding-left: var(--timeline-inset);
+}
+
+.timeline-gap {
+  padding-top: 14px;
+  padding-bottom: 14px;
+  color: var(--text-secondary);
+}
+
+.timeline-point::before,
+.timeline-gap::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 6px;
+  width: 2px;
+  background-color: var(--timeline-line);
+}
+
+/* いちばん古い点より下 (左) と、いちばん新しい点より上 (右) には線を引かない */
+.timeline > li:first-child .timeline-point::before {
+  bottom: auto;
+  height: 9px;
+}
+
+.timeline > li:last-child .timeline-point::before {
+  top: 9px;
+}
+
+.timeline > li:only-child .timeline-point::before {
+  display: none;
+}
+
+/* 点 */
+.timeline-point::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 3px;
+  left: 1px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--accent-primary);
+  border-radius: 50%;
+  background-color: var(--accent-primary);
+}
+
+/* main に無いコミットを持つ点は、main の線から枝を出して中を空ける */
+.timeline > li:not([data-ahead="0"]) .timeline-point::after {
+  left: calc(1px + var(--timeline-branch));
+  background-color: var(--bg-primary);
+}
+
+.timeline > li:not([data-ahead="0"]) .status-commit-line::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: 6px;
+  width: var(--timeline-branch);
+  height: 2px;
+  background-color: var(--timeline-line);
+}
+
+.timeline-environment {
+  margin-bottom: 6px;
+}
+
+.timeline-environment .status-detail,
+.timeline-gap {
+  white-space: nowrap;
+}
+
+.timeline-ahead {
+  color: var(--badge-warning-text);
+}
+
+@media (min-width: 1000px) {
+  .timeline:not(.is-long) {
+    --timeline-inset: 44px;
+
+    flex-direction: row;
+  }
+
+  .timeline:not(.is-long) > li {
+    flex: 1 1 auto;
+    flex-direction: row;
+  }
+
+  .timeline:not(.is-long) > li:first-child {
+    flex-grow: 0;
+  }
+
+  .timeline:not(.is-long) .timeline-point {
+    padding: var(--timeline-inset) 6px 0;
+    text-align: center;
+  }
+
+  .timeline:not(.is-long) .timeline-gap {
+    flex: 1 0 auto;
+    padding: 6px 8px 0;
+    text-align: center;
+  }
+
+  .timeline:not(.is-long) .timeline-point::before,
+  .timeline:not(.is-long) .timeline-gap::before {
+    top: 28px;
+    right: 0;
+    bottom: auto;
+    left: 0;
+    width: auto;
+    height: 2px;
+  }
+
+  .timeline:not(.is-long) > li:first-child .timeline-point::before {
+    top: 28px;
+    left: 50%;
+    height: 2px;
+  }
+
+  .timeline:not(.is-long) > li:last-child .timeline-point::before {
+    top: 28px;
+    right: 50%;
+    height: 2px;
+  }
+
+  .timeline:not(.is-long) .timeline-point::after {
+    top: 23px;
+    left: calc(50% - 6px);
+  }
+
+  .timeline:not(.is-long) > li:not([data-ahead="0"]) .timeline-point::after {
+    top: calc(23px - var(--timeline-branch));
+    left: calc(50% - 6px);
+  }
+
+  .timeline:not(.is-long) > li:not([data-ahead="0"]) .status-commit-line::before {
+    top: calc(29px - var(--timeline-branch));
+    left: calc(50% - 1px);
+    width: 2px;
+    height: var(--timeline-branch);
+  }
+
+  .timeline:not(.is-long) .status-commit-line {
+    justify-content: center;
+  }
+}
+
+.timeline-unplaced {
+  margin-top: 8px;
+  color: var(--accent-danger);
+  list-style: none;
+}
+
+.timeline-gap-details {
+  margin-top: 8px;
+  border: 1px solid var(--border-color);
+}
+
+.timeline-gap-details summary {
+  padding: 6px 8px;
+  cursor: pointer;
+}
+
+.timeline-gap-details > summary {
+  background-color: var(--bg-secondary);
+}
+
+.timeline-gap-details > :not(summary) {
+  padding: 6px 12px;
+}
+
+.timeline-gap-details h3 {
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.timeline-changes {
+  margin: 4px 0;
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+
+.timeline-changes > li + li {
+  margin-top: 2px;
+}
+
+.timeline-changes a {
+  text-decoration: underline;
+}
+
+.timeline-other {
+  margin-top: 10px;
+}
+
+.timeline-other > summary {
+  padding-left: 0;
+  font-weight: 600;
+}
+
+.status-commits {
+  list-style: none;
+  border-top: 1px solid var(--border-color);
+}
+
+.status-commits > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 16px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.status-commit-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+/* 同じコミットの印。色だけに頼らないよう、文字で見分ける */
+.status-mark {
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background-color: var(--badge-bg);
+  color: var(--badge-fg);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.status-commit,
+.status-version {
+  font-family: "Consolas", "Monaco", "Courier New", monospace;
+}
+
+.status-commit {
+  text-decoration: underline;
+}
+
+.status-version {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.status-members {
+  overflow-wrap: anywhere;
+}
+
+.status-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.status-table th,
+.status-table td {
+  padding: 8px;
+  border: 1px solid var(--border-color);
+  vertical-align: top;
+}
+
+.status-table th {
+  background-color: var(--bg-secondary);
+}
+
+.status-table thead th:first-child {
+  width: 100px;
+}
+
+.status-cell > div + div {
+  margin-top: 2px;
+}
+
+.status-cell-app {
+  display: none;
+}
+
+.status-unavailable {
+  color: var(--accent-danger);
+}
+
+.status-recorded {
+  color: var(--badge-warning-text);
+}
+
+/* 狭い画面では、環境ごとに欄を縦に並べる */
+@media (max-width: 860px) {
+  .status-table,
+  .status-table tbody,
+  .status-table tr,
+  .status-table tbody th,
+  .status-table td {
+    display: block;
+  }
+
+  .status-table thead {
+    display: none;
+  }
+
+  .status-table tr + tr {
+    margin-top: 16px;
+  }
+
+  .status-table td {
+    border-top: none;
+  }
+
+  .status-cell-app {
+    display: block;
+    font-weight: 600;
+  }
+}

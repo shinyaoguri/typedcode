@@ -21,6 +21,7 @@
  *   `/*` の CSP を外して (detach) それぞれの CSP を付ける。規則は author と同じなので code-runtime の
  *   `codeRuntimeHeaderRules` (`@typedcode/code-runtime/delivery-headers`) が作る (理由もそちらの doc)。Wasmer の worker の
  *   CSP は、下のアプリの CSP に `'unsafe-eval'` だけを足したもの
+ * - `/version.json`: 別の origin の状況ページから読ませ、キャッシュさせない (#1506。`versionFileHeaderRule`)
  *
  * アプリのページの CSP の許可は、アプリ自身が使う配信元だけにする (#411 のメンテナ決定。学校の外部教材は許可しない)。
  * - **`script-src` に `'unsafe-inline'` と `'unsafe-eval'` を入れない** (#897)。inline script を要った JS / Python の runner は
@@ -53,6 +54,7 @@ import {
   effectiveHeaders,
   type HeaderRule,
   serializeCsp,
+  versionFileHeaderRule,
 } from '../../../../scripts/pages-headers.mjs';
 import { SEB_ENTRY_PREFIX } from '../core/entryPrefix.js';
 
@@ -184,6 +186,7 @@ export function deliveryHeaderRules(apiUrl: string | undefined): HeaderRule[] {
     { path: '/*', detach: [], headers: deliveryHeaders(apiUrl) },
     ...crossOriginHeaderRules().map((rule) => (rule.path === ASSETS_PATH ? withAssetsCache(rule) : rule)),
     ...codeRuntimeHeaderRules({ assetsDir: EDITOR_ASSETS_DIR, appCsp: contentSecurityPolicyDirectives(apiUrl) }),
+    versionFileHeaderRule(),
   ];
 }
 

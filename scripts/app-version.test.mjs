@@ -51,12 +51,11 @@ describe('resolveAppVersion', () => {
 });
 
 describe('build wiring (changing the root package.json version does not change About)', () => {
-  for (const pkg of ['editor', 'verify']) {
+  for (const pkg of ['editor', 'verify', 'author']) {
     it(`packages/${pkg}/vite.config.ts derives the version from TYPEDCODE_VERSION, not from package.json`, () => {
       const source = readFileSync(join(REPO_ROOT, 'packages', pkg, 'vite.config.ts'), 'utf8');
       assert.doesNotMatch(source, /package\.json/);
-      assert.match(source, /resolveAppVersion\(/);
-      assert.match(source, /TYPEDCODE_VERSION/);
+      assert.match(source, /resolveAppVersion\(\{ version: process\.env\.TYPEDCODE_VERSION\b/);
     });
   }
 

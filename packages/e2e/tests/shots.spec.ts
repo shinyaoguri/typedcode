@@ -32,6 +32,7 @@ import {
   openProgramSourcesDialog,
   saveProgramSources,
 } from './helpers/programSources.js';
+import { BETA_BEHIND, openStatusPage, statusResponses } from './helpers/statusPage.js';
 import { MIXED_SUBMISSIONS, writeSubmissionZips } from './helpers/submissionSet.js';
 import { VerifyWebApp, type PanelViewName } from './helpers/verifyWeb.js';
 import {
@@ -664,6 +665,11 @@ const SHOTS = [
   {
     file: '92-author-search.png',
     caption: '作問画面: 教材フォルダ全体の検索 (Ctrl/Cmd+Shift+F)。base には無い (#1512)',
+  },
+  {
+    file: '93-verify-status-page.png',
+    caption:
+      '検証 Web: 開発者向けの状況ページ (#1506。応答はモック)。上の図は production → beta → staging と main の先頭。beta の author は取得できない、production は配信の記録 (取得時刻は隠している)',
   },
 ] as const;
 
@@ -2198,6 +2204,22 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
     test('検証 Web の提出物の一覧を暗いテーマで撮る @shots', async ({ page }) => {
       await shootSubmissions(page, '80-verify-submissions-dark.png', '81-verify-submissions-filtered-dark.png');
+    });
+  });
+
+  // 93 (#1506): 開発者向けの状況ページ。base (ページの無い版) では検証画面が写る
+  test('検証 Web の状況ページを撮る @shots', async ({ page }) => {
+    const responses = statusResponses({ betaBehind: BETA_BEHIND });
+    delete responses['https://author-beta.typedcode.dev/version.json'];
+    await openStatusPage(page, responses);
+    if ((await page.locator('#status-page').count()) > 0) {
+      await expect(page.locator('#status-page')).toHaveAttribute('data-state', 'ready');
+    }
+    await page.screenshot({
+      path: out('93-verify-status-page.png'),
+      animations: 'disabled',
+      fullPage: true,
+      mask: [page.locator('#status-fetched-at')],
     });
   });
 

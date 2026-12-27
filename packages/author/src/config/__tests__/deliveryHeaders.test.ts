@@ -104,6 +104,7 @@ describe('author deliveryHeaderRules', () => {
       '/runner/p5/*',
       '/assets/wasm-runtime/*',
       '/runner/python/pyodide-0.27.0/*',
+      '/version.json',
     ]);
     expect(rules[0]).toEqual({ path: '/*', detach: [], headers: deliveryHeaders() });
   });
@@ -142,6 +143,15 @@ describe('author deliveryHeaderRules', () => {
     expect(new Map([...worker].filter(([name]) => name !== 'script-src'))).toEqual(
       new Map([...csp()].filter(([name]) => name !== 'script-src'))
     );
+  });
+
+  it('lets any origin read /version.json and never caches it, replacing the Pages default (#1506)', () => {
+    expect(rules.find((r) => r.path === '/version.json')?.detach).toEqual(['Cache-Control']);
+    expect(effectiveHeaders(rules, '/version.json')).toEqual({
+      ...deliveryHeaders(),
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-store',
+    });
   });
 
   it('reads back the same rules from the rendered _headers', () => {

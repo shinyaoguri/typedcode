@@ -150,6 +150,8 @@ jobs:
           # staging の Worker が署名した proof を、このビルドの verify では時刻証拠に数える (#321)。
           # production のビルドには渡さない (本番の verify は staging の鍵を信頼しない)
           TYPEDCODE_TRUST_STAGING_KEYS: 'true'
+          # 各環境の配信中の版を見比べる開発者向けの状況ページ (/status/) を、verify のこのビルドにだけ含める (#1506)
+          TYPEDCODE_STATUS_PAGE: 'true'
 
       - name: Build (beta API)
         if: inputs.app != 'workers' && inputs.environment == 'beta'
@@ -217,6 +219,33 @@ jobs:
           overwrite: true
           retention-days: ${{ inputs.environment == 'production' && 90 || 30 }}
 
+      # Worker の /health が返す版とコミット (#1506)。版の決め方は Pages のアプリのビルドと同じ (scripts/app-version.mjs。
+      # staging は版を渡さず dev+<コミット>、beta と production はタグ名)。次の step の wrangler の引数になるので、
+      # 出すのは形を検査した値だけにする
+      - name: Resolve the Worker version
+        id: workers-version
+        if: inputs.app == 'workers'
+        env:
+          TYPEDCODE_VERSION: ${{ inputs.environment != 'staging' && github.ref_name || '' }}
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse --short HEAD)"
+          version="$(COMMIT="$commit" node --input-type=module -e '
+            import { resolveAppVersion } from "./scripts/app-version.mjs";
+            const { TYPEDCODE_VERSION: version, COMMIT: commit } = process.env;
+            process.stdout.write(resolveAppVersion({ version, commit }));
+          ')"
+          if [[ ! "$commit" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "::error::コミットの形ではない: $commit"
+            exit 1
+          fi
+          if [[ ! "$version" =~ ^(dev\+[0-9a-f]{7,40}|[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?)$ ]]; then
+            echo "::error::版の形ではない: $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
       - name: Deploy Workers
         id: workers-deploy
         if: inputs.app == 'workers'
@@ -225,7 +254,8 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: packages/workers
-          command: deploy --config wrangler.${{ inputs.environment }}.toml
+          # --var は toml の [vars] に足される (toml の値は消えない)
+          command: deploy --config wrangler.${{ inputs.environment }}.toml --var APP_VERSION:${{ steps.workers-version.outputs.version }} --var GIT_COMMIT:${{ steps.workers-version.outputs.commit }}
 
       # staging は --branch=staging で staging.<project>.pages.dev という stable URL になる (--branch=main は Pages
       # プロジェクトの production branch と衝突して production デプロイ扱いになるため使わない)。

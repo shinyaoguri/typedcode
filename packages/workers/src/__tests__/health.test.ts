@@ -50,6 +50,15 @@ describe('/health signing readiness', () => {
     expect(res.headers.get('Cache-Control')).toBe('no-store');
   });
 
+  it('reports the deployed version and commit when the deploy passed them, even with a broken key (#1506)', async () => {
+    const deployed = { APP_VERSION: '2027.2.0-beta.24', GIT_COMMIT: '53593f6' };
+    const reported = { version: '2027.2.0-beta.24', gitCommit: '53593f6' };
+    expect(await (await health(deployed)).json()).toMatchObject(reported);
+    const broken = await health({ ...deployed, CHECKPOINT_SIGNING_KEY_JWK: undefined });
+    expect(broken.status).toBe(503);
+    expect(await broken.json()).toMatchObject(reported);
+  });
+
   it('preserves the dev worktree identity', async () => {
     const res = await health({ ENVIRONMENT: 'development', DEV_WORKTREE_ID: '0123456789ab' });
     expect(res.status).toBe(200);

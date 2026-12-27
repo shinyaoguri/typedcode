@@ -6,6 +6,7 @@ import { applyAppOrigin, stableAppUrl } from '../../scripts/app-origins.mjs';
 import { resolveAppVersion } from '../../scripts/app-version.mjs';
 import { effectiveHeaders, renderHeadersFile } from '../../scripts/pages-headers.mjs';
 import { PRODUCTION_TREESHAKE } from '../../scripts/production-treeshake.mjs';
+import { versionFile } from '../../scripts/version-file.mjs';
 import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs';
 // 実行系 (Wasmer の worker・wisp の stub・wasm・glue のチャンク) の設定は code-runtime が持つ。
 // パッケージ名ではなく相対パスで読む (設定ファイルの読み込みで外部の依存として扱われ、TypeScript のまま Node に渡るのを避ける)
@@ -31,16 +32,26 @@ const EDITOR_PUBLIC_DIR = resolve(import.meta.dirname, '../editor/public');
 const authorPort = Number(process.env.AUTHOR_PORT) || 5175;
 
 // 版はビルドに渡したタグ名 (TYPEDCODE_VERSION) から、editor・verify と同じ規則で決める (#1103)。渡されなければ dev+<コミット>、
-// 形に合わない値ならビルドを止める。作問画面に About は無く、beta のビルドかの判定 (shared の isBetaVersion) にだけ使う
-function getAppVersion(): string {
-  let commit = 'unknown';
+// 形に合わない値ならビルドを止める。作問画面に About は無く、使うのは beta のビルドかの判定 (shared の isBetaVersion) と
+// version.json (#1506) だけ
+function getBuildInfo() {
+  let gitCommit = 'unknown';
+  let gitCommitDate = '';
   try {
-    commit = execSync('git rev-parse --short HEAD', { encoding: 'utf-8' }).trim();
+    gitCommit = execSync('git rev-parse --short HEAD', { encoding: 'utf-8' }).trim();
+    gitCommitDate = execSync('git log -1 --format=%cI', { encoding: 'utf-8' }).trim();
   } catch {
     // Git not available
   }
-  return resolveAppVersion({ version: process.env.TYPEDCODE_VERSION, commit });
+  return {
+    appVersion: resolveAppVersion({ version: process.env.TYPEDCODE_VERSION, commit: gitCommit }),
+    gitCommit,
+    gitCommitDate,
+    buildDate: new Date().toISOString(),
+  };
 }
+
+const buildInfo = getBuildInfo();
 
 // verify の origin (#857)。verify は別の Pages プロジェクト・別の origin で配るので、「証明を検証」のリンク
 // (`import.meta.env.VITE_VERIFY_URL`。AuthorPage.ts) をビルドごとに決める。editor と同じ規則 (scripts/app-origins.mjs):
@@ -96,7 +107,13 @@ function authorFavicon(): Plugin {
 }
 
 export default defineConfig(({ command }) => ({
-  plugins: [...codeRuntime.plugins, deliveryHeadersFile(), authorFavicon(), ...licenses.plugins],
+  plugins: [
+    ...codeRuntime.plugins,
+    deliveryHeadersFile(),
+    versionFile({ app: 'author', buildInfo }),
+    authorFavicon(),
+    ...licenses.plugins,
+  ],
   base: '/',
   resolve: codeRuntime.resolve,
   worker: {
@@ -136,7 +153,7 @@ export default defineConfig(({ command }) => ({
     },
   },
   define: {
-    __APP_VERSION__: JSON.stringify(getAppVersion()),
+    __APP_VERSION__: JSON.stringify(buildInfo.appVersion),
     // beta のビルドの画面が出す、安定版へのリンクの先 (#1103)
     __STABLE_APP_URL__: JSON.stringify(stableAppUrl('author')),
   },

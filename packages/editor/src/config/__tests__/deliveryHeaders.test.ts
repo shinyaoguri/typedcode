@@ -159,6 +159,7 @@ describe('deliveryHeaderRules', () => {
       // author の assets (`/author-assets/`) は持たない: author は別の origin で自分の `_headers` を持つ (#858)
       '/assets/wasm-runtime/*',
       '/runner/python/pyodide-0.27.0/*',
+      '/version.json',
     ]);
   });
 
@@ -229,6 +230,15 @@ describe('effectiveHeaders', () => {
     for (const path of ['/', '/casual', '/seb', '/seb/casual', '/runner/js/', '/runner/python/', '/runner/p5/']) {
       expect(effectiveHeaders(rules(), path), path).not.toHaveProperty('Cache-Control');
     }
+  });
+
+  it('lets any origin read /version.json and never caches it, replacing the Pages default (#1506)', () => {
+    expect(rule('/version.json')?.detach).toEqual(['Cache-Control']);
+    expect(effectiveHeaders(rules(), '/version.json')).toEqual({
+      ...deliveryHeaders(API_URL),
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-store',
+    });
   });
 
   it('ends up with a single COEP, CORP and CSP on every path where several rules overlap', () => {

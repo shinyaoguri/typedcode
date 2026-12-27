@@ -4,7 +4,8 @@
  * editor と verify はそれぞれ自分の配信ヘッダ (COOP / COEP / CSP) の規則を持ち (editor は `src/config/deliveryHeaders.ts`、
  * verify は `src/config/deliveryHeaders.ts`)、vite.config.ts のプラグインがビルドで dist の直下に `_headers` を出し、
  * `vite preview` は同じ規則を要求のパスごとに当てる。ここは両方が使う書式の汎用部分 (規則の型・本文の生成と読み戻し・
- * パスの一致・Pages と同じ当て方・CSP の値の組み立てと分解) だけを持つ。アプリの許可の中身は持たない。
+ * パスの一致・Pages と同じ当て方・CSP の値の組み立てと分解) と、どのアプリでも同じ `/version.json` の規則だけを持つ。
+ * アプリの許可の中身は持たない。
  *
  * 型は隣の `pages-headers.d.mts` (アプリの src から型付きで import するため)。JSDoc と同じ形に保つ。
  */
@@ -15,6 +16,21 @@ const PREFIX = '[delivery-headers]';
  * @typedef {ReadonlyArray<readonly [directive: string, sources: readonly string[]]>} CspDirectives
  * @typedef {{ path: string, detach: readonly string[], headers: Readonly<Record<string, string>> }} HeaderRule
  */
+
+/**
+ * `version.json` (#1506。`scripts/version-file.mjs`) の規則。editor・verify・author が自分の規則に並べる。別の origin の
+ * 状況ページから読めるようにし、配信を入れ替えた後に古い版を見せないよう、キャッシュさせない。中身は公開してよい値だけで、
+ * Cookie も使わないので `*` でよい。Pages は `Cache-Control` を既定で付けるので、外してから付ける
+ *
+ * @returns {HeaderRule}
+ */
+export function versionFileHeaderRule() {
+  return {
+    path: '/version.json',
+    detach: ['Cache-Control'],
+    headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' },
+  };
+}
 
 /**
  * directive を CSP のヘッダ値にする
