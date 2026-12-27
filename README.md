@@ -80,7 +80,7 @@ TypedCode が暗号学的に保証するのは、記録された編集列が後�
 | エディタ | [https://typedcode.dev](https://typedcode.dev) | [https://beta.typedcode.dev](https://beta.typedcode.dev) |
 | 検証アプリ | [https://verify.typedcode.dev](https://verify.typedcode.dev) | [https://verify-beta.typedcode.dev](https://verify-beta.typedcode.dev) |
 | 作問画面 | [https://author.typedcode.dev](https://author.typedcode.dev) | [https://author-beta.typedcode.dev](https://author-beta.typedcode.dev) |
-| 更新 | 2 月と 8 月。そのほかの月は、緊急の修正だけ | 毎日 (変更があったとき) |
+| 更新 | 2 月と 8 月。そのほかの月は、緊急の修正だけ | 動作を確認した変更を、週 1 回を目安に |
 | 用途 | 授業・試験・提出物の検証 | 次の正式版を先に試す |
 
 beta 版を使うときの注意:

@@ -458,8 +458,7 @@ const DEPLOY_ENVIRONMENTS = [
     section: '8b',
     workerName: 'typedcode-api-beta',
     configFile: 'wrangler.beta.toml',
-    delivery:
-      '日次の beta 版 (release.yml) が beta 形のタグの ref で deploy.yml を起こすと CI が承認なしで自動デプロイ',
+    delivery: 'beta 版の昇格 (release.yml) が beta 形のタグの ref で deploy.yml を起こすと CI が承認なしで自動デプロイ',
     maintainerOnly: true,
   },
   {

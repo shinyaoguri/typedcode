@@ -12,11 +12,12 @@
  *     付ける)。beta 以外の値は exit 2
  *   node scripts/release.mjs lint
  *     `changelog.d/` 直下のファイルの名前と本文を検査する。問題があれば stderr に出して exit 1
- *   node scripts/release.mjs beta [--today YYYY-MM-DD] [--ref <ref>]
+ *   node scripts/release.mjs beta [--today YYYY-MM-DD] [--ref <ref>] [--commit <sha>]
  *     次の beta 版 (`vYYYY.M.P-beta.N`) と、それを打つコミットを決める (#843 / ADR-0055 の決定 2・4)。P は、
  *     メンテナンス期間 (2 月と 8 月。#1106) にそのサイクルの正式版を出した後は次の版の番号、それ以外は 0。
  *     打つのは `<ref>` (既定 origin/main) の最新のタグより新しいコミットのうち、Deploy (deploy.yml) の
- *     main push の run が success の最新のもの。そこまでに fix / feat が無ければ見送る。
+ *     main push の run が success の最新のもの。そこまでに fix / feat が無ければ見送る。`--commit` を渡すと、
+ *     選ばずにそのコミットへ打つ。最新のタグより新しいコミットでない・Deploy が success でないなら見送る (#1528)。
  *     出すときは stdout に `tag=<版>` と `sha=<コミット>` の 2 行で exit 0、見送るときは理由を stderr に出して
  *     exit 3 (EXIT_SKIP)。入力の誤り・git / API の失敗は exit 2。「今日」の既定は JST の日付。
  *     Deploy の run は `gh api` で読む (GITHUB_REPOSITORY が要る)。環境変数 RELEASE_DEPLOY_RUNS_FILE に
@@ -187,7 +188,7 @@ export function lintFragments(entries) {
 // beta 版 (#843 / ADR-0055 の決定 2・4) とメンテナンス期間 (#1106)
 // ---------------------------------------------------------------------------
 
-/** beta を見送るときの終了コード (失敗の 2 と分け、ワークフローが緑で終えられるようにする)。 */
+/** beta を見送るときの終了コード (失敗の 2 と分ける)。release.yml はどちらも赤にする (#1528)。 */
 export const EXIT_SKIP = 3;
 
 /** リリース月。その月の 1 日から月末までがメンテナンス期間 (#1106)。 */
@@ -294,13 +295,22 @@ export function pickVerifiedCommit(commits, verifiedShas) {
  *   tags: Iterable<string>,
  *   commits: { sha: string, subject: string }[],
  *   verifiedShas: Set<string> | string[],
- * }} input commits は最新のタグより新しい main のコミット (新しい順)
+ *   commit?: string,
+ * }} input commits は最新のタグより新しい main のコミット (新しい順)。commit は確認の済んだコミット (#1528)。無ければ、
+ *   Deploy が success の最新のものを選ぶ
  * @returns {{ release: true, tag: string, sha: string } | { release: false, reason: string }}
  */
-export function planBeta({ today, tags, commits, verifiedShas }) {
+export function planBeta({ today, tags, commits, verifiedShas, commit }) {
   if (commits.length === 0) return { release: false, reason: '最新のタグ以降にコミットが無い' };
-  const picked = pickVerifiedCommit(commits, verifiedShas);
+  const candidates = commit === undefined ? commits : commits.filter(({ sha }) => sha === commit);
+  if (candidates.length === 0) {
+    return { release: false, reason: `指定したコミット (${commit}) が、最新のタグより新しいコミットの中に無い` };
+  }
+  const picked = pickVerifiedCommit(candidates, verifiedShas);
   if (!picked) {
+    if (commit !== undefined) {
+      return { release: false, reason: `指定したコミット (${commit}) の Deploy が success でない` };
+    }
     return { release: false, reason: '最新のタグより新しいコミットに、Deploy が success のものが無い' };
   }
   const included = commits.slice(commits.indexOf(picked));
@@ -576,7 +586,12 @@ function beta(values) {
     return { sha, subject };
   });
   const tags = lines(git(['tag', '--list', 'v*']));
-  const plan = planBeta({ today, tags, commits, verifiedShas: verifiedShasFromRuns(deployRuns()) });
+  let commit;
+  if (values.commit !== undefined) {
+    commit = resolveCommit(values.commit);
+    if (!commit) throw new Error(`--commit のコミットが無い: ${JSON.stringify(values.commit)}`);
+  }
+  const plan = planBeta({ today, tags, commits, verifiedShas: verifiedShasFromRuns(deployRuns()), commit });
   if (!plan.release) {
     console.error(`release beta: 見送り: ${plan.reason} (最新のタグ: ${latest})`);
     return EXIT_SKIP;
@@ -706,7 +721,7 @@ function main() {
     } else if (command === 'beta') {
       const { values } = parseArgs({
         args: rest,
-        options: { today: { type: 'string' }, ref: { type: 'string' } },
+        options: { today: { type: 'string' }, ref: { type: 'string' }, commit: { type: 'string' } },
       });
       process.exitCode = beta(values);
     } else if (command === 'notes') {
@@ -720,7 +735,7 @@ function main() {
       process.exitCode = lint();
     } else {
       console.error(
-        '使い方: node scripts/release.mjs notes [--since <tag>] [--to <ref>] [--channel beta] | lint | beta [--today YYYY-MM-DD] [--ref <ref>]\n' +
+        '使い方: node scripts/release.mjs notes [--since <tag>] [--to <ref>] [--channel beta] | lint | beta [--today YYYY-MM-DD] [--ref <ref>] [--commit <sha>]\n' +
           '  | promote --beta <beta タグ> [--today YYYY-MM-DD] | patch --branch release/A.B [--ref <ref>] | verify-tag <tag>\n' +
           '  beta: 環境変数 RELEASE_DEPLOY_RUNS_FILE に Deploy の run の一覧 (API の応答と同じ形の JSON) を渡すと gh を呼ばずにそれを読む'
       );

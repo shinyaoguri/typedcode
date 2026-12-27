@@ -7,7 +7,7 @@ TypedCode のブランチ運用は **タグ式 GitHub Flow** です。判断の�
 ```
 release/A.B                                       ●──●      ← 期間外の緊急修正のときだけ、そのサイクルの最後の版から切る (cherry-pick → patch)
                                                  ╱
-tags          …-beta.N  vA.B.0  vA.B.1-beta.1  vA.B.1       ← beta は日次・自動。2 月・8 月 (メンテナンス期間) は beta を何回でも昇格
+tags          …-beta.N  vA.B.0  vA.B.1-beta.1  vA.B.1       ← beta は確認したコミットを昇格。2 月・8 月 (メンテナンス期間) は beta を何回でも昇格
                   ●        ●           ●        ●           ← 正式版と patch だけが production へ (承認ゲート)
 main     ●──●──●──●──●──●──●──●──●──●──●──●──●──●──●────    ← 唯一の長命ブランチ (push で staging 自動デプロイ)
           ╲  ╱   ╲  ╱      ╲  ╱
@@ -17,7 +17,7 @@ feature   ●─●    ●─●        ●─●                             �
 | 対象 | 役割 | デプロイ |
 |---|---|---|
 | `main` | 唯一の長命ブランチ・常時統合 | push → **staging** 自動 (https://staging.typedcode.pages.dev。verify は `https://staging.<verify のプロジェクト>.pages.dev`、author は `https://staging.<author のプロジェクト>.pages.dev`) |
-| `vYYYY.M.P-beta.N` タグ | beta 版 (日次・自動。[ADR-0055](docs/adr/0055-release-channels-and-calendar-versioning.md)・[ADR-0065](docs/adr/0065-maintenance-month-releases.md)。`P` はふだん 0) | Release を作った後に、タグの ref で配信を起こす → **beta** 自動 (承認なし。https://beta.typedcode.dev、verify は https://verify-beta.typedcode.dev、author は https://author-beta.typedcode.dev。下の「beta 環境」) |
+| `vYYYY.M.P-beta.N` タグ | beta 版 (確認したコミットを手で昇格。目安は週 1 回。[ADR-1528](docs/adr/1528-promote-beta-from-a-confirmed-commit.md)・[ADR-0055](docs/adr/0055-release-channels-and-calendar-versioning.md)・[ADR-0065](docs/adr/0065-maintenance-month-releases.md)。`P` はふだん 0) | Release を作った後に、タグの ref で配信を起こす → **beta** 自動 (承認なし。https://beta.typedcode.dev、verify は https://verify-beta.typedcode.dev、author は https://author-beta.typedcode.dev。下の「beta 環境」) |
 | `vYYYY.M.P` タグ (main) | 正式版 (2 月・8 月のメンテナンス期間に beta を昇格。期間中は `vYYYY.M.0` → `vYYYY.M.1` → … と何回でも) | 昇格がタグの ref で配信を起こす → **production** (承認ゲート付き。https://typedcode.dev と https://verify.typedcode.dev) |
 | `release/A.B` と `vA.B.P` タグ | 期間外 (学期中) の patch (緊急修正のときだけ) | patch の起動がタグの ref で配信を起こす → **production** (承認ゲート付き) |
 | `<type>/*` | 機能開発 (`feat/*`, `fix/*`, ...) | PR → preview URL 自動発行 (editor・verify・author。`https://pr-<PR 番号>.<project>.pages.dev`) |
@@ -27,7 +27,7 @@ feature   ●─●    ●─●        ●─●                             �
 | 呼び方 | 内部の名前 | いつ更新されるか |
 |---|---|---|
 | **開発版** | `staging` | main に入ると自動で |
-| **ベータ版** | `beta` | 開発版から昇格したとき (日次・自動。急ぐときは手で起こす) |
+| **ベータ版** | `beta` | 確認の済んだ開発版を昇格したとき (目安は週 1 回。急ぐときはいつでも) |
 | **本番** | `production` | 2 月・8 月のメンテナンス期間に、ベータ版から昇格したとき。期間外は緊急修正の patch だけ |
 
 公開先は GitHub からも開ける: PR 画面の「View deployment」(その PR の editor の preview。verify と author の URL は PR のコメント)、リポジトリのトップ右の Deployments 欄 (環境ごとの最新)、https://github.com/shinyaoguri/typedcode/deployments (環境ごとの履歴)。
@@ -160,7 +160,7 @@ npm run bench:c -w @typedcode/e2e           # C の実行の待ち時間・受�
 
 # リリース (scripts/release.mjs。手順は下の「リリース」「本番緊急修正」)
 node scripts/release.mjs notes  # 前回の v* タグ以降に追加された changelog.d/ の断片 (と断片の無い fix / feat の件名) から Release ノートを組む (stdout)
-node scripts/release.mjs beta   # 次の beta 版と打つコミットを決める (tag= / sha= を stdout。見送りは exit 3。Deploy の run を gh api で読むので GITHUB_REPOSITORY が要る)
+node scripts/release.mjs beta   # 次の beta 版と打つコミットを決める (tag= / sha= を stdout。出せないときは exit 3。Deploy の run を gh api で読むので GITHUB_REPOSITORY が要る)
 node scripts/release.mjs promote --beta <beta タグ>      # beta を正式版へ昇格するときの版・コミット・前回の正式版 (tag= / sha= / since=。拒否は exit 2)
 node scripts/release.mjs patch --branch release/A.B      # release/A.B の先端に打つ patch の版 (tag= / sha=。拒否は exit 2)
 node scripts/release.mjs verify-tag <tag>                # production へ出すタグの位置の検証 (deploy.yml の release-gate が呼ぶ。拒否は exit 1)
@@ -240,7 +240,7 @@ production へ出す道は 2 つあり、どちらを使うかは日付 (JST) �
 | **メンテナンス期間** (授業の無い 2 月と 8 月。その月の 1 日から月末まで) | main の beta を昇格する (この節)。期間中は何回でも | 制限なし (破壊的な変更も含む) | `vYYYY.M.0` → `vYYYY.M.1` → `vYYYY.M.2` … (`YYYY.M` はその月) |
 | **期間外** (それ以外の月 = 学期中) | `release/A.B` からの patch (下の「[本番緊急修正](#本番緊急修正-patch)」) | 3 種類の緊急修正だけ | そのサイクルの最後の版 `vA.B.k` の次の `vA.B.(k+1)` |
 
-昇格は beta と同じコミットに正式版のタグ (beta タグから `-beta.N` を除いた名前) を打ち、Latest の Release を作り、そのタグの ref で配信 (`deploy.yml`) を起こす。期間中の 1 回目は `vYYYY.M.0-beta.N` を昇格して `vYYYY.M.0`。その後の日次の beta は同じサイクルの次の版 (`vYYYY.M.1-beta.N`) になり、昇格すると `vYYYY.M.1`。期間が終わると、beta は次のサイクルの `.0` (2 月の後なら `vYYYY.8.0-beta.N`) へ進む。
+昇格は beta と同じコミットに正式版のタグ (beta タグから `-beta.N` を除いた名前) を打ち、Latest の Release を作り、そのタグの ref で配信 (`deploy.yml`) を起こす。期間中の 1 回目は `vYYYY.M.0-beta.N` を昇格して `vYYYY.M.0`。その後の beta は同じサイクルの次の版 (`vYYYY.M.1-beta.N`) になり、昇格すると `vYYYY.M.1`。期間が終わると、beta は次のサイクルの `.0` (2 月の後なら `vYYYY.8.0-beta.N`) へ進む。
 
 ```bash
 # 1. 昇格する beta を選ぶ (そのサイクルの最新の beta。Releases の prerelease か git tag で見る)
@@ -271,25 +271,37 @@ gh workflow run release.yml -f action=promote -f beta_tag=vYYYY.M.P-beta.N
 - 配信を起こし直すとき (Deploy の run を最初からやり直す・昇格の run の配信の起動が失敗した) は `gh workflow run deploy.yml --ref <tag>`。1 つのアプリだけなら `-f apps=<app>` を足す。タグは打ち直さない
 - **タグの付け替え・削除はしない** (ruleset でも禁止)。本番が壊れたら、まず下の「[本番を戻す](#本番を戻す-ロールバック)」で直前のデプロイへ戻し、fix を入れて**次の版**で前へ進める (メンテナンス期間中は次の beta の昇格、期間外は次の patch)
 - 破壊的な証明フォーマット変更は `PROOF_FORMAT_VERSION` とも対応させる。
-- **いつリリースするか** ([ADR-0055](docs/adr/0055-release-channels-and-calendar-versioning.md)・[ADR-0065](docs/adr/0065-maintenance-month-releases.md)): 正式版は 2 月と 8 月のメンテナンス期間に昇格で出す。期間中は、破壊的な変更を含めて何回出してもよい。`.0` の後の版は期間の外では昇格できない (`release.mjs promote` が拒否する)。`.0` の昇格の時期は規約で守る (遅れた `.0` を期間の後に昇格する道は残してある)。期間外の変更は、下の「beta 版」として毎日自動で積まれる。
+- **いつリリースするか** ([ADR-0055](docs/adr/0055-release-channels-and-calendar-versioning.md)・[ADR-0065](docs/adr/0065-maintenance-month-releases.md)): 正式版は 2 月と 8 月のメンテナンス期間に昇格で出す。期間中は、破壊的な変更を含めて何回出してもよい。`.0` の後の版は期間の外では昇格できない (`release.mjs promote` が拒否する)。`.0` の昇格の時期は規約で守る (遅れた `.0` を期間の後に昇格する道は残してある)。期間外の変更は、下の「beta 版」として積む。
   - **本番に効くセキュリティ修正を main に入れたら、7 日以内**に production へ出す (メンテナンス期間中は次の beta の昇格、期間外は下の「本番緊急修正」の patch)。本番に効くセキュリティ修正とは、`security` ラベルの Issue を閉じた PR と、Dependabot の security update のこと。PR 側の `security` ラベルは付け漏れが多いので、Issue 側のラベルで判断する
 - **授業・試験の期間の凍結は別に設けない** (#662 は ADR-0055 で決着した)。期間外 (学期中) に production へ入るのは patch だけになる
 
-### beta 版 (日次・自動)
+### beta 版 (確認してから昇格)
 
-- 毎日 05:47 JST 頃に [`release.yml`](.github/workflows/release.yml) が走り、main の変更に beta 版 (`vYYYY.M.P-beta.N`) のタグを打って、prerelease の GitHub Release を作る (Latest にはしない)。その後、タグの ref で Deploy を起こして beta 環境へ配信する (下の「beta 環境」)。beta 形のタグ (`-` を含む) では production へ配信しない
-- 出すのは次をすべて満たす日だけ。満たさない日は見送り、run は緑で終わる (理由は run の summary と notice に出る)。判定そのものができなかったとき (git・GitHub API の失敗) は見送りにせず、run を赤にする
-  - 最新のタグ (beta を含む) 以降に `fix` / `feat` のコミット (`feat(scope)!:` も含む) がある
-  - タグは main のコミットのうち、`Deploy` (staging への配信と実 URL の E2E) が success の最新のものに打つ。main の先端とは限らない。fix / feat を数えるのも、そのコミットまで
+開発版 (staging) を確認し、問題の無かったコミットを beta へ昇格する (#1528 / [ADR-1528](docs/adr/1528-promote-beta-from-a-confirmed-commit.md))。間隔は週 1 回が目安で、急ぐ修正はいつでも出してよい。自動では出ない。
+
+```bash
+# 1. 候補のコミット・版・前回の beta からの変更 (ノート) を、run の summary で見る。タグは打たない
+gh workflow run release.yml -f dry_run=true
+
+# 2. 候補の動作を確かめる。staging はその後の merge で進むので、いま出ているコミットは状況ページ (/status/) で見る
+
+# 3. 確かめたコミットを指定して昇格する
+gh workflow run release.yml -f commit=<確かめたコミット>
+```
+
+- [`release.yml`](.github/workflows/release.yml) が、指定したコミットに beta 版 (`vYYYY.M.P-beta.N`) のタグを打って、prerelease の GitHub Release を作る (Latest にはしない)。その後、タグの ref で Deploy を起こして beta 環境へ配信する (下の「beta 環境」)。beta 形のタグ (`-` を含む) では production へ配信しない
+- 次のどれかを満たさなければ、タグを打たずに run を赤で終える。別のコミットを代わりに選ぶことはしない
+  - `commit` が、最新のタグ (beta を含む) より新しい main のコミットである
+  - そのコミットの `Deploy` (staging への配信と実 URL の E2E) が success
+  - 最新のタグからそのコミットまでに `fix` / `feat` のコミット (`feat(scope)!:` も含む) がある
   - main の最新の完了 nightly が success (`nightly-gate.mjs` と同じ判定)
 - 版の決め方: 向かうサイクル (`YYYY.M`) は、メンテナンス期間 (2 月・8 月) の中ならその月、外ならその後で最初に来る 2 月か 8 月 (日付は JST)。`P` はそのサイクルの正式版の最大 + 1 で、まだ無ければ 0 (期間中に `v2027.2.0` を出した後は `v2027.2.1-beta.N`、3 月 1 日からは `v2027.8.0-beta.N`)。`N` は同じ `YYYY.M.P` の beta タグの最大 + 1 (根拠と例は [ADR-0055 の決定 2](docs/adr/0055-release-channels-and-calendar-versioning.md#2-版の形と決め方) と [ADR-0065](docs/adr/0065-maintenance-month-releases.md))
-- 急ぐときは `gh workflow run release.yml` (`action` の既定が `beta`)。打たずに選ぶコミット・版・ノートだけを見るなら `gh workflow run release.yml -f dry_run=true`
-- 手元の下見は `git fetch --tags origin` の後に `GITHUB_REPOSITORY=shinyaoguri/typedcode node scripts/release.mjs beta` (`--today YYYY-MM-DD` で日付を変えられる。見送りは exit 3)
+- 手元の下見は `git fetch --tags origin` の後に `GITHUB_REPOSITORY=shinyaoguri/typedcode node scripts/release.mjs beta` (`--commit <sha>` でコミットを、`--today YYYY-MM-DD` で日付を指定できる。出せないときは exit 3)
 - **打ったタグは消せない** (ruleset)。間違えたら消さずに、次の番号で前へ進める
 
 ### beta 環境
 
-beta 版は、利用者が次の正式版を先に試せる環境へ毎日配信する (#845)。editor は https://beta.typedcode.dev、verify は https://verify-beta.typedcode.dev、author は https://author-beta.typedcode.dev で、About には `vYYYY.M.P-beta.N` が出る。3 つのアプリとも、画面の上に「BETA」の印・注意書き・安定版へのリンクがいつも出る (#1103。出すかは版の文字列だけで決まり、そのための環境変数は無い = shared の `isBetaVersion`。安定版と beta の URL の置き場は `scripts/app-origins.mjs`)。
+beta 版は、利用者が次の正式版を先に試せる環境へ配信する (#845)。editor は https://beta.typedcode.dev、verify は https://verify-beta.typedcode.dev、author は https://author-beta.typedcode.dev で、About には `vYYYY.M.P-beta.N` が出る。3 つのアプリとも、画面の上に「BETA」の印・注意書き・安定版へのリンクがいつも出る (#1103。出すかは版の文字列だけで決まり、そのための環境変数は無い = shared の `isBetaVersion`。安定版と beta の URL の置き場は `scripts/app-origins.mjs`)。
 
 - **配信**: `release.yml` の beta が Release を作った後に `gh workflow run deploy.yml --ref <beta タグ>` を打つ。タグの ref の run で test / check / e2e を通ってから、`publish-beta-<app>` が承認なしで出す (main の ref では staging だけ、正式版と patch のタグでは production だけが走る)。`dry_run` では起こさない。配信に失敗したら、原因を直して同じコマンドを打ち直す (タグは打ち直さない)
 - **分かれているもの**: Worker (`typedcode-api-beta`)・KV・署名鍵・Turnstile の widget は、staging とも production とも別。利用者のブラウザの保存データ (書きかけの作業・教材フォルダの記憶・設定) も origin ごとなので、beta と production で別になる

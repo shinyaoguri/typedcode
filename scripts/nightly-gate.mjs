@@ -46,8 +46,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const message = judged ? error.message : `${error.message}\n${RECOVERY}`;
     console.error(`Nightly gate failed: ${message}`);
     // 1 = 判定の結果 (nightly が赤・完了 run なし)、2 = 判定できなかった (API の失敗・入力の誤り)。
-    // deploy.yml はどちらでも止める。release.yml は 1 だけを見送り (緑) にし、2 は赤にする (#843。
-    // 判定できない状態が毎日「見送り」として緑で流れ続けないように分ける)
+    // deploy.yml と release.yml はどちらでも止める
     process.exitCode = judged ? 1 : 2;
   }
 }
