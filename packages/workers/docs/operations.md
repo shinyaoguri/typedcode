@@ -54,7 +54,7 @@ wrangler の設定、シークレットの宣言、ローカルの立ち上げ�
 |---|---|---|---|
 | dev (ローカル) | `wrangler.toml` (skip-worktree) | `npm run dev` | (local) |
 | staging | `wrangler.staging.toml` | **main push → CI 自動** | `typedcode-api-staging` |
-| beta | `wrangler.beta.toml` | **beta 版のタグ (日次) → タグの ref の workflow_dispatch → CI 自動** (#845) | `typedcode-api-beta` |
+| beta | `wrangler.beta.toml` | **beta 版のタグ (確認したコミットを手で昇格) → タグの ref の workflow_dispatch → CI 自動** (#845) | `typedcode-api-beta` |
 | production | `wrangler.production.toml` | **正式版の昇格・patch → タグの ref の workflow_dispatch → CI 承認待ち** | `typedcode-api` |
 
 - staging / beta / production の wrangler config は KV ID も含めて HEAD に直接 commit されている (KV namespace ID は CF API token なしではアクセス不能なので実質的にシークレットではない)
@@ -143,7 +143,7 @@ main ブランチ push
 [CI] test → publish-staging-* (auto。アプリごと、editor は workers の後)
    ↓
 post-deploy 検査 (ヘッダ・署名鍵・CORS) → staging のブラウザ E2E
-   ↓ release.yml の beta (日次)。beta タグを打ち、タグの ref で deploy.yml を起こす
+   ↓ release.yml の beta (確認したコミットを指定して手で起こす)。beta タグを打ち、タグの ref で deploy.yml を起こす
 [CI] test → publish-beta-* (auto。beta 環境。戻すのは前の beta タグの ref で deploy.yml を起こし直す)
    ↓ release.yml の promote (beta → 正式版) か patch (release/A.B)。タグを打ち、タグの ref で deploy.yml を起こす
 [CI] test → release-gate (タグの位置の検証) → publish-production-* (承認待ち)

@@ -13,7 +13,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -512,6 +512,37 @@ describe('planBeta', () => {
   });
 });
 
+describe('planBeta with a confirmed commit (#1528)', () => {
+  const plan = (commit, verifiedShas = ['new', 'confirmed', 'old']) =>
+    planBeta({
+      today: { year: 2026, month: 12 },
+      tags: ['v1.4.0'],
+      commits: [
+        { sha: 'new', subject: 'fix: merged after the check' },
+        { sha: 'confirmed', subject: 'docs: checked' },
+        { sha: 'old', subject: 'feat: older' },
+      ],
+      verifiedShas,
+      commit,
+    });
+
+  it('releases the confirmed commit even when a newer one is verified', () => {
+    assert.deepEqual(plan('confirmed'), { release: true, tag: 'v2027.2.0-beta.1', sha: 'confirmed' });
+  });
+
+  it('refuses a commit whose Deploy did not succeed instead of falling back to another', () => {
+    const result = plan('confirmed', ['new', 'old']);
+    assert.equal(result.release, false);
+    assert.match(result.reason, /confirmed.*Deploy が success でない/);
+  });
+
+  it('refuses a commit that is not newer than the latest tag', () => {
+    const result = plan('elsewhere');
+    assert.equal(result.release, false);
+    assert.match(result.reason, /elsewhere.*最新のタグより新しいコミットの中に無い/);
+  });
+});
+
 describe('release.mjs beta (CLI on a throwaway git repository)', () => {
   let repo;
   let git;
@@ -593,6 +624,21 @@ describe('release.mjs beta (CLI on a throwaway git repository)', () => {
     assert.equal(result.status, EXIT_SKIP);
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /Deploy が success のものが無い/);
+  });
+
+  it('tags the commit given by an abbreviated --commit, not the newest verified one', () => {
+    const runs = [fixSha, docsSha].map((head_sha) => ({ head_sha, conclusion: 'success' }));
+    const args = ['--ref', 'HEAD', '--today', '2026-11-20'];
+    assert.match(beta(runs, ...args).stdout, new RegExp(`sha=${docsSha}`));
+    const result = beta(runs, ...args, '--commit', fixSha.slice(0, 10));
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, `tag=v2027.2.0-beta.1\nsha=${fixSha}\n`);
+  });
+
+  it('exits 2 when --commit does not exist', () => {
+    const result = beta([], '--ref', 'HEAD', '--commit', 'f'.repeat(40));
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /--commit のコミットが無い/);
   });
 
   it('exits 2 when --today is malformed', () => {
@@ -1624,11 +1670,50 @@ describe('release.yml creates beta prereleases, promotes and patches, one run at
     }
   });
 
-  it('runs the beta job on schedule or when action is beta', () => {
-    const condition = jobIf(release, 'beta');
-    assert.ok(condition.includes("github.event_name == 'schedule'"), condition);
-    assert.ok(condition.includes("inputs.action == 'beta'"), condition);
+  // #1528: beta は人が起こしたときだけ出し、確認したコミットにだけ打つ
+  it('never runs on a schedule', () => {
+    assert.doesNotMatch(release, /^\s*schedule:/m);
+    assert.ok(jobIf(release, 'beta').includes("inputs.action == 'beta'"));
   });
+
+  for (const { name, commit, dryRun, status, args } of [
+    {
+      name: 'passes the confirmed commit on',
+      commit: 'abc123',
+      dryRun: 'false',
+      status: 0,
+      args: 'beta --commit abc123',
+    },
+    { name: 'refuses to release without a commit', commit: '', dryRun: 'false', status: 1, args: null },
+    { name: 'lets a dry run choose the candidate', commit: '', dryRun: 'true', status: 0, args: 'beta' },
+  ]) {
+    it(`${name} in the step that decides the beta version`, () => {
+      const { text } = jobSteps(release, 'beta').find((step) => step.text.includes('release.mjs beta'));
+      const script = text.slice(text.indexOf('run: |') + 'run: |'.length).replace(/^ {10}/gm, '');
+      const dir = mkdtempSync(join(tmpdir(), 'release-beta-step-'));
+      try {
+        // node を、渡された引数を書き残すだけのものに差し替える
+        writeFileSync(join(dir, 'node'), '#!/bin/sh\nshift\necho "$*" > "$RUNNER_TEMP/args"\necho tag=t\n', {
+          mode: 0o755,
+        });
+        const result = spawnSync('bash', ['-c', script], {
+          encoding: 'utf8',
+          env: {
+            PATH: `${dir}:${process.env.PATH}`,
+            RUNNER_TEMP: dir,
+            GITHUB_OUTPUT: join(dir, 'output'),
+            COMMIT: commit,
+            DRY_RUN: dryRun,
+          },
+        });
+        assert.equal(result.status, status, result.stderr);
+        const passed = existsSync(join(dir, 'args')) ? readFileSync(join(dir, 'args'), 'utf8').trim() : null;
+        assert.equal(passed, args);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
 
   it('marks the promoted release as Latest and not as a prerelease', () => {
     const creates = jobSteps(release, 'promote').filter((step) => step.text.includes('gh release create'));

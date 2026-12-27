@@ -8,6 +8,7 @@ import {
   APP_IDS,
   type AppId,
   ENVIRONMENT_IDS,
+  ENVIRONMENT_NAMES,
   type EnvironmentId,
   type Failure,
   formatJst,
@@ -16,13 +17,6 @@ import {
   type StatusCell,
   type StatusSnapshot,
 } from './model.js';
-
-/** 図での環境の名前 */
-export const ENVIRONMENT_NAMES: Readonly<Record<EnvironmentId, string>> = {
-  staging: 'ステージング',
-  beta: 'beta',
-  production: '本番',
-};
 
 /** 点の中の並び。ふつうに進んでいる順 (古い方から) */
 const TIMELINE_ENVIRONMENTS = [...ENVIRONMENT_IDS].reverse();
@@ -152,7 +146,7 @@ export function appsNote({ apps }: { readonly apps: readonly AppId[] }): string 
   return apps.length === APP_IDS.length ? '' : ` (${apps.join('・')})`;
 }
 
-/** 点の名前 (「beta・ステージング・main の先頭」) */
+/** 点の名前 (「ベータ版・開発版・main の先頭」) */
 export function pointName({ environments, mainDay }: TimelinePoint): string {
   return [
     ...environments.map((own) => `${ENVIRONMENT_NAMES[own.id]}${appsNote(own)}`),

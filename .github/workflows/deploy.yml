@@ -50,7 +50,7 @@ concurrency:
 #   e2e-staging            — main の push で、publish-staging-{editor,verify,author} の Pages の URL をブラウザで round-trip する
 #                            (packages/e2e の test:deployed。secrets を持たない。production には無い。#655)
 #   publish-beta-<app>     — beta 形のタグ (`v*-beta.N`) の ref の workflow_dispatch で、選んだアプリを beta 環境へ公開する
-#                            (release.yml の beta が毎日のタグの後に起こす。承認なし。Pages は --branch=beta。#845)
+#                            (release.yml の beta がタグを打った後に起こす。承認なし。Pages は --branch=beta。#845)
 #   nightly-gate           — `-` を含まない v* タグ (正式版と patch) の ref の workflow_dispatch で、main の最新の
 #                            完了 nightly が success か確認 (#593)。beta 形のタグ (`-beta.N`) では走らない (ADR-0055)
 #   release-gate           — 同じ条件で、タグの位置を scripts/release.mjs verify-tag で検証する (環境を持たない)
@@ -76,7 +76,7 @@ concurrency:
 #     /author と /author.html を VITE_AUTHOR_URL へ 302 で転送する
 #
 # 設計判断:
-#   - 本番は手動承認ゲート前提。main = staging で動作確認 → beta タグ (日次。beta 環境へ承認なしで配信) → 昇格 (正式版。2 月・8 月のメンテナンス
+#   - 本番は手動承認ゲート前提。main = staging で動作確認 → beta タグ (確認したコミットを手で昇格。beta 環境へ承認なしで配信) → 昇格 (正式版。2 月・8 月のメンテナンス
 #     期間中は何回でも) か release/A.B からの patch (期間外。release.yml がタグを打ち、タグの ref でこのワークフローを
 #     起こす) → 承認 → 本番。
 #   - タグの ref の workflow_dispatch でも test/check/e2e を再実行する (リリースゲート)。タグは CI 未通過の
@@ -685,7 +685,7 @@ jobs:
 
   # --------------------------------------------------------------------
   # beta 形のタグ (v*-beta.N) の ref の workflow_dispatch: 選んだアプリを beta 環境へ公開する (#845 / ADR-0055 の決定 4)
-  # 起こすのは release.yml の beta (日次。beta 版の Release を作った後)。承認ゲートなし。main の ref と正式版のタグでは走らない
+  # 起こすのは release.yml の beta (確認したコミットを手で昇格し、beta 版の Release を作った後)。承認ゲートなし。main の ref と正式版のタグでは走らない
   # (どの ref でどの環境の job が走るかは scripts/release.test.mjs が固定する)。nightly-gate と release-gate は待たない:
   # beta 版は、nightly が success で staging の配信と実 URL の E2E を通ったコミットにだけ打つ (release.yml)。
   # 前の beta へ戻すときは、前の beta タグの ref で起こし直す (`gh workflow run deploy.yml --ref <前の beta タグ>`。

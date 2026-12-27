@@ -349,7 +349,14 @@ body {
 }
 
 .status-table thead th:first-child {
-  width: 100px;
+  width: 140px;
+}
+
+.status-environment-id,
+.status-environment-note {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-weight: 400;
 }
 
 .status-cell > div + div {

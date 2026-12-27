@@ -6,13 +6,12 @@
 
 import { commitLine, element, externalLink, REPOSITORY_URL, required } from './dom.js';
 import type { GapCommits, MainHistory } from './history.js';
-import { describeFailure, type Failure, type HistoryCommit } from './model.js';
+import { ENVIRONMENT_NAMES, describeFailure, type Failure, type HistoryCommit } from './model.js';
 import {
   appsNote,
   CHANGE_KIND_NAMES,
   CHANGE_KINDS,
   type ChangeKind,
-  ENVIRONMENT_NAMES,
   type Gap,
   gapsOf,
   groupByKind,

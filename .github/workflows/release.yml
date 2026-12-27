@@ -1,9 +1,9 @@
 name: Release
 
-# beta 版の日次の自動採番 (#843 / ADR-0055 の決定 2・4) と、正式版の昇格・期間外の patch (#844 / 決定 5・6)。
+# 確認したコミットからの beta 版 (#843 / ADR-0055 の決定 2・4、#1528 / ADR-1528) と、正式版の昇格・期間外の patch (#844 / 決定 5・6)。
 # 2 月と 8 月 (JST の月の 1 日から月末まで) はメンテナンス期間で、main の beta を何回でも正式版へ昇格できる
 # (#1106 / ADR-0065)。期間外に production へ出すのは `release/A.B` の patch だけ。
-# 手で起こすときは `action` で選ぶ (既定 beta)。schedule で走るのは beta だけ。
+# どれも手で起こし、`action` で選ぶ (既定 beta)。時刻では走らない (#1528)。
 #
 # 昇格 (action=promote, beta_tag=<beta タグ>): beta と同じコミットに正式版 `vYYYY.M.P` (beta タグから `-beta.N`
 # を除いた名前) を打ち、Latest の Release を作る。ノートは前回の正式版以降の全断片。拒否 (beta 形でない・無い・
@@ -19,26 +19,22 @@ name: Release
 #
 # 以下は beta。
 #
-# 毎日 1 回、staging への配信と実 URL の E2E まで通った main のコミット (Deploy の main push の run が success)
-# のうち最新のものに `vYYYY.M.P-beta.N` のタグを打ち、prerelease の GitHub Release を作る (Latest にしない)。
+# `commit` に渡した、人が確認したコミットに `vYYYY.M.P-beta.N` のタグを打ち、prerelease の GitHub Release を作る (Latest にしない)。
 # P はふだん 0 で、メンテナンス期間中にそのサイクルの正式版を出した後は次の版の番号 (`v2027.2.0` の後は
 # `v2027.2.1-beta.N`)。期間が終われば次のサイクルの `.0` へ進む。
 # 版とコミットの決め方は scripts/release.mjs beta、ノートは scripts/release.mjs notes。
 # Release を作った後に、打ったタグの ref で deploy.yml を workflow_dispatch で起こし、beta 環境
 # (https://beta.typedcode.dev) へ配信する (#845)。承認は無い。test / check / e2e はそちらの run で通る。
 #
-# 見送り: 最新のタグ以降に fix / feat が無い・Deploy が success のコミットが無い・main の最新の完了 nightly が
-# success でない、のどれかなら、理由を ::notice:: と job summary に出して緑で終える (nightly の失敗は
-# nightly 自身が Issue に集めているので、ここでは赤にしない)。git・API の失敗は赤にする。
+# 拒否: `commit` が無い (dry_run を除く)・最新のタグより新しい main のコミットでない・Deploy が success でない・そこまでに
+# fix / feat が無い・main の最新の完了 nightly が success でない、のどれかなら、タグを打たずに失敗する (人が起こしたものなので
+# 赤で知らせる)。
 #
 # 既定のトークン (GITHUB_TOKEN) が作ったタグの push は他のワークフローを起こさない (配信は上の workflow_dispatch だけ)。
 # beta 形のタグは beta 環境へだけ配信する (deploy.yml の publish-beta-* だけが走り、nightly-gate / release-gate /
 # publish-production-* は `-` を含むタグで走らない)。
 # 打ったタグは消せない (ruleset)。打ち間違えたら消さずに、次の番号で前へ進める。
 on:
-  schedule:
-    # 05:47 JST。nightly (18:30 UTC 開始・上限 100 分) の後
-    - cron: '47 20 * * *'
   workflow_dispatch:
     inputs:
       action:
@@ -46,6 +42,10 @@ on:
         type: choice
         options: [beta, promote, patch]
         default: beta
+      commit:
+        description: beta のとき必須 (dry_run では省ける)。確認の済んだ main のコミット
+        type: string
+        required: false
       beta_tag:
         description: promote のとき必須。昇格する beta タグ (例 v2027.2.0-beta.40。メンテナンス期間中の 2 回目以降は v2027.2.1-beta.3 など)
         type: string
@@ -69,7 +69,7 @@ concurrency:
 
 jobs:
   beta:
-    if: github.event_name == 'schedule' || inputs.action == 'beta'
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'beta'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -90,75 +90,40 @@ jobs:
           node-version-file: .node-version
 
       - name: Require latest completed main nightly to succeed
-        id: nightly
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          log="${RUNNER_TEMP}/nightly-gate.log"
-          code=0
-          node scripts/nightly-gate.mjs > "$log" 2>&1 || code=$?
-          cat "$log"
-          # 0 = 通過、1 = 判定の結果 (nightly が赤・完了 run なし) = 見送り、それ以外 = 判定できなかった = 失敗
-          case "$code" in
-            0)
-              echo "skip=false" >> "$GITHUB_OUTPUT"
-              ;;
-            1)
-              echo "::notice title=beta 版を見送り::main の最新の完了 nightly が success でない (詳細は job summary)"
-              {
-                echo "## beta 版を見送り"
-                echo
-                echo "main の最新の完了 nightly が success でない。"
-                echo
-                echo '```'
-                cat "$log"
-                echo '```'
-              } >> "$GITHUB_STEP_SUMMARY"
-              echo "skip=true" >> "$GITHUB_OUTPUT"
-              ;;
-            *)
-              exit "$code"
-              ;;
-          esac
+        run: node scripts/nightly-gate.mjs
 
-      # exit 0 = 出す (stdout の tag= / sha= をそのまま output に)、3 = 見送り、それ以外 = 失敗
+      # exit 0 = 出す (stdout の tag= / sha= をそのまま output に)、それ以外 = 拒否か失敗
       - name: Decide the next beta version
         id: plan
-        if: steps.nightly.outputs.skip == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
+          args=()
+          if [ -n "$COMMIT" ]; then
+            args=(--commit "$COMMIT")
+          elif [ "$DRY_RUN" != "true" ]; then
+            echo "::error title=beta 版を拒否::beta には、確認の済んだコミット (commit) が要る"
+            exit 1
+          fi
           out="${RUNNER_TEMP}/plan.out"
           err="${RUNNER_TEMP}/plan.err"
           code=0
-          node scripts/release.mjs beta > "$out" 2> "$err" || code=$?
+          node scripts/release.mjs beta "${args[@]}" > "$out" 2> "$err" || code=$?
           cat "$out"
           cat "$err" >&2
-          case "$code" in
-            0)
-              cat "$out" >> "$GITHUB_OUTPUT"
-              echo "skip=false" >> "$GITHUB_OUTPUT"
-              ;;
-            3)
-              reason="$(head -n 1 "$err")"
-              echo "::notice title=beta 版を見送り::${reason}"
-              {
-                echo "## beta 版を見送り"
-                echo
-                echo "$reason"
-              } >> "$GITHUB_STEP_SUMMARY"
-              echo "skip=true" >> "$GITHUB_OUTPUT"
-              ;;
-            *)
-              exit "$code"
-              ;;
-          esac
+          if [ "$code" -ne 0 ]; then
+            echo "::error title=beta 版を拒否::$(head -n 1 "$err")"
+            exit "$code"
+          fi
+          cat "$out" >> "$GITHUB_OUTPUT"
 
       # 先頭に beta 環境の URL を載せる (--channel beta。#1103)。昇格と patch のノートには付けない
       - name: Build release notes
-        if: steps.plan.outputs.skip == 'false'
         env:
           TAG: ${{ steps.plan.outputs.tag }}
           SHA: ${{ steps.plan.outputs.sha }}
@@ -173,7 +138,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create the beta prerelease
-        if: steps.plan.outputs.skip == 'false' && !inputs.dry_run
+        if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -184,7 +149,7 @@ jobs:
           gh release create "$TAG" --target "$SHA" --prerelease --latest=false --title "$TAG" --notes-file "${RUNNER_TEMP}/notes.md"
 
       - name: Start the beta deploy
-        if: steps.plan.outputs.skip == 'false' && !inputs.dry_run
+        if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -199,7 +164,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Report the dry run
-        if: steps.plan.outputs.skip == 'false' && inputs.dry_run
+        if: ${{ inputs.dry_run }}
         env:
           TAG: ${{ steps.plan.outputs.tag }}
           SHA: ${{ steps.plan.outputs.sha }}
