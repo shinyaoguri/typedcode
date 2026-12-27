@@ -1,138 +1,79 @@
-import { test, expect, devices, type Page } from '@playwright/test';
-import { EditorApp, readProofEvents, readProofJson } from './helpers/app.js';
-import { ClipboardEditor } from './helpers/clipboardEditor.js';
-import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
+// 一時的な調査 (#1499)。merge しない
+import http from 'node:http';
+import { test } from '@playwright/test';
+import { EditorApp } from './helpers/app.js';
+import { runAndWait, terminalText } from './helpers/cExecution.js';
 
-/**
- * macOS の Safe Exam Browser (SEB) の中で editor を開けること (ADR-0064 の Decision 1 / #1048)。
- *
- * 実物の SEB は動かさない。Playwright の WebKit に SEB の UA (`playwright.config.ts` の project `webkit-seb`) と
- * 偽の `window.SafeExamBrowser` を与え、打鍵 → export → verify-cli が通ることを見る。負の対照は、同じ WebKit で
- * SEB の UA だけを外したもの。project は WEBKIT=1 のときだけあるので、通常の E2E (Chromium) では走らない。
- *
- * project `webkit-seb` (`npm run test:webkit`) だけで走る。JavaScript の打鍵 → export → verify-cli (fast) が pass し、
- * 打鍵が合成打鍵として残らない。負の対照では UA に `SEB/` が無ければ `unsupported-browser` で止まり、
- * タブ・イベント・セッション DB が無い。
- */
+const P = 8123;
+const O = `http://localhost:${P}`;
+const csp = (s: string) => `default-src 'none'; script-src ${s} 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src ${s}`;
+const V: Record<string, string | null> = { self: csp("'self'"), origin: csp(O), both: csp(`'self' ${O}`), none: null };
 
-/** このページの origin にある、セッション DB (`typedcode-session*`) の名前。 */
-function sessionDatabases(page: Page): Promise<string[]> {
-  return page.evaluate(async () =>
-    (await indexedDB.databases()).map((db) => db.name ?? '').filter((name) => name.startsWith('typedcode-session'))
-  );
-}
+const WORKER = `
+onmessage = async (e) => { const o = {}; const b = e.data.base;
+  const t = async (n, f) => { try { o[n] = 'ok ' + (await f()); } catch (x) { o[n] = x.name + ': ' + x.message; } };
+  await t('importScripts own', () => { importScripts(b + 'lib.js?w'); return self.LIB; });
+  await t('importScripts blob', () => { importScripts(URL.createObjectURL(new Blob(['self.LIB2=2'], { type: 'text/javascript' }))); return self.LIB2; });
+  await t('fetch own', () => Promise.race([fetch(b + 'lib.js?wf').then((r) => r.status), new Promise((r) => setTimeout(() => r('HANG'), 3000))]));
+  await t('buffer', () => e.data.buf && e.data.buf.byteLength);
+  o.coi = self.crossOriginIsolated; postMessage(o); };`;
+const DOC = (v: string) => `
+const out = {}; const base = new URL('.', location.href).href;
+addEventListener('securitypolicyviolation', (e) => { (out.csp ||= []).push(e.effectiveDirective + ' ' + e.blockedURI); });
+const t = async (n, f) => { try { out[n] = 'ok ' + (await Promise.race([f(), new Promise((r) => setTimeout(() => r('HANG'), 3000))])); } catch (x) { out[n] = x.name + ': ' + x.message; } };
+onmessage = async (ev) => {
+  await t('doc fetch cors', () => fetch(base + 'lib.js?d').then((r) => r.status));
+  await t('doc fetch omit', () => fetch(base + 'lib.js?o', { credentials: 'omit' }).then((r) => r.status));
+  await t('doc fetch no-cors', () => fetch(base + 'lib.js?n', { mode: 'no-cors' }).then((r) => r.type));
+  await t('doc fetch bare file', () => fetch(base + 'bare.js').then((r) => r.status));
+  await t('doc script', () => new Promise((ok, ng) => { const s = document.createElement('script'); s.src = base + 'lib.js?s'; s.onload = () => ok(1); s.onerror = () => ng(new Error('script')); document.head.append(s); }));
+  const w = new Worker(URL.createObjectURL(new Blob([${JSON.stringify(WORKER)}], { type: 'text/javascript' })));
+  out.worker = await new Promise((r) => { w.onmessage = (e) => r(e.data); w.onerror = (e) => r('error ' + e.message); setTimeout(() => r('HANG'), 9000); w.postMessage({ base, buf: ev.data }, [ev.data]); });
+  parent.postMessage({ ['${v}']: out }, '*');
+};
+parent.postMessage({ ready: '${v}' }, '*');`;
 
-/**
- * SEB の JS API の偽物 (modern WebView の形)。鍵の値は、表示中の URL と鍵から SEB が計算するハッシュの代わりの固定値。
- * 実機では `updateKeys` の callback が返らなかった (ADR-0064) ので、ここでも呼ばない。
- */
-async function installFakeSeb(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    (window as unknown as { SafeExamBrowser: unknown }).SafeExamBrowser = {
-      version: '3.7.2',
-      security: { configKey: 'ab'.repeat(32), browserExamKey: 'cd'.repeat(32), updateKeys: () => {} },
-    };
+for (const coep of [true, false]) {
+  test(`調査: coep=${coep}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const iso: Record<string, string> = coep
+      ? { 'Cross-Origin-Embedder-Policy': 'require-corp', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'cross-origin' }
+      : {};
+    const srv = http.createServer((q, r) => {
+      const u = new URL(q.url ?? '/', O);
+      const send = (type: string, body: string, h: Record<string, string>) => { r.writeHead(200, { 'Content-Type': type, ...h }); r.end(body); };
+      if (q.url !== '/') console.log(`  [srv] ${q.method} ${q.url} origin=${q.headers.origin} dest=${q.headers['sec-fetch-dest']}`);
+      if (u.pathname === '/')
+        return send('text/html', `<script>window.R={};onmessage=(e)=>{if(e.data.ready){const b=new ArrayBuffer(8);e.source.postMessage(b,'*',[b]);}else Object.assign(R,e.data)}</script>${Object.keys(V).map((v) => `<iframe sandbox="allow-scripts" allow="cross-origin-isolated" src="/r/${v}/"></iframe>`).join('')}`, iso);
+      const m = /^\/r\/(\w+)\/(.*)$/.exec(u.pathname);
+      if (!m) return void r.writeHead(404).end();
+      const policy = V[m[1] ?? ''];
+      const h = { ...iso, ...(policy ? { 'Content-Security-Policy': policy } : {}) };
+      if (m[2] === '') return send('text/html', '<!doctype html><script src="./r.js"></script>', h);
+      if (m[2] === 'r.js') return send('text/javascript', DOC(m[1] ?? ''), h);
+      if (m[2] === 'lib.js') return send('text/javascript', 'self.LIB=1', { ...h, 'Access-Control-Allow-Origin': '*' });
+      if (m[2] === 'bare.js') return send('text/javascript', '1', { 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin' });
+      r.writeHead(404).end();
+    });
+    await new Promise<void>((ok) => srv.listen(P, ok));
+    page.on('console', (m) => console.log(`  [console] ${m.text()}`));
+    page.on('requestfailed', (q) => console.log(`  [failed] ${q.url()} ${q.failure()?.errorText}`));
+    await page.goto(`${O}/`);
+    await page.waitForFunction((n) => Object.keys((window as unknown as { R: object }).R).length >= n, 4, { timeout: 40_000 }).catch(() => {});
+    console.log(`RESULT coep=${coep} ${JSON.stringify(await page.evaluate(() => (window as unknown as { R: object }).R), null, 1)}`);
+    srv.closeAllConnections();
+    srv.close();
   });
 }
 
-test.beforeEach(({ page }) => installFakeSeb(page));
-
-test('SEB の中の WebKit で JavaScript を打鍵して export した証明が、verify-cli で pass する', async ({ page }) => {
+test('調査: 実物', async ({ page }) => {
+  test.setTimeout(120_000);
+  page.on('console', (m) => console.log(`  [console] ${m.text()}`));
+  page.on('requestfailed', (q) => console.log(`  [failed] ${q.url()} ${q.failure()?.errorText}`));
+  page.on('response', (r) => r.url().includes('/runner/') && console.log(`  [res] ${r.status()} ${r.url()} ${JSON.stringify(r.headers())}`));
   const app = new EditorApp(page);
-  await app.openCasualFresh();
-  expect(await app.appState()).toBe('ready');
-  expect(await app.openDialogs()).not.toContain('unsupported-browser');
-  await app.setLanguage('javascript');
-
-  const code = 'const total = [1, 2].length;';
-  await app.typeCode(code);
-  await app.expectConsistent();
-  const [tab] = (await app.snapshot()).tabs;
-  expect(tab!.language).toBe('javascript');
-  expect(tab!.content).toBe(code);
-
-  await app.waitForSynced();
-  const zipPath = await app.exportAllTabs();
-  expect((await readProofJson(zipPath)).content).toBe(code);
-  // Playwright の打鍵は WebKit でも本物 (isTrusted=true) として届き、合成打鍵としては残らない
-  const keyDowns = (await readProofEvents(zipPath)).filter((e) => e.type === 'keyDown');
-  expect(keyDowns.length).toBeGreaterThanOrEqual(code.length);
-  expect(keyDowns.filter((e) => (e.data as { isTrusted?: boolean }).isTrusted === false)).toEqual([]);
-
-  const result = runVerifyCliWithVerdicts(zipPath, ['--mode', 'fast']);
-  expect(result.passed, result.stdout + result.stderr).toBe(true);
-  expect(result.verdicts).toHaveLength(1);
-  expect(result.verdicts[0]!.valid).toBe(true);
-  expect(result.verdicts[0]!.assurance.provenance.pureTyping).toBe(true);
-  expect(result.verdicts[0]!.processSummary.externalInputCount).toBe(0);
-});
-
-// WebKit の Monaco は textarea で入力を受け、`cut` イベントが終わってから本文を消す。Chromium (EditContext) はイベントの中で消す
-// ので、切り取りの記録が本文から消す編集より前に並ぶことを、こちらの順でも見る (#1210。Chromium は copied-text-recording.spec.ts)。
-test('SEB の中の WebKit で切り取って貼り戻しても、内部の貼り付けになり、Pure Typing のまま', async ({ page }) => {
-  const app = new EditorApp(page);
-  await app.openCasualFresh();
-  const code = 'int a;';
-  await app.typeCode(code);
-  const content = async () => (await app.snapshot()).tabs[0]!.content;
-  await page.keyboard.press(`${await app.monacoModifier()}+A`);
-  // 切り取りと貼り付けはブラウザが処理するので、動かしている OS のキー
-  const clipboard = process.platform === 'darwin' ? 'Meta' : 'Control';
-  await page.keyboard.press(`${clipboard}+X`);
-  await expect.poll(content).toBe('');
-  await page.keyboard.press(`${clipboard}+V`);
-  await expect.poll(content).toBe(code);
-  await app.waitForSynced();
-
-  const zipPath = await app.exportAllTabs();
-  const recorded = (await readProofEvents(zipPath))
-    .filter(
-      (e) => e.type === 'copyOperation' || e.inputType === 'insertFromInternalPaste' || e.type === 'externalInput'
-    )
-    .map((e) => [e.type, e.data]);
-  expect(recorded).toEqual([
-    ['copyOperation', code],
-    ['contentChange', code],
-  ]);
-  const result = runVerifyCliWithVerdicts(zipPath, ['--mode', 'fast']);
-  expect(result.passed, result.stdout + result.stderr).toBe(true);
-  expect(result.verdicts[0]!.assurance.provenance.pureTyping).toBe(true);
-  expect(result.verdicts[0]!.processSummary.externalInputCount).toBe(0);
-});
-
-// メニューからの貼り付けは、読んだ文字列の `paste` イベントを自分で起こす (#1219)。WebKit の Monaco は textarea で受けるので、
-// こちらの受け口でも記録と編集が入ることを見る (Chromium は menu-paste-recording.spec.ts)。
-test('SEB の中の WebKit でメニューから外部の 1 行を貼ると、外部入力が 1 件残る', async ({ page }) => {
-  const app = new EditorApp(page);
-  await app.openCasualFresh();
-  const editor = await ClipboardEditor.of(app);
-  await app.typeCode('int a;');
-  // WebKit は、スクリプトからの読み取りに利用者の確認 (「ペースト」の吹き出し) を求め、Playwright からは応えられないので代用する
-  await page.evaluate(() => {
-    navigator.clipboard.readText = async () => 'OUTSIDE';
-  });
-  await editor.press('Shift+F10');
-  await editor.chooseFromContextMenu('Paste');
-  await editor.expectCode('int a;OUTSIDE');
-
-  const proof = await editor.export();
-  expect(proof.pastes).toEqual([['insertFromPaste', 'OUTSIDE']]);
-  expect(proof.externalInputCount).toBe(1);
-  expect(proof.pureTyping).toBe(false);
-});
-
-// 負の対照: 通すのは UA の `SEB/<版>` だけで、`window.SafeExamBrowser` があっても WebKit は止まる。
-test.describe('SEB を名乗らない WebKit', () => {
-  test.use({ userAgent: devices['Desktop Safari'].userAgent });
-
-  test('SEB を名乗らない WebKit では unsupported-browser で止まり、タブも記録も始まらない', async ({ page }) => {
-    const app = new EditorApp(page);
-    await page.goto('/casual');
-
-    await expect.poll(() => app.openDialogs(), { timeout: 30_000 }).toEqual(['unsupported-browser']);
-    expect(await app.appState()).toBe('initializing');
-    expect(await app.tabs()).toEqual([]);
-    expect(await app.eventCount()).toBe(0);
-    expect(await sessionDatabases(page)).toEqual([]);
-  });
+  await page.goto('/seb/casual');
+  await app.waitReady();
+  await app.setLanguage('python');
+  console.log('RESULT real', await runAndWait(page).catch(String), await terminalText(page));
 });
