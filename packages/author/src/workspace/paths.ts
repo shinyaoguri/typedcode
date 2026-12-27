@@ -63,6 +63,52 @@ export function relativeWorkspaceReference(definitionPath: string, targetPath: s
   return [...ups, ...to.slice(common)].join('/');
 }
 
+/** 新しいファイル・フォルダに付けられない名前の理由 */
+export interface NameRejection {
+  readonly reason:
+    | 'empty'
+    /** `\\`・先頭か末尾の `/`・`//` */
+    | 'separator'
+    /** 1 つのファイル・フォルダの名前に `/` が入っている */
+    | 'slash'
+    /** `.` か `..` の区間 */
+    | 'outside'
+    /** `.` で始まる (一覧に出ない) */
+    | 'hidden'
+    /** Windows で使えない文字 (`detail` = その文字) */
+    | 'character'
+    /** Windows が装置の名前に使う (`CON` など。`detail` = その名前) */
+    | 'reserved'
+    /** 空白か `.` で終わる (Windows が落とす) */
+    | 'trailing';
+  readonly detail?: string;
+}
+
+// biome-ignore lint/suspicious/noControlCharactersInRegex: 制御文字も Windows の名前に使えない
+const WINDOWS_FORBIDDEN = /[<>:"|?*\u0000-\u001f]/;
+const WINDOWS_RESERVED = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
+
+/**
+ * これから作るファイル・フォルダの名前 (`過去問/探索` のようにフォルダを含めてよい) を断る理由。使えるなら null (#1511)。
+ * 同期フォルダを Windows の端末と共有しても扱えるように、どの OS でも Windows の規則で断る。これを通る名前は、
+ * `resolveWorkspaceReference` も受け付ける。既に在るファイルの名前には使わない
+ */
+export function nameRejection(path: string): NameRejection | null {
+  if (path.trim() === '') return { reason: 'empty' };
+  if (path.includes('\\')) return { reason: 'separator' };
+  for (const segment of path.split('/')) {
+    if (segment === '') return { reason: 'separator' };
+    if (segment === '.' || segment === '..') return { reason: 'outside' };
+    if (segment.startsWith('.')) return { reason: 'hidden' };
+    const forbidden = WINDOWS_FORBIDDEN.exec(segment);
+    if (forbidden) return { reason: 'character', detail: forbidden[0] };
+    const device = segment.split('.')[0]!.trimEnd();
+    if (WINDOWS_RESERVED.test(device)) return { reason: 'reserved', detail: device };
+    if (/[ .]$/.test(segment)) return { reason: 'trailing' };
+  }
+  return null;
+}
+
 /** パスの最後の要素 (ファイル名)。 */
 export function workspaceBasename(path: string): string {
   const index = path.lastIndexOf('/');

@@ -39,6 +39,7 @@
 | `/author` の起動画面 (`#author-welcome`) のボタン | `data-action` | `open-folder` / `create-folder` / `resume-folder` | `resume-folder` は前回のフォルダの権限を求める必要があるときだけ表示 (クリックの中で `grant()` を呼ぶ) |
 | `/author` の `#author-welcome-message` | `data-reason` | `unsupported` / `denied` / `missing` / `error` / `open-failed` | 起動画面の知らせの理由。知らせが無いときは属性なし |
 | `/author` のダイアログのボタン・入力欄 | `data-action` / `data-field` | `ok` / `cancel` (`conflict` は `reload` / `overwrite` / `cancel`、`unsaved` は `discard` / `cancel`) ・ `name` / `role` / `path` | `ui/authorDialogs.ts` が `showModal` の `ModalButton.action` で付ける。入力欄は `[data-field="name"]`・`select[data-field="role"]`・`select[data-field="path"]` |
+| 〃 (決められない理由) | `data-dialog-error` | (値なし) | 入力欄の下の理由 (#1511)。無い間は `hidden`。新しい問題・試験・要素・教材フォルダの名前は、打っている間と OK のときに確かめ、だめならダイアログを開いたまま出す |
 | `/author` のエクスプローラーの「試験」の節の操作 | `data-action` | `new-exam` | 試験定義を作る (#797。名前は `new-exam` のダイアログで入れる) |
 | `/author` の試験定義のフォーム (`[data-exam-form]`) | `data-state` | `ok` / `invalid` | 群の表示 `form` = 試験の設定 (#797 / #1445。`ui/ExamFormView.ts`)。`invalid` = YAML が読めない (`data-action="view-edit"` のボタンでテキストの表示に切り替える)。先頭の `data-action="open-export"` は、この試験を選んで配布のビューを出す |
 | 〃 の節と目次 | `data-exam-section` / `button` の `data-exam-toc` | どちらも `basic` / `problems` / `policy` / `input` / `variant` | 節 (#1445)。`policy` は授業だけ、`variant` は試験だけ。`input` は両方に出て、条件を持てない形式 (`data-package-format` が `legacy`) の試験では `input` と `variant` を出さない。出さない節は目次の項目と一緒に `hidden`。目次を押すと、節の見出し (`h3`) へフォーカスが移る (狭い群では目次を隠す) |

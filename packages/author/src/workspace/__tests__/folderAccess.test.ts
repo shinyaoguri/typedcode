@@ -191,12 +191,9 @@ describe('createMaterialFolderIn', () => {
     const fs = folderWith({});
     const store = new FolderHandleStore({ indexedDB: factory });
     const results = await Promise.all(
-      ['  ', 'a/b', 'a\\b', '.git'].map((n) => createMaterialFolderIn(fs.root(), n, store))
+      ['  ', 'a/b', 'a\\b', '.git', 'a:b', 'CON'].map((n) => createMaterialFolderIn(fs.root(), n, store))
     );
-    expect([results.map((r) => r.status), fs.hasFolder('a')]).toEqual([
-      ['invalid-name', 'invalid-name', 'invalid-name', 'invalid-name'],
-      false,
-    ]);
+    expect([results.map((r) => r.status), fs.hasFolder('a')]).toEqual([Array(6).fill('invalid-name'), false]);
   });
 });
 

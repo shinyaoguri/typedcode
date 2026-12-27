@@ -970,7 +970,7 @@ body {
 .author-dialog-form .author-field span {
   font-weight: 500;
 }
-.author-dialog-error {
+.author-dialog .author-dialog-form .author-dialog-error {
   margin: 0;
   color: var(--accent-danger);
   font-size: 13px;

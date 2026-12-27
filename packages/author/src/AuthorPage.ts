@@ -28,7 +28,13 @@ import { DARK_MONACO_THEME } from '@typedcode/app-ui/monaco-themes';
 import { THIRD_PARTY_LICENSES_URL } from '@typedcode/app-ui/third-party-licenses-path';
 import { escapeHtml } from '@typedcode/shared';
 import { t, getI18n } from './i18n/index.js';
-import { ADDABLE_ROLES, type AddableRole, AuthorWorkspace, type IndexedExam } from './workspace/authorWorkspace.js';
+import {
+  ADDABLE_ROLES,
+  type AddableRole,
+  AuthorWorkspace,
+  type IndexedExam,
+  PROBLEM_DEFINITION_SUFFIX,
+} from './workspace/authorWorkspace.js';
 import {
   createMaterialFolderIn,
   isFolderPickerSupported,
@@ -38,6 +44,7 @@ import {
   resumeMaterialFolder,
   type DirectoryPicker,
   type GrantResult,
+  folderNameRejection,
 } from './workspace/folderAccess.js';
 import { FolderHandleStore } from './workspace/folderHandleStore.js';
 import { MaterialFolder } from './workspace/materialFolder.js';
@@ -63,7 +70,13 @@ import { ExplorerView } from './ui/ExplorerView.js';
 import { ExportCenter } from './ui/ExportCenter.js';
 import { FileCommands } from './ui/FileCommands.js';
 import { runLanguageFor } from './ui/fileKinds.js';
-import { causeMessage, describeOpError, describeRunMaterialsBlock } from './ui/messages.js';
+import {
+  causeMessage,
+  describeNameRejection,
+  describeOpError,
+  describeRunMaterialsBlock,
+  opMessage,
+} from './ui/messages.js';
 import { defaultPartName } from './ui/partNames.js';
 import { SideBar } from './ui/SideBar.js';
 import { WelcomeView } from './ui/WelcomeView.js';
@@ -130,6 +143,7 @@ export class AuthorPage {
       workspace: () => this.workspace,
       openFile: (path) => this.openFile(path),
       notify: (text, kind, id, undo) => this.showNotice(text, kind, id, undo),
+      clearFailure: () => this.clearFailure(),
       newProblem: () => void this.handleNewProblem(),
       newExam: () => void this.handleNewExam(),
       refresh: () => void this.handleRefresh(),
@@ -316,36 +330,31 @@ export class AuthorPage {
       return;
     }
     if (parent.status !== 'picked') return;
-    const name = await promptName({
+    let folder: MaterialFolder | null = null;
+    await promptName({
       dialogName: 'create-folder',
       title: t('author.welcome.createTitle'),
       label: t('author.welcome.createLabel'),
       validate: (value) => {
-        const trimmed = value.trim();
-        if (trimmed === '' || /[/\\]/.test(trimmed) || trimmed.startsWith('.')) {
-          return t('author.welcome.createInvalid');
+        const rejection = folderNameRejection(value);
+        return rejection && describeNameRejection(rejection);
+      },
+      submit: async (name) => {
+        const created = await createMaterialFolderIn(parent.handle, name, this.store);
+        switch (created.status) {
+          case 'opened':
+            folder = created.folder;
+            return null;
+          case 'exists':
+            return t('author.welcome.createExists', { name: created.name });
+          case 'invalid-name':
+            return describeNameRejection(created.rejection);
+          case 'failed':
+            return t('author.welcome.openFailed', { message: causeMessage(created.cause) });
         }
-        return null;
       },
     });
-    if (name === null) return;
-    const created = await createMaterialFolderIn(parent.handle, name, this.store);
-    switch (created.status) {
-      case 'opened':
-        await this.openFolder(created.folder);
-        return;
-      case 'exists':
-        this.welcome.showMessage(t('author.welcome.createExists', { name: created.name }), 'error');
-        return;
-      case 'invalid-name':
-        this.welcome.showMessage(t('author.welcome.createInvalid'), 'error');
-        return;
-      case 'failed':
-        this.reportOpenFailure(created.cause);
-        return;
-      default:
-        return;
-    }
+    if (folder) await this.openFolder(folder);
   }
 
   /** 「前回のフォルダを開く」(クリックのハンドラの中で権限を求める) */
@@ -589,37 +598,42 @@ export class AuthorPage {
   private async handleNewProblem(): Promise<void> {
     const workspace = this.workspace;
     if (!workspace) return;
-    const name = await promptName({
+    let path = '';
+    const created = await promptName({
       dialogName: 'new-problem',
       title: t('author.dialogs.newProblemTitle'),
       label: t('author.dialogs.newProblemLabel'),
+      validate: (name) => opMessage(workspace.newProblemPath(name)),
+      submit: async (name) => {
+        const result = await workspace.createProblem(name);
+        if (result.ok) path = result.path;
+        return opMessage(result);
+      },
     });
-    if (name === null) return;
-    const result = await workspace.createProblem(name);
-    if (!result.ok) {
-      this.showNotice(describeOpError(result.error), 'error', 'op-failed');
-      return;
-    }
+    if (!created) return;
+    this.clearFailure();
     // 作った本文を開く
-    const statement = result.path.slice(0, -'.problem.yaml'.length) + '.md';
-    await this.openFile(statement);
+    await this.openFile(`${path.slice(0, -PROBLEM_DEFINITION_SUFFIX.length)}.md`);
   }
 
   private async handleNewExam(): Promise<void> {
     const workspace = this.workspace;
     if (!workspace) return;
-    const name = await promptName({
+    let path = '';
+    const created = await promptName({
       dialogName: 'new-exam',
       title: t('author.exam.newExamTitle'),
       label: t('author.exam.newExamLabel'),
+      validate: (name) => opMessage(workspace.newExamPath(name)),
+      submit: async (name) => {
+        const result = await workspace.createExam(name);
+        if (result.ok) path = result.path;
+        return opMessage(result);
+      },
     });
-    if (name === null) return;
-    const result = await workspace.createExam(name);
-    if (!result.ok) {
-      this.showNotice(describeOpError(result.error), 'error', 'op-failed');
-      return;
-    }
-    await this.openFile(result.path);
+    if (!created) return;
+    this.clearFailure();
+    await this.openFile(path);
   }
 
   /** 問題に足せる役割 (初期コードとケースは 1 つまで) */
@@ -642,18 +656,21 @@ export class AuthorPage {
       hint: t('author.partWords.hint'),
       solution: t('author.partWords.solution'),
     };
-    const chosen = await addPartDialog({
+    let path = '';
+    const added = await addPartDialog({
       roles: this.addableRoles(problemPath),
       defaultName: (role) =>
         defaultPartName({ problemPath: problem.path, role, words, parts: problem.parts, files: workspace.index.files }),
+      validate: (name) => opMessage(workspace.newPartPath(problem.path, name)),
+      submit: async (role, name) => {
+        const result = await workspace.addPart(problem.path, role, name);
+        if (result.ok) path = result.path;
+        return opMessage(result);
+      },
     });
-    if (!chosen) return;
-    const result = await workspace.addPart(problem.path, chosen.role, chosen.name);
-    if (!result.ok) {
-      this.showNotice(describeOpError(result.error), 'error', 'op-failed');
-      return;
-    }
-    await this.openFile(result.path);
+    if (!added) return;
+    this.clearFailure();
+    await this.openFile(path);
   }
 
   private async handleAssignPart(problemPath: string): Promise<void> {
@@ -664,7 +681,8 @@ export class AuthorPage {
     const chosen = await assignPartDialog({ roles: this.addableRoles(problemPath), files });
     if (!chosen) return;
     const result = await workspace.assignPart(problem.path, chosen.role, chosen.path);
-    if (!result.ok) this.showNotice(describeOpError(result.error), 'error', 'op-failed');
+    if (result.ok) this.clearFailure();
+    else this.showNotice(describeOpError(result.error), 'error', 'op-failed');
   }
 
   /**
@@ -706,6 +724,11 @@ export class AuthorPage {
       return;
     }
     await showCopyResult(describeCopyResult(outcome, destination.name));
+  }
+
+  /** 前の操作の失敗の知らせを消す (次の操作が済んだ後まで残さない。#1511) */
+  private clearFailure(): void {
+    if (this.el('author-notice').dataset.notice === 'op-failed') this.showNotice(null);
   }
 
   /** ツールバーの知らせ。`id` は状態契約の `data-notice` (E2E 用)。`undo` があれば「元に戻す」を付ける (#1508) */

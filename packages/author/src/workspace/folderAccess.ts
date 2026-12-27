@@ -17,6 +17,7 @@
 
 import type { FolderHandleStore } from './folderHandleStore.js';
 import { MaterialFolder } from './materialFolder.js';
+import { type NameRejection, nameRejection } from './paths.js';
 
 const READWRITE: FileSystemHandlePermissionDescriptor = { mode: 'readwrite' };
 
@@ -77,7 +78,7 @@ function defaultPicker(): DirectoryPicker | undefined {
 export async function openMaterialFolderHandle(
   handle: FileSystemDirectoryHandle,
   store: FolderHandleStore
-): Promise<OpenFolderResult> {
+): Promise<OpenedFolderResult> {
   let remembered = true;
   try {
     await store.save(handle);
@@ -120,15 +121,23 @@ export async function pickDirectoryHandle(
   }
 }
 
+/** 選ばせずに開いた結果 */
+export type OpenedFolderResult = Extract<OpenFolderResult, { readonly status: 'opened' | 'failed' }>;
+
 /** 新しいフォルダを作った結果。`exists` = 同じ名前のフォルダかファイルが既に在る (何も作らない) */
 export type CreateFolderResult =
-  | OpenFolderResult
+  | OpenedFolderResult
   | { readonly status: 'exists'; readonly name: string }
-  | { readonly status: 'invalid-name'; readonly name: string };
+  | { readonly status: 'invalid-name'; readonly name: string; readonly rejection: NameRejection };
 
 /** ピッカーが使えるブラウザか (Chrome / Edge) */
 export function isFolderPickerSupported(): boolean {
   return defaultPicker() !== undefined;
+}
+
+/** 新しい教材フォルダの名前を断る理由 (ファイルの名前と同じ規則で、1 区間だけ。#1511)。使えるなら null */
+export function folderNameRejection(name: string): NameRejection | null {
+  return name.includes('/') ? { reason: 'slash' } : nameRejection(name.trim());
 }
 
 /**
@@ -141,9 +150,8 @@ export async function createMaterialFolderIn(
   store: FolderHandleStore
 ): Promise<CreateFolderResult> {
   const trimmed = name.trim();
-  if (trimmed === '' || /[/\\]/.test(trimmed) || trimmed.startsWith('.')) {
-    return { status: 'invalid-name', name };
-  }
+  const rejection = folderNameRejection(name);
+  if (rejection) return { status: 'invalid-name', name, rejection };
   try {
     await parent.getDirectoryHandle(trimmed);
     return { status: 'exists', name: trimmed };
