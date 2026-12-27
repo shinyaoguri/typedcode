@@ -323,7 +323,7 @@ export class TabManager {
   private examLocked = false;
   /**
    * 削除した・取り込みで置き換えたタブの IndexedDB の行の扱い (#317)。`archive` = tabs 行を `archived: true` で残し events も残す
-   * (メインメニューの「閉じたタブ」から開き直せる)、`delete` = tabs 行・events・位置を消す (exam だけ。#145)。
+   * (エクスプローラーの「削除したファイル」から開き直せる)、`delete` = tabs 行・events・位置を消す (exam だけ。#145)。
    * 既定は消さない側
    */
   private closedTabPolicy: ClosedTabPolicy = 'archive';
@@ -2399,7 +2399,7 @@ export class TabManager {
   }
 
   /**
-   * 閉じたタブの一覧 (#317。メインメニューの「閉じたタブ」)。前のセッションのものも含め、閉じた時刻の新しい順
+   * 閉じたタブの一覧 (#317。エクスプローラーの「削除したファイル」)。前のセッションのものも含め、閉じた時刻の新しい順
    */
   async listArchivedTabs(): Promise<ArchivedTabSummary[]> {
     if (!this.sessionService.isInitialized()) return [];

@@ -104,7 +104,6 @@ export interface AppContext {
   processingDialog: ProcessingDialog;
   proofStatusDisplay: ProofStatusDisplay;
   settingsDropdown: DropdownMenu;
-  mainMenuDropdown: DropdownMenu;
   terminalPanel: TerminalPanel;
   /** ターミナルの見出しの「引数」ボタン (#712)。ターミナルを組み立てた後に置く。タブの切替・言語の変更で refresh する */
   runArgsButton?: RunArgsButton;

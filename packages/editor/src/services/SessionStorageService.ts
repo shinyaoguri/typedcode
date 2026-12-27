@@ -28,7 +28,7 @@ export type { SessionMetadata, StoredTabData, StoredEventData, StoredTabSwitchDa
 /** 記録を切り詰めて、外したイベントを元の content と一緒に残す理由 (`preserveTruncatedEvents`) */
 export type TruncationReason = Exclude<UnprovenContentReason, 'pending-events'>;
 
-/** 閉じたタブ 1 つ分の要約 (#317。メインメニューの「閉じたタブ」の一覧) */
+/** 閉じたタブ 1 つ分の要約 (#317。エクスプローラーの「削除したファイル」の一覧) */
 export interface ArchivedTabSummary {
   id: string;
   /** 閉じたときに属していたセッション (前のセッションのタブも開き直せる) */
@@ -921,7 +921,7 @@ export class SessionStorageService {
   }
 
   /**
-   * 閉じたタブの一覧 (#317。メインメニューの「閉じたタブ」)。どのセッションのものも含め、閉じた時刻の新しい順。
+   * 閉じたタブの一覧 (#317。エクスプローラーの「削除したファイル」)。どのセッションのものも含め、閉じた時刻の新しい順。
    * 読むだけ (所有権を失った後も読める)
    */
   async listArchivedTabs(): Promise<ArchivedTabSummary[]> {

@@ -17,7 +17,7 @@ import { waitDialogClosed, waitDialogOpen } from '../helpers/scenario.js';
  * #434-4 / #317: ブラウザタブを閉じた後の再訪で、復旧ダイアログ (`data-dialog="session-recovery"`) から
  * 「新規開始」を選ぶ。2 段目 (`data-step="fresh"`) で「前のファイルを残す」(既定) か「完全に削除する」を選ぶ。
  * どちらでも前のタブは開いたタブとして引き継がれず、新しいセッションの proof は verify-cli (fast) で pass する。
- * 「残す」なら前のタブはメインメニューの「閉じたタブ」から開き直せ、打鍵を続けた export も pass する。
+ * 「残す」なら前のタブはエクスプローラーの「削除したファイル」から開き直せ、打鍵を続けた export も pass する。
  * 「再開」側は close-tab-recovery.spec.ts が持つ。
  */
 

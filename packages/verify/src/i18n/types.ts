@@ -43,9 +43,6 @@ export interface VerifyTranslationKeys {
 
   // Activity bar
   activityBar: {
-    menu: string;
-    openFile: string;
-    openFolder: string;
     explorer: string;
     settings: string;
     themeToggle: string;

@@ -4,7 +4,8 @@ import {
   type MonacoEditMetadata,
 } from '../../editor/src/tracking/__tests__/fixtures/monacoEditReasons.js';
 import { EditorApp, readProofEvents } from './helpers/app.js';
-import { clickMainMenuItem, templateFile, waitDialogClosed, waitDialogOpen } from './helpers/scenario.js';
+import { clickExplorerAction } from './helpers/explorer.js';
+import { templateFile, waitDialogClosed, waitDialogOpen } from './helpers/scenario.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
 /**
@@ -670,7 +671,7 @@ test('すべて置換と補完の確定は、原因では区別でき、今の i
 /** メニューからテンプレートを取り込む (既存のタブは閉じ、最初のファイルのタブが開く) */
 async function importTemplate(ed: EditObserver, files: Parameters<typeof templateFile>[1]): Promise<void> {
   const chooser = ed.page.waitForEvent('filechooser');
-  await clickMainMenuItem(ed.page, 'import-template-btn');
+  await clickExplorerAction(ed.page, 'import-template-btn');
   await (await chooser).setFiles(templateFile('monaco-edit-reasons', files));
   await waitDialogOpen(ed.app, 'template-import');
   await ed.page.locator('#template-confirm-btn').click();

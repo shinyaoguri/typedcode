@@ -189,7 +189,8 @@ import { canChangeTabLanguage, languagePolicyFor, syncLanguageSelector } from '.
 import { examProblemIdOf } from './app/examBinding.js';
 import { EXAM_GATE_TOKEN_SPEC, isLegacyWritingEnabled, recordsSebEvidence } from './config/proofSpec.js';
 import { hideNoOpenTab, setupNoOpenTab, showNoOpenTab } from './app/noOpenTab.js';
-import { closedTabPolicyFor, setupClosedTabsMenu, shouldClearScreenshotsWhenAllTabsClosed } from './app/closedTabs.js';
+import { closedTabPolicyFor, shouldClearScreenshotsWhenAllTabsClosed } from './app/closedTabs.js';
+import { setupExplorerFileActions } from './app/explorerFileActions.js';
 import {
   readPreviousSession,
   resolveSession,
@@ -218,7 +219,6 @@ import {
   hasAcceptedTerms,
   markTermsAccepted,
   showTermsModal,
-  handleTemplateImport,
 } from './app/index.js';
 import type { WelcomeScreen } from './ui/components/WelcomeScreen.js';
 
@@ -372,7 +372,6 @@ const ctx: AppContext = {
   processingDialog: new ProcessingDialog(),
   proofStatusDisplay: new ProofStatusDisplay(),
   settingsDropdown: new DropdownMenu('SettingsDropdown'),
-  mainMenuDropdown: new DropdownMenu('MainMenuDropdown'),
   terminalPanel: new TerminalPanel(),
   problemPanel: new ProblemPanel(),
   fullscreenTracker: new FullscreenTracker(),
@@ -784,50 +783,8 @@ function initializeTerminal(): void {
     dropdownId: 'settings-dropdown',
   });
 
-  ctx.mainMenuDropdown.initialize({
-    buttonId: 'main-menu-btn',
-    dropdownId: 'main-menu-dropdown',
-  });
-
-  // メインメニューのイベントハンドラー
-  const newFileBtn = document.getElementById('new-file-btn');
-  newFileBtn?.addEventListener('click', async () => {
-    ctx.mainMenuDropdown.close();
-    if (ctx.capabilities.tabLock) return; // タブ固定モード (試験) では新規ファイル不可 (ADR-0010/0011)
-    if (!ctx.tabManager) return;
-
-    if (isTurnstileConfigured()) {
-      showNotification(t('notifications.authRunning'));
-    }
-
-    const num = ctx.tabUIController?.getNextUntitledNumber() ?? 1;
-    const newTab = await ctx.tabManager.createTab(`Untitled-${num}`, 'c', '');
-
-    if (!newTab) {
-      showNotification(t('notifications.authFailed'));
-      return;
-    }
-
-    await ctx.tabManager.switchTab(newTab.id);
-    showNotification(t('notifications.newTabCreated'));
-  });
-
-  // テンプレートインポートボタン
-  const importTemplateBtn = document.getElementById('import-template-btn');
-  importTemplateBtn?.addEventListener('click', async () => {
-    ctx.mainMenuDropdown.close();
-    if (!ctx.tabManager) return;
-
-    try {
-      await handleTemplateImport(ctx);
-    } catch (error) {
-      console.error('[TemplateImport] Error:', error);
-      showNotification(t('template.error'));
-    }
-  });
-
-  // 閉じたタブの一覧と開き直し (#317。exam では項目を出さない)
-  setupClosedTabsMenu(ctx, {
+  // エクスプローラーの見出しの、新規・テンプレート・削除したファイル (#1513。試験では出さない)
+  setupExplorerFileActions(ctx, {
     notify: showNotification,
     afterReopen: () => {
       initializeLogViewer(ctx);

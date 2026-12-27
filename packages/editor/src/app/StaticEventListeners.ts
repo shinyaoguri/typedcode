@@ -14,11 +14,11 @@ import { externalPasteEvent } from '../tracking/externalPaste.js';
 import { attachExternalTextGuard } from '../tracking/externalTextGuard.js';
 import { ignoreWidgetInput, isTextDropOnOverlay } from '../tracking/findWidgetInput.js';
 import { routePasteCommandThroughPasteEvent } from '../tracking/pasteCommand.js';
-import { isTurnstileConfigured } from '../services/TurnstileService.js';
 import { recordsFindReplace } from '../config/proofSpec.js';
 import { t } from '../i18n/index.js';
 import { showMergedNotification, showNotification } from './AppHelpers.js';
 import { handleBeforeUnload } from './beforeUnloadGuard.js';
+import { createUntitledFile } from './newFile.js';
 import { setupResetDialog } from './resetDialog.js';
 import { handleTemplateDrop, isTemplateFile } from './TemplateHandler.js';
 import { showLanguageDescriptionInTerminal } from './TerminalHandler.js';
@@ -183,25 +183,7 @@ export function setupStaticEventListeners(ctx: AppContext): void {
 
   // 新規タブ追加ボタン
   const addTabBtn = document.getElementById('add-tab-btn');
-  addTabBtn?.addEventListener('click', async () => {
-    if (ctx.capabilities.tabLock) return; // タブ固定モード (試験) では新規タブ不可 (ADR-0010/0011)
-    if (!ctx.tabManager) return;
-
-    if (isTurnstileConfigured()) {
-      showNotification(t('notifications.authRunning'));
-    }
-
-    const num = ctx.tabUIController?.getNextUntitledNumber() ?? 1;
-    const newTab = await ctx.tabManager.createTab(`Untitled-${num}`, 'c', '');
-
-    if (!newTab) {
-      showNotification(t('notifications.authFailed'));
-      return;
-    }
-
-    await ctx.tabManager.switchTab(newTab.id);
-    showNotification(t('notifications.newTabCreated'));
-  });
+  addTabBtn?.addEventListener('click', () => createUntitledFile(ctx));
 
   // 禁止した試験で、拒む処理をすり抜けて外からの文字列が入った (Monaco の変更などで起きうる。#1326)
   const reportIfNotRefused = (text: string): void => {
