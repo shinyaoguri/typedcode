@@ -14,6 +14,7 @@
  * - **書き込みの失敗は例外にせず結果で返す** (`failed`。権限の取り消し・`createWritable` / `write` の例外など)。
  *   書きかけのストリームは `abort()` で捨てるので、元のファイルは書き換わらない。呼び出し側は自分の持つ
  *   未保存の内容をそのまま残して、後で保存し直せる
+ * - **削除はごみ箱に入らず、元に戻せない** (`removeFile`)。中身を取っておくのは呼び出し側 (`fileOperations.ts`)
  * - 保存に成功したら覚えている `lastModified` を書いた後の値に更新する (続けて保存しても自分自身と競合しない)
  *
  * 秘密 (署名鍵・監督コード) をここ経由で教材フォルダに書かないことは呼び出し側の約束 (Decision 10)。
@@ -50,6 +51,11 @@ export type FolderFileChange =
 /** フォルダの作成の結果 */
 export type FolderCreateResult =
   | { readonly status: 'created'; readonly path: string }
+  | { readonly status: 'failed'; readonly path: string; readonly cause: unknown };
+
+/** ファイルの削除の結果 */
+export type FolderRemoveResult =
+  | { readonly status: 'removed'; readonly path: string }
   | { readonly status: 'failed'; readonly path: string; readonly cause: unknown };
 
 export interface WriteTextOptions {
@@ -181,6 +187,21 @@ export class MaterialFolder {
     try {
       await this.directory(splitFolderPath(path), true);
       return { status: 'created', path };
+    } catch (cause) {
+      return { status: 'failed', path, cause };
+    }
+  }
+
+  /** ファイルを消す (フォルダは消さない)。既に無ければ消えたものとして返す。失敗は `failed` で返す */
+  async removeFile(path: string): Promise<FolderRemoveResult> {
+    try {
+      const segments = splitFolderPath(path);
+      if (await this.stat(segments)) {
+        const dir = await this.directory(segments.slice(0, -1), false);
+        await dir.removeEntry(segments[segments.length - 1] as string);
+      }
+      this.known.delete(path);
+      return { status: 'removed', path };
     } catch (cause) {
       return { status: 'failed', path, cause };
     }

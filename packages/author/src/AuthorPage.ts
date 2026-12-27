@@ -61,6 +61,7 @@ import type { GroupIndex } from './ui/editorLayout.js';
 import { focusExamSection } from './ui/ExamFormView.js';
 import { ExplorerView } from './ui/ExplorerView.js';
 import { ExportCenter } from './ui/ExportCenter.js';
+import { FileCommands } from './ui/FileCommands.js';
 import { runLanguageFor } from './ui/fileKinds.js';
 import { causeMessage, describeOpError, describeRunMaterialsBlock } from './ui/messages.js';
 import { defaultPartName } from './ui/partNames.js';
@@ -124,7 +125,24 @@ export class AuthorPage {
       onCreate: () => void this.handleCreateFolder(),
       onResume: () => void this.handleResume(),
     });
+    const files = new FileCommands({
+      explorer: () => this.explorer,
+      workspace: () => this.workspace,
+      openFile: (path) => this.openFile(path),
+      notify: (text, kind, id, undo) => this.showNotice(text, kind, id, undo),
+      newProblem: () => void this.handleNewProblem(),
+      newExam: () => void this.handleNewExam(),
+      refresh: () => void this.handleRefresh(),
+      addPart: (path) => void this.handleAddPart(path),
+      assignPart: (path) => void this.handleAssignPart(path),
+      verify: (path) => void this.checks.run.verify(path),
+      copyProblem: (path) => void this.handleCopyProblem(path),
+    });
     this.explorer = new ExplorerView({
+      onMenu: (target, x, y) => files.showMenu(target, x, y),
+      onRename: (target) => files.rename(target),
+      onDelete: (target) => void files.delete(target),
+      onUndoDelete: () => void files.undoDelete(),
       onOpenFile: (path) => void this.openFile(path),
       onNewProblem: () => void this.handleNewProblem(),
       onNewExam: () => void this.handleNewExam(),
@@ -690,10 +708,19 @@ export class AuthorPage {
     await showCopyResult(describeCopyResult(outcome, destination.name));
   }
 
-  /** ツールバーの知らせ。`id` は状態契約の `data-notice` (E2E 用) */
-  private showNotice(text: string | null, kind: 'info' | 'error' = 'info', id = ''): void {
+  /** ツールバーの知らせ。`id` は状態契約の `data-notice` (E2E 用)。`undo` があれば「元に戻す」を付ける (#1508) */
+  private showNotice(text: string | null, kind: 'info' | 'error' = 'info', id = '', undo?: () => void): void {
     const notice = this.el('author-notice');
     notice.textContent = text ?? '';
+    if (undo) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'author-notice-action';
+      button.dataset.action = 'undo-delete';
+      button.textContent = t('author.fileMenu.undo');
+      button.addEventListener('click', undo);
+      notice.append(' ', button);
+    }
     notice.hidden = text === null;
     notice.classList.toggle('author-notice-error', kind === 'error');
     notice.dataset.notice = text === null ? '' : id;

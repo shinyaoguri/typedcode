@@ -30,6 +30,19 @@ describe('EditorLayout', () => {
     ]);
   });
 
+  it('keeps the place, the selection and the view of a renamed document in both groups', () => {
+    const layout = layoutWith('a.md', 'b.md');
+    layout.split();
+    layout.setView('b.md', 1, 'preview');
+    layout.rename('b.md', 'z.md');
+    expect([layout.group(0), layout.group(1), layout.view('z.md', 1), layout.view('b.md', 1)]).toEqual([
+      { tabs: ['a.md', 'z.md'], active: 'z.md' },
+      { tabs: ['z.md'], active: 'z.md' },
+      'preview',
+      'edit',
+    ]);
+  });
+
   it('allows at most two groups', () => {
     const layout = layoutWith('a.md');
     layout.split();

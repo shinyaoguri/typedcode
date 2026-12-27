@@ -12,6 +12,10 @@
  * - 問題の行の右に、解答例の確認の状態を短い語で出す (#1444。「ケースなし」「1件 不一致」「古い」など)。行の名前 (読み上げ) にも
  *   入る。状態契約は問題の行の `data-check-state` (`verification/workspaceChecks.ts` の `CheckState`) と、足りないもの・
  *   読めないものの種類を空白で並べた `data-gaps`。問題ごとの操作は、行にポインタかフォーカスがあるときだけ見せる
+ * - 行の操作 (#1508): 右クリック・メニューのキー・Shift+F10 でメニュー、F2 で名前の変更 (問題はタイトル、それ以外はファイル名)、
+ *   Delete (Mac は Cmd+Backspace も) で削除、Ctrl/Cmd+Z で最後の削除の取り消し。何をするかは `FileCommands.ts` が決める。参照先の
+ *   無い行は開けないので、押すとメニューを出す。問題の要素の行は `data-owner` (問題定義のパス) と `data-reference` を持つ
+ * - 名前を変えている間は描き直しを待たせる (入力欄を失わない)。描き直しても、フォーカスは同じ項目か、消えていれば同じ位置へ戻す
  *
  * 項目はどれも button なので Tab と Enter / Space で操作できる。
  */
@@ -19,10 +23,28 @@
 import { escapeHtml } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
 import type { ProblemCheck } from '../verification/workspaceChecks.js';
-import type { IndexedProblem, ProblemPart, WorkspaceIndex } from '../workspace/authorWorkspace.js';
+import type {
+  IndexedProblem,
+  PartReference,
+  ProblemPart,
+  ProblemPartRole,
+  WorkspaceIndex,
+} from '../workspace/authorWorkspace.js';
 import { workspaceBasename } from '../workspace/paths.js';
 import { explorerLabel, gapKinds } from './checkLabels.js';
+import { type InlineEditOptions, startInlineEdit } from './inlineEdit.js';
 import { roleLabel } from './messages.js';
+
+/** 操作する行 */
+export interface ExplorerTarget {
+  /** 根からの相対パス (参照を解決できない要素は、参照の綴り) */
+  readonly path: string;
+  readonly role: ProblemPartRole | 'problem' | 'exam' | 'invalid';
+  /** 問題の要素の行だけ */
+  readonly part?: PartReference;
+  /** 参照先のファイルが無い */
+  readonly missing: boolean;
+}
 
 export interface ExplorerHandlers {
   onOpenFile(path: string): void;
@@ -36,6 +58,11 @@ export interface ExplorerHandlers {
   onVerify(problemPath: string): void;
   /** 問題を参照ファイルごと別の教材フォルダへコピーする (#800) */
   onCopyProblem(problemPath: string): void;
+  /** 行のメニューを (x, y) に出す (#1508)。行の無い所なら null */
+  onMenu(target: ExplorerTarget | null, x: number, y: number): void;
+  onRename(target: ExplorerTarget): void;
+  onDelete(target: ExplorerTarget): void;
+  onUndoDelete(): void;
 }
 
 const ROLE_ICONS: Record<string, string> = {
@@ -55,11 +82,44 @@ function iconButton(action: string, label: string, icon: string, extra = ''): st
   return `<button type="button" class="author-icon-btn" data-action="${action}" title="${text}" aria-label="${text}"${extra}><i class="${icon}" aria-hidden="true"></i></button>`;
 }
 
+function itemOf(target: EventTarget | null): HTMLElement | null {
+  return target instanceof Element ? target.closest<HTMLElement>('.author-explorer-item') : null;
+}
+
+/** 行の操作ボタンから、その行の項目 */
+function rowItem(button: HTMLElement): HTMLElement | null {
+  return button.closest('.author-explorer-row')?.querySelector<HTMLElement>('.author-explorer-item') ?? null;
+}
+
+function targetOf(item: HTMLElement): ExplorerTarget {
+  const { explorerPath = '', role, owner, reference, missing } = item.dataset;
+  return {
+    path: explorerPath,
+    role: role as ExplorerTarget['role'],
+    missing: missing === 'true',
+    ...(owner !== undefined && reference !== undefined
+      ? { part: { problem: owner, role: role as ProblemPartRole, reference } }
+      : {}),
+  };
+}
+
+function sameTarget(a: ExplorerTarget, b: ExplorerTarget): boolean {
+  return (
+    a.path === b.path &&
+    a.role === b.role &&
+    a.part?.problem === b.part?.problem &&
+    a.part?.reference === b.part?.reference
+  );
+}
+
 export class ExplorerView {
   readonly element: HTMLElement;
   private readonly title: HTMLElement;
   private readonly body: HTMLElement;
   private checks: readonly ProblemCheck[] = [];
+  /** 名前を変えている間に来た、最後の描き直し */
+  private editing = false;
+  private pendingRender: (() => void) | null = null;
 
   constructor(private readonly handlers: ExplorerHandlers) {
     const el = document.createElement('aside');
@@ -84,6 +144,79 @@ export class ExplorerView {
     el.querySelector('[data-action="open-other"]')!.addEventListener('click', () => handlers.onOpenOther());
     // 項目と問題ごとの操作は描き直しのたびに作り直すので、委譲で受ける
     this.body.addEventListener('click', (e) => this.onBodyClick(e));
+    this.body.addEventListener('keydown', (e) => this.onBodyKeydown(e));
+    this.body.addEventListener('contextmenu', (e) => {
+      if ((e.target as HTMLElement).closest('input')) return;
+      e.preventDefault();
+      const item = itemOf(e.target);
+      this.openMenu(item, e.clientX, e.clientY);
+    });
+  }
+
+  private onBodyKeydown(e: KeyboardEvent): void {
+    if (e.isComposing) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      this.handlers.onUndoDelete();
+      return;
+    }
+    const item = itemOf(e.target);
+    if (!item) return;
+    const plain = !mod && !e.altKey && !e.shiftKey;
+    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+      e.preventDefault();
+      const { left, bottom } = item.getBoundingClientRect();
+      this.openMenu(item, left + 24, bottom);
+    } else if (e.key === 'F2' && plain) {
+      e.preventDefault();
+      this.handlers.onRename(targetOf(item));
+    } else if ((e.key === 'Delete' && plain) || (e.key === 'Backspace' && e.metaKey)) {
+      e.preventDefault();
+      this.handlers.onDelete(targetOf(item));
+    }
+  }
+
+  private openMenu(item: HTMLElement | null, x: number, y: number): void {
+    item?.focus();
+    this.handlers.onMenu(item && targetOf(item), x, y);
+  }
+
+  /** 行の名前をその場で変える。終わったら行へフォーカスを戻し、決めたかを返す。行が無ければ何もしない */
+  editName(target: ExplorerTarget, options: Omit<InlineEditOptions, 'onEnd'>): Promise<boolean> {
+    const item = this.find(target);
+    if (!item || this.editing) return Promise.resolve(false);
+    this.editing = true;
+    return new Promise((resolve) => {
+      startInlineEdit(item, {
+        ...options,
+        onEnd: (committed) => {
+          this.editing = false;
+          const render = this.pendingRender;
+          this.pendingRender = null;
+          render?.();
+          if (document.activeElement === document.body) this.find(target)?.focus();
+          resolve(committed);
+        },
+      });
+    });
+  }
+
+  /** このパスの行へフォーカスを移す (一覧の外にフォーカスがあるときは動かさない) */
+  focusPath(path: string): void {
+    const active = document.activeElement;
+    if (active !== null && active !== document.body && !this.body.contains(active)) return;
+    this.items()
+      .find((item) => item.dataset.explorerPath === path)
+      ?.focus();
+  }
+
+  private items(): HTMLElement[] {
+    return [...this.body.querySelectorAll<HTMLElement>('.author-explorer-item')];
+  }
+
+  private find(target: ExplorerTarget): HTMLElement | undefined {
+    return this.items().find((item) => sameTarget(targetOf(item), target));
   }
 
   private onBodyClick(e: Event): void {
@@ -111,10 +244,21 @@ export class ExplorerView {
       return;
     }
     const path = target.dataset.explorerPath;
-    if (path && target.getAttribute('aria-disabled') !== 'true') this.handlers.onOpenFile(path);
+    if (!path) return;
+    if (target.dataset.missing === 'true') {
+      const { left, bottom } = target.getBoundingClientRect();
+      this.openMenu(target, left + 24, bottom);
+      return;
+    }
+    this.handlers.onOpenFile(path);
   }
 
   render(index: WorkspaceIndex, folderName: string, activePath: string | null): void {
+    if (this.editing) {
+      this.pendingRender = () => this.render(index, folderName, activePath);
+      return;
+    }
+    const focused = this.focusedRow();
     this.title.textContent = folderName;
     this.title.title = folderName;
     const problems = index.problems.map((problem) => this.problemItem(problem, activePath)).join('');
@@ -134,6 +278,21 @@ export class ExplorerView {
         ${exams ? `<ul class="author-explorer-list">${exams}</ul>` : `<p class="author-explorer-empty">${escapeHtml(t('author.explorer.noExams'))}</p>`}
       </section>`;
     this.renderChecks();
+    if (focused) this.restoreFocus(focused);
+  }
+
+  private focusedRow(): { target: ExplorerTarget; at: number; action: string | undefined } | null {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || !this.body.contains(active)) return null;
+    const item = active.closest<HTMLElement>('.author-explorer-item') ?? rowItem(active);
+    return item && { target: targetOf(item), at: this.items().indexOf(item), action: active.dataset.action };
+  }
+
+  private restoreFocus({ target, at, action }: NonNullable<ReturnType<ExplorerView['focusedRow']>>): void {
+    const items = this.items();
+    const same = this.find(target);
+    const button = action && same?.parentElement?.querySelector<HTMLElement>(`[data-action="${action}"]`);
+    (button || same || items[Math.min(at, items.length - 1)])?.focus();
   }
 
   /** 問題ごとの確認の状態を出す (#1444)。項目は作り直さない (フォーカスとスクロールの位置を保つ) */
@@ -192,7 +351,7 @@ export class ExplorerView {
         ` data-problem-path="${escapeHtml(problem.path)}"`
       ),
     ].join('');
-    const parts = problem.parts.map((part) => `<li>${this.partItem(part, activePath)}</li>`).join('');
+    const parts = problem.parts.map((part) => `<li>${this.partItem(problem.path, part, activePath)}</li>`).join('');
     return `
       <li class="author-explorer-problem">
         <div class="author-explorer-row">
@@ -203,11 +362,12 @@ export class ExplorerView {
       </li>`;
   }
 
-  private partItem(part: ProblemPart, activePath: string | null): string {
+  private partItem(owner: string, part: ProblemPart, activePath: string | null): string {
     const path = part.path ?? part.reference;
     const label = `${roleLabel(part.role)}: ${workspaceBasename(path)}`;
     const title = part.exists ? path : `${path} — ${t('author.explorer.missing')}`;
-    return this.item(path, part.role, label, title, activePath, !part.exists);
+    const extra = `data-owner="${escapeHtml(owner)}" data-reference="${escapeHtml(part.reference)}"`;
+    return this.item(path, part.role, label, title, activePath, !part.exists, extra);
   }
 
   private item(
@@ -216,7 +376,8 @@ export class ExplorerView {
     label: string,
     title: string,
     activePath: string | null,
-    missing = false
+    missing = false,
+    extra = ''
   ): string {
     const active = path === activePath;
     const attrs = [
@@ -225,7 +386,8 @@ export class ExplorerView {
       `data-explorer-path="${escapeHtml(path)}"`,
       `data-role="${role}"`,
       `title="${escapeHtml(title)}"`,
-      missing ? 'data-missing="true" aria-disabled="true"' : '',
+      missing ? 'data-missing="true" aria-haspopup="menu"' : '',
+      extra,
       active ? 'aria-current="true"' : '',
     ].join(' ');
     const icon = ROLE_ICONS[role] ?? 'codicon codicon-file';

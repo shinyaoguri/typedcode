@@ -44,6 +44,22 @@ export function describeOpError(error: WorkspaceOpError): string {
       return t('author.notices.missingFile', { path: error.path });
     case 'read-failed':
       return t('author.notices.readFailed', { path: error.path });
+    case 'unknown-part':
+      return t('author.notices.unknownPart', { reference: error.reference });
+    case 'changed-outside':
+      return t('author.notices.changedOutside', { path: error.path });
+    case 'old-remains':
+      return t('author.notices.oldRemains', {
+        path: error.path,
+        to: error.to,
+        message: causeMessage(error.cause),
+      });
+    case 'delete-failed':
+      return t('author.notices.deleteFailed', { path: error.path, message: causeMessage(error.cause) });
+    case 'nothing-to-undo':
+      return t('author.notices.nothingToUndo');
+    case 'undo-reference':
+      return t('author.notices.undoReference', { path: error.path });
     case 'write-failed':
       return describeWriteFailure(error.result);
   }

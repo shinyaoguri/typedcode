@@ -178,6 +178,12 @@ export class EditorArea {
     if (existing) return existing;
     const model = monaco.editor.createModel(text, monacoLanguageFor(path));
     this.models.set(path, model);
+    this.listenToModel(path, model);
+    return model;
+  }
+
+  private listenToModel(path: string, model: monaco.editor.ITextModel): void {
+    this.modelListeners.get(path)?.dispose();
     this.modelListeners.set(
       path,
       model.onDidChangeContent(() => {
@@ -186,10 +192,34 @@ export class EditorArea {
         this.workspace?.setText(path, model.getValue());
       })
     );
-    return model;
+  }
+
+  /** ファイルの名前が変わった: タブの位置・元に戻す履歴・カーソルを保って、新しいパスに付け替える (#1508) */
+  private renamePath(from: string, to: string): void {
+    const model = this.models.get(from);
+    if (!model) return;
+    this.models.delete(from);
+    this.models.set(to, model);
+    this.modelListeners.get(from)?.dispose();
+    this.modelListeners.delete(from);
+    this.listenToModel(to, model);
+    monaco.editor.setModelLanguage(model, monacoLanguageFor(to));
+    this.layout.rename(from, to);
+    this.render();
   }
 
   private onWorkspaceChange(change: WorkspaceChange): void {
+    if (change.kind === 'moved') {
+      this.renamePath(change.from, change.to);
+      return;
+    }
+    if (change.kind === 'removed') {
+      if (!this.layout.isOpen(change.path)) return;
+      this.layout.remove(change.path);
+      this.disposeIfUnused(change.path);
+      this.render();
+      return;
+    }
     if (change.kind === 'document') {
       const model = this.models.get(change.path);
       const doc = this.workspace?.document(change.path);

@@ -268,6 +268,29 @@ export interface TranslationKeys {
       runNoFile: string;
       runMaterialsBlocked: string;
     };
+    /** 行のメニューと、その場での名前の変更 (#1508) */
+    fileMenu: {
+      menu: string;
+      open: string;
+      editTitle: string;
+      rename: string;
+      detach: string;
+      delete: string;
+      undoDelete: string;
+      create: string;
+      replace: string;
+      titleLabel: string;
+      nameLabel: string;
+      undo: string;
+    };
+    /** ファイルの削除の確認 (#1508) */
+    deleteDialog: {
+      title: string;
+      confirm: string;
+      note: string;
+      dirty: string;
+      usedBy: string;
+    };
     dialogs: {
       ok: string;
       cancel: string;
@@ -308,6 +331,16 @@ export interface TranslationKeys {
       readFailed: string;
       writeConflict: string;
       writeFailed: string;
+      deleted: string;
+      deletedMany: string;
+      detached: string;
+      undone: string;
+      unknownPart: string;
+      changedOutside: string;
+      oldRemains: string;
+      deleteFailed: string;
+      nothingToUndo: string;
+      undoReference: string;
     };
     /** 書き出しを止めた理由 (教材の欠損・重なり) */
     issues: {

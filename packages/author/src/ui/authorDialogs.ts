@@ -5,6 +5,9 @@
  * - `new-problem` / `create-folder` (名前の入力): 入力欄 `[data-field="name"]`、`ok` / `cancel`
  * - `add-part`: `select[data-field="role"]`・`[data-field="name"]`、`ok` / `cancel`
  * - `assign-part`: `select[data-field="role"]`・`select[data-field="path"]`、`ok` / `cancel`
+ * - `replace-part` (別のファイルを選ぶ): `select[data-field="path"]`、`ok` / `cancel`
+ * - `delete-files` (#1508): 消すファイルは `li[data-path]` (未保存の編集があれば `data-dirty="true"`、選べる行はチェックボックス)、
+ *   使っている定義は `[data-used-by]` (定義のパス)、`delete` / `cancel`
  * - `conflict`: `reload` / `overwrite` / `cancel`
  * - `unsaved` (未保存のまま進むか): `discard` / `cancel`
  * - `copy-result` (問題のコピーの結果。#800): `close`。overlay に `data-copy-status`
@@ -17,6 +20,7 @@ import { t } from '../i18n/index.js';
 import { type ModalButton, showModal } from '@typedcode/app-ui/modal';
 import type { AddableRole } from '../workspace/authorWorkspace.js';
 import type { FolderConflictReason } from '../workspace/materialFolder.js';
+import type { FileUser } from '../workspace/references.js';
 import type { CopyResultView } from './copyResult.js';
 import { renderIssueList } from './issueList.js';
 import { roleLabel } from './messages.js';
@@ -200,6 +204,94 @@ export async function assignPartDialog(options: {
     },
   });
   return ok ? result : null;
+}
+
+/** フォルダに在るファイルを 1 つ選ばせる。キャンセルなら null */
+export async function pickFileDialog(files: readonly string[]): Promise<string | null> {
+  let path: string | null = null;
+  const options = files.map((file) => `<option value="${escapeHtml(file)}">${escapeHtml(file)}</option>`).join('');
+  const ok = await formDialog({
+    dialogName: 'replace-part',
+    title: t('author.fileMenu.replace'),
+    icon: 'codicon codicon-link',
+    body:
+      files.length > 0
+        ? field(
+            t('author.dialogs.fileLabel'),
+            `<select class="author-input" data-field="path" size="${Math.min(10, Math.max(4, files.length))}">${options}</select>`
+          )
+        : `<p class="author-hint">${escapeHtml(t('author.dialogs.noFiles'))}</p>`,
+    okDisabled: files.length === 0,
+    setup: (form) => {
+      const select = form.querySelector<HTMLSelectElement>('[data-field="path"]');
+      if (select) select.selectedIndex = 0;
+    },
+    submit: (form) => {
+      path = form.querySelector<HTMLSelectElement>('[data-field="path"]')?.value ?? null;
+      return null;
+    },
+  });
+  return ok ? path : null;
+}
+
+export interface DeletableFile {
+  readonly path: string;
+  readonly dirty: boolean;
+  /** 消すファイル自身のほかに、このファイルを使っている定義 */
+  readonly users: readonly FileUser[];
+  /** 残すことも選べるか */
+  readonly optional: boolean;
+}
+
+/** 消すファイルを見せて確かめる。ほかの定義も使っているファイルは、始めは残す側にしておく。やめるなら null */
+export async function confirmDelete(files: readonly DeletableFile[]): Promise<string[] | null> {
+  let chosen: string[] | null = null;
+  const rows = files.map((file, i) => {
+    const notes = [
+      file.dirty ? `<p class="author-delete-note">${escapeHtml(t('author.deleteDialog.dirty'))}</p>` : '',
+      ...file.users.map(
+        (user) =>
+          `<p class="author-delete-note" data-used-by="${escapeHtml(user.path)}">${escapeHtml(t('author.deleteDialog.usedBy', { name: user.name }))}</p>`
+      ),
+    ].join('');
+    const checked = file.optional && file.users.length > 0 ? '' : ' checked';
+    const name = escapeHtml(file.path);
+    const label = file.optional
+      ? `<label><input type="checkbox" data-index="${i}"${checked}> <span>${name}</span></label>`
+      : `<span>${name}</span>`;
+    return `<li data-path="${name}"${file.dirty ? ' data-dirty="true"' : ''}>${label}${notes}</li>`;
+  });
+  const closed = showModal({
+    title: escapeHtml(t('author.deleteDialog.title')),
+    icon: 'codicon codicon-trash',
+    variant: 'danger',
+    content: `<div class="author-delete"><ul class="author-delete-files">${rows.join('')}</ul><p class="author-hint">${escapeHtml(t('author.deleteDialog.note'))}</p></div>`,
+    dialogName: 'delete-files',
+    className: 'author-dialog',
+    buttons: [
+      {
+        text: escapeHtml(t('author.deleteDialog.confirm')),
+        type: 'danger',
+        action: 'delete',
+        onClick: () => {
+          chosen = files
+            .filter(
+              ({ optional }, i) => !optional || overlay?.querySelector<HTMLInputElement>(`[data-index="${i}"]`)?.checked
+            )
+            .map(({ path }) => path);
+          return true;
+        },
+      },
+      { text: escapeHtml(t('author.dialogs.cancel')), type: 'cancel', action: 'cancel' },
+    ],
+  });
+  // showModal は overlay を同期で body に足す
+  const overlays = document.querySelectorAll<HTMLElement>('.modal-overlay[data-dialog="delete-files"]');
+  const overlay = overlays[overlays.length - 1];
+  // 取り消せる操作なので、VS Code と同じく Delete → Enter で消せるようにする
+  overlay?.querySelector<HTMLElement>('[data-action="delete"]')?.focus();
+  await closed;
+  return chosen;
 }
 
 export type ConflictChoice = 'reload' | 'overwrite' | 'cancel';
