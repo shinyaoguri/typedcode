@@ -428,6 +428,19 @@ describe('pickDeployment', () => {
     assert.equal(picked.commit, sha('4'));
   });
 
+  it('tells the dev deployments from the staging ones of the same project (#1532)', () => {
+    const response = {
+      success: true,
+      result: [
+        deployment({ id: 'staging-newer', created: '2026-12-17T02:00:00Z', commit: sha('1') }),
+        deployment({ id: 'dev-active', branch: 'dev', created: '2026-12-17T01:00:00Z', commit: sha('2') }),
+      ],
+    };
+    const picked = (environment) => pickDeployment({ role: 'active', environment, response }).deployment?.id;
+    assert.equal(picked('dev'), 'dev-active');
+    assert.equal(picked('staging'), 'staging-newer');
+  });
+
   it('refuses when no successful staging deployment is listed', () => {
     const response = {
       success: true,
@@ -701,6 +714,15 @@ describe('restore.yml', () => {
       assert.doesNotMatch(restoreSteps[send], /always\(\)|failure\(\)|cancelled\(\)|continue-on-error/);
     });
   }
+
+  it('takes the saved build of the chosen environment and sends it back to the branch of the same environment (#1532)', () => {
+    const inEveryStep = restoreSteps.join('\n');
+    assert.match(inEveryStep, /name: \$\{\{ inputs\.app \}\}-\$\{\{ inputs\.environment \}\}\n/);
+    assert.match(inEveryStep, /name: publish-record-\$\{\{ inputs\.app \}\}-\$\{\{ inputs\.environment \}\}\n/);
+    assert.match(inEveryStep, /--app "\$APP" --environment "\$TARGET_ENV"/);
+    assert.match(inEveryStep, /restore-build\/dist .*--branch=\$\{\{ inputs\.environment \}\} /);
+    assert.doesNotMatch(inEveryStep, /inputs\.environment == '(dev|staging)'/);
+  });
 
   it('restores only the Pages apps (Workers keep their wrangler rollback procedure)', () => {
     const options = /^ {6}app:\n(?: {8}.*\n)*? {8}options:\n((?: {10}- .*\n)+)/m.exec(restore);

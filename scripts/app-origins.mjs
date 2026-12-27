@@ -14,7 +14,7 @@
  * - 無ければ、dev は手元の dev サーバ (`http://localhost:<VERIFY_PORT | EDITOR_PORT | AUTHOR_PORT>`。`scripts/dev.mjs` が
  *   割り当てたポートに追従し、個別起動は既定の 5174 / 5173 / 5175)、build と preview は production の正規の origin
  *
- * 実行時に hostname から相手を推さない: e2e-staging は deployment ごとのハッシュ付きの URL を開くので、推した URL が当たらない。
+ * 実行時に hostname から相手を推さない: e2e-dev は deployment ごとのハッシュ付きの URL を開くので、推した URL が当たらない。
  *
  * 配信のチャンネルごとの URL もここに置く (#1103)。`production` は、beta の画面が出す安定版へのリンクにも使う (`stableAppUrl`。
  * beta のビルドの `VITE_*_URL` は beta 自身を指すので使えない)。`beta` は、beta 版の Release ノートが載せる (scripts/release.mjs)。

@@ -2,7 +2,7 @@ name: Deploy
 
 on:
   # release/** はメンテナンス期間の外の patch のブランチ (ADR-0055 の決定 6、#1106)。push と PR で test / check / e2e を走らせるが、
-  # staging へは出さない (publish-staging-* は main の ref だけ)
+  # staging と dev へは出さない (publish-staging-*・publish-dev-* は main の ref だけ)
   push:
     branches: [main, 'release/**']
   pull_request:
@@ -11,7 +11,7 @@ on:
   # beta (beta 形のタグ → beta 環境。#845) が、タグの ref を指定して起こす (`gh workflow run deploy.yml --ref <tag>`)。
   # 指定した ref にある定義で走るので、配信の定義はタグのコミットのものになる (release/* は自分のコードに合う定義を持つ。
   # #844)。タグの push では走らない。
-  # main の ref で起こすと staging へ出す。どちらも `apps` で公開するアプリを選べる (#1104。例:
+  # main の ref で起こすと staging と dev へ出す。どちらも `apps` で公開するアプリを選べる (#1104。例:
   # `gh workflow run deploy.yml --ref main -f apps=author`)
   workflow_dispatch:
     inputs:
@@ -22,7 +22,7 @@ on:
         default: editor,verify,author,workers
 
 # デフォルトは read-only。デプロイ等が必要な job は各 job の permissions で個別に昇格する
-# (publish-staging-* / publish-beta-* / publish-production-*)。リポジトリ設定は既に default_workflow_permissions: read だが、
+# (publish-staging-* / publish-dev-* / publish-beta-* / publish-production-*)。リポジトリ設定は既に default_workflow_permissions: read だが、
 # 将来の設定変更に対する防御として明示する。
 permissions:
   contents: read
@@ -47,7 +47,8 @@ concurrency:
 #                            空や知らない名前は落とす。#1104)
 #   publish-staging-<app>  — main の push か main の ref の workflow_dispatch で、選んだアプリを staging へ公開する
 #                            (<app> = workers・editor・verify・author。publish-app.yml を呼ぶ。Pages は --branch=staging)
-#   e2e-staging            — main の push で、publish-staging-{editor,verify,author} の Pages の URL をブラウザで round-trip する
+#   publish-dev-<app>      — 上と同じ条件で、editor・verify・author を dev へも公開する (staging から dev へ移すあいだ。#1532)
+#   e2e-dev                — main の push で、publish-dev-{editor,verify,author} の Pages の URL をブラウザで round-trip する
 #                            (packages/e2e の test:deployed。secrets を持たない。production には無い。#655)
 #   publish-beta-<app>     — beta 形のタグ (`v*-beta.N`) の ref の workflow_dispatch で、選んだアプリを beta 環境へ公開する
 #                            (release.yml の beta がタグを打った後に起こす。承認なし。Pages は --branch=beta。#845)
@@ -462,7 +463,7 @@ jobs:
           VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
           VITE_API_URL: ${{ vars.VITE_API_URL }}
           # 互いの origin。deploy-preview.yml が両方のプロジェクトへ --branch=pr-<N> で送ったときの alias
-          # (上の job のコメント)。editor のプロジェクトのホストは e2e-staging と同じ公開値
+          # (上の job のコメント)。editor のプロジェクトのホストは e2e-dev と同じ公開値
           VITE_VERIFY_URL: https://pr-${{ github.event.pull_request.number }}.${{ vars.CLOUDFLARE_VERIFY_PROJECT_NAME }}.pages.dev
           VITE_EDITOR_URL: https://pr-${{ github.event.pull_request.number }}.typedcode.pages.dev
           VITE_AUTHOR_URL: https://pr-${{ github.event.pull_request.number }}.${{ vars.CLOUDFLARE_AUTHOR_PROJECT_NAME }}.pages.dev
@@ -589,12 +590,56 @@ jobs:
     secrets: inherit
 
   # --------------------------------------------------------------------
-  # main push: staging へ公開した editor・verify・author の配信物をブラウザで round-trip する (#655)
+  # 開発版を `staging` から `dev` へ移すあいだ、同じコミットを dev の alias (dev.<project>.pages.dev) にも公開する (#1532)。
+  # Worker は 1 つのまま publish-staging-workers が出し、editor は両方ともその後に出す。
+  # --------------------------------------------------------------------
+  publish-dev-editor:
+    needs: [test, check, e2e, select-apps, publish-staging-workers]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && contains(needs.select-apps.outputs.apps, ',editor,')
+      && needs.test.result == 'success' && needs.check.result == 'success' && needs.e2e.result == 'success'
+      && (needs.publish-staging-workers.result == 'success' || needs.publish-staging-workers.result == 'skipped')
+    permissions:
+      contents: read
+      deployments: write
+    uses: ./.github/workflows/publish-app.yml
+    with:
+      app: editor
+      environment: dev
+    secrets: inherit
+
+  publish-dev-verify:
+    needs: [test, check, e2e, select-apps]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && contains(needs.select-apps.outputs.apps, ',verify,')
+    permissions:
+      contents: read
+      deployments: write
+    uses: ./.github/workflows/publish-app.yml
+    with:
+      app: verify
+      environment: dev
+    secrets: inherit
+
+  publish-dev-author:
+    needs: [test, check, e2e, select-apps]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && contains(needs.select-apps.outputs.apps, ',author,')
+    permissions:
+      contents: read
+      deployments: write
+    uses: ./.github/workflows/publish-app.yml
+    with:
+      app: author
+      environment: dev
+    secrets: inherit
+
+  # --------------------------------------------------------------------
+  # main push: dev へ公開した editor・verify・author の配信物をブラウザで round-trip する (#655)
   # 上の e2e は手元のサーバ (vite dev / 手元の dist + wrangler dev) が相手で、secrets を入れて build した
   # 配信物・本物の staging Worker・Cloudflare の配信 (ヘッダ・CORS) の組み合わせは通らない。ここで
   # この run で公開した Pages の URL に対して packages/e2e の test:deployed (tests/deployed.spec.ts) を走らせる。
   # main の push では全アプリを公開するので、3 つの publish job が揃う。アプリを選んで出す workflow_dispatch では走らせない。
-  # staging は Turnstile の公開テストキーで動くので headless で通る (ADR-0049)。production には付けない。
+  # 開発版は Turnstile の公開テストキーで動くので headless で通る (ADR-0049)。production には付けない。
   #
   # secrets も environment も使わない (相手は公開の URL で、検証は手元の verify-cli と、同じ run で公開した verify)。
   # npm run setup -w @typedcode/e2e は呼ばない: 手元の workers を起こさないので .dev.vars も E2E の署名鍵も
@@ -602,8 +647,8 @@ jobs:
   # (scripts/ensure-local-keys.mjs) が .example から作る。E2E の鍵を verifier に足さないので、
   # staging の鍵 (registry.ts) でしか通らない状態のまま検証できる。
   # --------------------------------------------------------------------
-  e2e-staging:
-    needs: [publish-staging-editor, publish-staging-verify, publish-staging-author]
+  e2e-dev:
+    needs: [publish-dev-editor, publish-dev-verify, publish-dev-author]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -641,28 +686,28 @@ jobs:
           sudo "$(command -v node)" scripts/drop-apt-sources.mjs
           npx playwright install --with-deps chromium
 
-      # URL は publish-staging-{editor,verify,author} が出した deployment の label から組み立てる (label だけを渡す理由は
+      # URL は publish-dev-{editor,verify,author} が出した deployment の label から組み立てる (label だけを渡す理由は
       # publish-app.yml の outputs のコメント)。editor の Pages のプロジェクトのホストは docs と同じ公開値、
       # verify と author のホストは variable のプロジェクト名から組む (#857 / #858)。
-      - name: Run deployed E2E against this staging deploy
+      - name: Run deployed E2E against this dev deploy
         env:
-          DEPLOYMENT_LABEL: ${{ needs.publish-staging-editor.outputs.pages-deployment-label }}
-          VERIFY_DEPLOYMENT_LABEL: ${{ needs.publish-staging-verify.outputs.pages-deployment-label }}
-          AUTHOR_DEPLOYMENT_LABEL: ${{ needs.publish-staging-author.outputs.pages-deployment-label }}
+          DEPLOYMENT_LABEL: ${{ needs.publish-dev-editor.outputs.pages-deployment-label }}
+          VERIFY_DEPLOYMENT_LABEL: ${{ needs.publish-dev-verify.outputs.pages-deployment-label }}
+          AUTHOR_DEPLOYMENT_LABEL: ${{ needs.publish-dev-author.outputs.pages-deployment-label }}
           PAGES_HOST: typedcode.pages.dev
           VERIFY_PROJECT: ${{ vars.CLOUDFLARE_VERIFY_PROJECT_NAME }}
           AUTHOR_PROJECT: ${{ vars.CLOUDFLARE_AUTHOR_PROJECT_NAME }}
         run: |
           if [ -z "$DEPLOYMENT_LABEL" ]; then
-            echo "::error::publish-staging-editor が editor の Pages の deployment の label を出していない (deployment-url を取り出せなかった)"
+            echo "::error::publish-dev-editor が editor の Pages の deployment の label を出していない (deployment-url を取り出せなかった)"
             exit 1
           fi
           if [ -z "$VERIFY_DEPLOYMENT_LABEL" ] || [ -z "$VERIFY_PROJECT" ]; then
-            echo "::error::verify の Pages の deployment の URL を組めない (publish-staging-verify が label を出していないか、variable CLOUDFLARE_VERIFY_PROJECT_NAME が空)"
+            echo "::error::verify の Pages の deployment の URL を組めない (publish-dev-verify が label を出していないか、variable CLOUDFLARE_VERIFY_PROJECT_NAME が空)"
             exit 1
           fi
           if [ -z "$AUTHOR_DEPLOYMENT_LABEL" ] || [ -z "$AUTHOR_PROJECT" ]; then
-            echo "::error::author の Pages の deployment の URL を組めない (publish-staging-author が label を出していないか、variable CLOUDFLARE_AUTHOR_PROJECT_NAME が空)"
+            echo "::error::author の Pages の deployment の URL を組めない (publish-dev-author が label を出していないか、variable CLOUDFLARE_AUTHOR_PROJECT_NAME が空)"
             exit 1
           fi
           export E2E_DEPLOYED_URL="https://${DEPLOYMENT_LABEL}.${PAGES_HOST}"
@@ -677,7 +722,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report-staging
+          name: playwright-report-dev
           path: |
             packages/e2e/playwright-report/
             packages/e2e/test-results/

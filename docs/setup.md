@@ -343,6 +343,10 @@ gh variable set VITE_TURNSTILE_SITE_KEY --env preview --body '1x0000000000000000
 
 - **Deployment branches and tags** → **Selected branches and tags** で `main` だけを許す。使うのは main の ref の `publish-staging-*` (publish-app.yml) と `restore.yml` (保存済みの成果物への復旧。#1105)、default branch (main) の ref で動く `deploy-preview.yml` だけ。絞らないと、任意のブランチに workflow を足して push すれば `environment: staging` 経由でトークンを取り出せる (#582)
 
+#### Environment `dev` (承認不要、main push で自動デプロイ。開発版を `staging` から移す先。#1532)
+- Secrets と **Deployment branches and tags** は、上の `staging` と同じ (`CLOUDFLARE_API_TOKEN` は新しく作る。既存のトークンの Roll は、`staging` で使っている値を無効にするので使わない)。`VITE_API_URL` も同じ staging Worker を指す (Worker は 1 つ)
+- 使うのは main の ref の `publish-dev-*` (publish-app.yml) と `restore.yml` だけ
+
 #### Environment `beta` (承認不要、beta 形のタグ `v*-beta.N` の ref の `workflow_dispatch` でのみ動作。#845)
 - Secrets:
 
@@ -413,6 +417,7 @@ npx wrangler pages project create <author のプロジェクト名> --production
 | production | `https://typedcode.dev` (カスタムドメイン) | `https://verify.typedcode.dev` (カスタムドメイン) | `https://author.typedcode.dev` (カスタムドメイン) |
 | beta | `https://beta.typedcode.dev` (カスタムドメイン) | `https://verify-beta.typedcode.dev` (カスタムドメイン) | `https://author-beta.typedcode.dev` (カスタムドメイン) |
 | staging | `https://staging.<editor のプロジェクト>.pages.dev` | `https://staging.<verify のプロジェクト>.pages.dev` | `https://staging.<author のプロジェクト>.pages.dev` |
+| dev | `https://dev.<editor のプロジェクト>.pages.dev` | `https://dev.<verify のプロジェクト>.pages.dev` | `https://dev.<author のプロジェクト>.pages.dev` |
 | PR の preview | `https://pr-<PR 番号>.<editor のプロジェクト>.pages.dev` | `https://pr-<PR 番号>.<verify のプロジェクト>.pages.dev` | `https://pr-<PR 番号>.<author のプロジェクト>.pages.dev` |
 
 - production の verify の正規の入口は `https://verify.typedcode.dev`、author は `https://author.typedcode.dev`。ダッシュボードの Workers & Pages → それぞれのプロジェクト → **Custom domains** で足す。**分けた最初の正式版を production へ出す前に**済ませる (editor の `https://typedcode.dev/verify` と `/author`・`/author.html` は、そのビルドからここへ 302 で転送する)
@@ -545,13 +550,14 @@ GitHub Actions タブで:
 
 - ✓ `test` / `check` / `e2e`
 - ✓ `select-apps` と `publish-staging-workers` / `publish-staging-editor` / `publish-staging-verify` / `publish-staging-author` (Workers staging + editor・verify・author の Pages の staging エイリアス。アプリごとの job)
-- ✓ `e2e-staging`
+- ✓ `publish-dev-editor` / `publish-dev-verify` / `publish-dev-author` (同じ 3 つの dev エイリアス)
+- ✓ `e2e-dev`
 - ⊘ `build-preview` (skipped, push event のため。`Deploy Preview` workflow も PR の run ではないので skipped)
 - ⊘ `publish-beta-*` / `nightly-gate` / `release-gate` / `publish-production-*` (skipped, タグの ref の `workflow_dispatch` ではないため)
 
 すべて green なら、本番リリースは正式版の昇格 (`gh workflow run release.yml -f action=promote -f beta_tag=<beta タグ>`) か patch (`-f action=patch -f branch=release/A.B`) で、タグの ref の Deploy の run が承認待ちになります (手順は [CONTRIBUTING.md](../CONTRIBUTING.md)「リリース」「本番緊急修正」)。
 
-beta は、次の beta 版 (`gh workflow run release.yml`。既定の `action` が `beta`) が起こす Deploy の run で確かめます。`publish-beta-workers` / `publish-beta-editor` / `publish-beta-verify` / `publish-beta-author` が緑になり、`publish-staging-*` と `publish-production-*` が skipped なら設定できています。
+beta は、次の beta 版 (`gh workflow run release.yml`。既定の `action` が `beta`) が起こす Deploy の run で確かめます。`publish-beta-workers` / `publish-beta-editor` / `publish-beta-verify` / `publish-beta-author` が緑になり、`publish-staging-*`・`publish-dev-*`・`publish-production-*` が skipped なら設定できています。
 
 ## トラブルシューティング (CI)
 
