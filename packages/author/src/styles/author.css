@@ -19,6 +19,7 @@
 @import "@typedcode/app-ui/styles/components/_problem-panel.css";
 @import "@typedcode/app-ui/styles/components/_external-text-drop.css";
 @import "@typedcode/app-ui/styles/components/_file-tree.css";
+@import "@typedcode/app-ui/styles/components/_context-menu.css";
 
 * {
   box-sizing: border-box;
@@ -284,7 +285,42 @@ body {
 .author-explorer-item.missing {
   color: var(--text-secondary);
   text-decoration: line-through;
+}
+.author-explorer-item[hidden] {
+  display: none;
+}
+/* 行の中での名前の変更 (#1508) */
+.author-explorer-item.author-inline-edit {
+  position: relative;
   cursor: default;
+}
+.author-inline-input {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  padding: 0 3px;
+  background: var(--bg-input);
+  border: 1px solid var(--focus-border);
+  color: var(--text-primary);
+  font: inherit;
+  outline: none;
+}
+.author-inline-input[aria-invalid="true"] {
+  border-color: var(--accent-danger);
+}
+.author-inline-error {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  left: 12px;
+  right: 12px;
+  margin: 0;
+  padding: 4px 6px;
+  background: var(--bg-primary);
+  border: 1px solid var(--accent-danger);
+  color: var(--accent-danger);
+  font-size: 12px;
+  line-height: 1.4;
 }
 .author-explorer-item i.author-explorer-missing,
 .author-explorer-item[data-role="invalid"] i {
@@ -406,6 +442,33 @@ body {
 .author-notice-error {
   color: var(--accent-danger);
   white-space: normal;
+}
+.author-notice-action {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--link-text);
+  font: inherit;
+  cursor: pointer;
+}
+.author-notice-action:hover {
+  text-decoration: underline;
+}
+/* 削除の確認 (#1508) */
+.author-delete-files {
+  max-height: 40vh;
+  overflow-y: auto;
+  margin: 0 0 var(--spacing-sm);
+  padding: 0;
+  list-style: none;
+}
+.author-delete-files li {
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+.author-delete-note {
+  margin: 2px 0 2px 20px;
+  font-size: 12px;
 }
 .author-pane-btn {
   display: inline-flex;

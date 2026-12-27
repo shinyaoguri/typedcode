@@ -11,6 +11,8 @@
  * - **問題の操作**: 問題を作る、要素 (初期コード・ヒント・解答例・ケース) を新しいファイルで足す、既存のファイルを割り当てる。
  *   問題定義の書き戻しは「ディスクの今の定義を読む → 差分を当てる → その場で保存」で行い、未保存の編集として溜めない。
  *   その定義を文書として開いていて未保存の編集があるときは、書かずに `definition-dirty` を返す
+ * - **ファイルの操作** (#1508): 改名・移動・削除・要素の取り外しと、その取り消し。手順と失敗したときの戻し方は
+ *   `fileOperations.ts`。動いた・消えた文書は `moved` / `removed` の変更で知らせ、画面がタブを付け替える
  *
  * パスは教材フォルダの根からの相対 POSIX パス。macOS や同期フォルダでは `listFiles` が濁点を分解した形 (NFD) で
  * 返すことがあるので、**参照と一覧の突き合わせは NFC にそろえて比べ**、ファイルに書く綴りとフォルダの API に渡すパスは
@@ -36,6 +38,7 @@ import {
   type ProblemDefinitionPatch,
   updateProblemDefinitionText,
 } from './definitions.js';
+import { type DefinitionEdit, type FileMove, WorkspaceFileOperations, writeFailure } from './fileOperations.js';
 import {
   buildExamBundleProblems,
   type ExamBundleBuildResult,
@@ -43,7 +46,7 @@ import {
   type ExamGap,
   type WorkspaceIssue,
 } from './examBundle.js';
-import type { FolderFileChange, FolderWriteResult, WriteTextOptions } from './materialFolder.js';
+import type { FolderFileChange, FolderRemoveResult, FolderWriteResult, WriteTextOptions } from './materialFolder.js';
 import {
   problemIdFromPath,
   type ReferenceRejection,
@@ -60,6 +63,7 @@ export interface WorkspaceFolder extends WorkspaceReader {
   changeSinceRead(path: string): Promise<FolderFileChange>;
   writeText(path: string, text: string, options?: WriteTextOptions): Promise<FolderWriteResult>;
   createFile(path: string, content?: string | Uint8Array): Promise<FolderWriteResult>;
+  removeFile(path: string): Promise<FolderRemoveResult>;
 }
 
 export const PROBLEM_DEFINITION_SUFFIX = '.problem.yaml';
@@ -154,9 +158,19 @@ export type WorkspaceOpError =
   | { readonly kind: 'definition-invalid'; readonly path: string; readonly issues: readonly DefinitionIssue[] }
   /** 初期コード・ケースが既にある、または同じファイルが既にその役割に入っている */
   | { readonly kind: 'already-assigned'; readonly role: AddableRole; readonly path: string }
+  /** 要素が問題定義に無い、または外せない (本文) */
+  | { readonly kind: 'unknown-part'; readonly reference: string }
   /** 割り当てるファイルがフォルダに無い */
   | { readonly kind: 'missing-file'; readonly path: string }
   | { readonly kind: 'read-failed'; readonly path: string; readonly cause: unknown }
+  /** 未保存の編集があるファイルが、画面の外でも変わっている (先に保存して、どちらを残すか選ぶ) */
+  | { readonly kind: 'changed-outside'; readonly path: string }
+  /** 新しい名前では作れたが、古いファイルを消せなかった */
+  | { readonly kind: 'old-remains'; readonly path: string; readonly to: string; readonly cause: unknown }
+  | { readonly kind: 'delete-failed'; readonly path: string; readonly cause: unknown }
+  | { readonly kind: 'nothing-to-undo' }
+  /** 消したファイルは戻したが、定義が後から変わっていて、参照を戻せなかった */
+  | { readonly kind: 'undo-reference'; readonly path: string }
   /** 書き込みが競合・失敗した (結果をそのまま持つ) */
   | {
       readonly kind: 'write-failed';
@@ -187,7 +201,11 @@ export type ExamExportResult =
 export type WorkspaceChange =
   | { readonly kind: 'index' }
   /** 文書のテキスト・保存済みのテキストが変わった (開いた・閉じたも含む) */
-  | { readonly kind: 'document'; readonly path: string };
+  | { readonly kind: 'document'; readonly path: string }
+  /** ファイルの名前・場所を画面から変えた (#1508)。開いていないファイルでも知らせる */
+  | { readonly kind: 'moved'; readonly from: string; readonly to: string }
+  /** ファイルを画面から消した (#1508)。開いていないファイルでも知らせる */
+  | { readonly kind: 'removed'; readonly path: string };
 
 interface DocumentRecord {
   path: string;
@@ -245,10 +263,33 @@ function fail(error: WorkspaceOpError): WorkspaceOpResult {
   return { ok: false, error };
 }
 
-function writeFailure(result: FolderWriteResult): WorkspaceOpError | null {
-  if (result.status === 'saved') return null;
-  if (result.status === 'conflict' && result.reason === 'exists') return { kind: 'exists', path: result.path };
-  return { kind: 'write-failed', result };
+/** 役割の参照から `reference` を外すか、`next` に差し替える差分。外せない (本文)・見つからないなら null */
+function referencePatch(
+  definition: ProblemDefinition,
+  { role, reference }: PartReference,
+  next?: string
+): ProblemDefinitionPatch | null {
+  switch (role) {
+    case 'statement':
+      return definition.statement === reference && next !== undefined ? { statement: next } : null;
+    case 'starter':
+    case 'cases':
+      return definition[role] === reference ? { [role]: next } : null;
+    default: {
+      const key = role === 'hint' ? 'hints' : role === 'solution' ? 'solutions' : 'materials';
+      const current = definition[key] ?? [];
+      const at = current.indexOf(reference);
+      return at === -1
+        ? null
+        : { [key]: current.flatMap((item, i) => (i !== at ? [item] : next === undefined ? [] : [next])) };
+    }
+  }
+}
+
+/** 要素を新しいファイルで作るときの中身。ケースは空のケースファイル、それ以外は空 */
+function newPartContent(role: ProblemPartRole): string {
+  const cases = role === 'cases' ? createCasesDefinitionText([]) : null;
+  return cases?.ok ? cases.text : '';
 }
 
 export class AuthorWorkspace {
@@ -261,8 +302,24 @@ export class AuthorWorkspace {
   /** 一覧の綴り → 文書 */
   private readonly docs = new Map<string, DocumentRecord>();
   private readonly listeners = new Set<(change: WorkspaceChange) => void>();
+  private readonly files: WorkspaceFileOperations;
 
-  constructor(private readonly folder: WorkspaceFolder) {}
+  constructor(private readonly folder: WorkspaceFolder) {
+    this.files = new WorkspaceFileOperations({
+      folder,
+      index: () => this.currentIndex,
+      refresh: () => this.refresh(),
+      listedPath: (path) => this.listedPath(path),
+      definitionText: (path) => this.definitionText(path),
+      document: (path) => this.document(path),
+      definitionWritten: (path, text) => this.adoptSavedText(path, text),
+      documentMoved: (from, to, text) => this.moveDocument(from, to, text),
+      documentRemoved: (path) => {
+        this.docs.delete(path);
+        this.emit({ kind: 'removed', path });
+      },
+    });
+  }
 
   get folderName(): string {
     return this.folder.name;
@@ -680,13 +737,7 @@ export class AuthorWorkspace {
     const found = this.listedPath(target);
     if (found !== undefined) return fail({ kind: 'exists', path: found });
 
-    let content = '';
-    if (role === 'cases') {
-      const cases = createCasesDefinitionText([]);
-      if (!cases.ok) return fail({ kind: 'definition-invalid', path: target, issues: cases.issues });
-      content = cases.text;
-    }
-    const created = await this.folder.createFile(target, content);
+    const created = await this.folder.createFile(target, newPartContent(role));
     const createdError = writeFailure(created);
     if (createdError) return fail(createdError);
 
@@ -718,6 +769,113 @@ export class AuthorWorkspace {
     const reference = relativeWorkspaceReference(context.value.path, target);
     const written = await this.writeDefinition(context.value, role, reference);
     return written.ok ? { ok: true, path: target } : written;
+  }
+
+  /** 問題の表示名を変える。空なら `title` を消す (一覧には `id` が出る)。`id` は変えない (ADR-0051 の決定 3) */
+  async setTitle(problemPath: string, title: string): Promise<WorkspaceOpResult> {
+    const context = await this.definitionContext(problemPath);
+    if (!context.ok) return context;
+    return this.writePatch(context.value, { title: title.trim() || undefined });
+  }
+
+  // ==========================================================================
+  // ファイルの操作 (#1508)
+  // ==========================================================================
+
+  /**
+   * 同じフォルダの中でファイルの名前を変え、参照している定義も直す。定義ファイルの接尾辞が無ければ足す (外れると一覧から
+   * 消えるため)
+   */
+  async renameFile(path: string, name: string): Promise<WorkspaceOpResult> {
+    let next = name.trim();
+    const suffix = [PROBLEM_DEFINITION_SUFFIX, EXAM_DEFINITION_SUFFIX].find((end) => path.endsWith(end));
+    if (suffix && !next.endsWith(suffix) && next !== '') next += suffix;
+    if (next.includes('/') || !isUsablePath(next) || next === suffix) return fail({ kind: 'invalid-name', name });
+    return this.moveFiles([{ from: path, to: `${path.slice(0, path.lastIndexOf('/') + 1)}${next}` }]);
+  }
+
+  moveFiles(moves: readonly FileMove[]): Promise<WorkspaceOpResult> {
+    return this.files.move(moves);
+  }
+
+  /** ファイルを消す。`part` があれば、その問題の参照も外す (他の定義の参照はそのまま残り、欠損として出る) */
+  async deleteFiles(paths: readonly string[], part?: PartReference): Promise<WorkspaceOpResult> {
+    const edits: DefinitionEdit[] = [];
+    if (part) {
+      const edit = await this.detachEdit(part);
+      if (!edit.ok) return edit;
+      edits.push(edit.value);
+    }
+    return this.files.remove(paths, edits);
+  }
+
+  /** 要素を問題から外す (ファイルは残す)。本文は外せない */
+  detachPart(part: PartReference): Promise<WorkspaceOpResult> {
+    return this.deleteFiles([], part);
+  }
+
+  /** 要素の参照先を、フォルダに在る別のファイルに替える */
+  async replacePart(part: PartReference, targetPath: string): Promise<WorkspaceOpResult> {
+    const context = await this.definitionContext(part.problem);
+    if (!context.ok) return context;
+    const target = this.listedPath(targetPath);
+    if (target === undefined) return fail({ kind: 'missing-file', path: targetPath });
+    const next = relativeWorkspaceReference(context.value.path, target);
+    const patch = referencePatch(context.value.definition, part, next);
+    if (!patch) return fail({ kind: 'unknown-part', reference: part.reference });
+    const written = await this.writePatch(context.value, patch);
+    return written.ok ? { ok: true, path: target } : written;
+  }
+
+  /** 参照先の無い要素のファイルを、参照の綴りのまま作る */
+  async createMissingPart(part: PartReference): Promise<WorkspaceOpResult> {
+    const resolved = resolveWorkspaceReference(part.problem, part.reference);
+    if (!resolved.ok || !isUsablePath(resolved.path)) return fail({ kind: 'invalid-name', name: part.reference });
+    const error = writeFailure(await this.folder.createFile(resolved.path, newPartContent(part.role)));
+    await this.refresh();
+    return error ? fail(error) : { ok: true, path: resolved.path };
+  }
+
+  /** 取り消せる削除・取り外しがあるか */
+  get canUndoDelete(): boolean {
+    return this.files.canUndo;
+  }
+
+  undoDelete(): Promise<WorkspaceOpResult> {
+    return this.files.undo();
+  }
+
+  private async detachEdit(
+    part: PartReference
+  ): Promise<{ ok: true; value: DefinitionEdit } | { ok: false; error: WorkspaceOpError }> {
+    const context = await this.definitionContext(part.problem);
+    if (!context.ok) return context;
+    const { path, text, definition } = context.value;
+    const patch = referencePatch(definition, part);
+    if (!patch) return { ok: false, error: { kind: 'unknown-part', reference: part.reference } };
+    const updated = updateProblemDefinitionText(text, patch);
+    if (!updated.ok) return { ok: false, error: { kind: 'definition-invalid', path, issues: updated.issues } };
+    return { ok: true, value: { path, before: text, after: updated.text } };
+  }
+
+  private moveDocument(from: string, to: string, text: string | undefined): void {
+    const record = this.docs.get(from);
+    if (record) {
+      this.docs.delete(from);
+      record.path = to;
+      this.docs.set(to, record);
+    }
+    this.emit({ kind: 'moved', from, to });
+    if (text !== undefined) this.adoptSavedText(to, text);
+  }
+
+  /** 定義をフォルダに書いたあと、開いている文書を合わせる。書いている間に打たれた分は、未保存として残す */
+  private adoptSavedText(path: string, text: string): void {
+    const record = this.docs.get(path);
+    if (!record) return;
+    if (record.text === record.savedText) record.text = text;
+    record.savedText = text;
+    this.emit({ kind: 'document', path });
   }
 
   private checkCapacity(context: DefinitionContext, role: AddableRole): WorkspaceOpError | null {
@@ -755,8 +913,8 @@ export class AuthorWorkspace {
     return record !== undefined && record.text !== record.savedText;
   }
 
-  /** 問題定義に参照を 1 つ足して保存する。開いている定義の文書も新しい内容に合わせる */
-  private async writeDefinition(
+  /** 問題定義に参照を 1 つ足して保存する */
+  private writeDefinition(
     context: DefinitionContext,
     role: AddableRole,
     reference: string
@@ -770,6 +928,11 @@ export class AuthorWorkspace {
           : role === 'hint'
             ? { hints: [...definition.hints, reference] }
             : { solutions: [...definition.solutions, reference] };
+    return this.writePatch(context, patch);
+  }
+
+  /** 問題定義に差分を当てて保存する。開いている定義の文書も新しい内容に合わせる */
+  private async writePatch(context: DefinitionContext, patch: ProblemDefinitionPatch): Promise<WorkspaceOpResult> {
     const updated = updateProblemDefinitionText(context.text, patch);
     if (!updated.ok) return fail({ kind: 'definition-invalid', path: context.path, issues: updated.issues });
     // 読んでから書くまでの間に定義の文書が編集されていたら書かない
@@ -777,15 +940,19 @@ export class AuthorWorkspace {
     const result = await this.folder.writeText(context.path, updated.text);
     const error = writeFailure(result);
     if (error) return fail(error);
-    const record = this.docs.get(context.path);
-    if (record && record.text === record.savedText) {
-      record.savedText = updated.text;
-      record.text = updated.text;
-      this.emit({ kind: 'document', path: record.path });
-    }
+    this.adoptSavedText(context.path, updated.text);
     await this.refresh();
     return { ok: true, path: context.path };
   }
+}
+
+/** 問題の要素 1 つ (問題定義に書かれた参照) */
+export interface PartReference {
+  /** 問題定義のパス */
+  readonly problem: string;
+  readonly role: ProblemPartRole;
+  /** 定義ファイルに書かれたままの参照 */
+  readonly reference: string;
 }
 
 interface DefinitionContext {

@@ -141,6 +141,17 @@ export class WorkspaceChecks implements CheckRecorder {
         void this.sync();
         return;
       }
+      // 動いた・消えたファイルの控えを捨てる (後で同じ名前のファイルができても、前の内容で比べない)。続けて索引が変わる
+      if (change.kind === 'removed') {
+        this.contents.forget(change.path);
+        return;
+      }
+      if (change.kind === 'moved') {
+        this.contents.forget(change.from);
+        this.contents.forget(change.to);
+        this.moveRecords(change.from, change.to);
+        return;
+      }
       this.contents.noteDocument(change.path);
       this.update();
       this.scheduleExams();
@@ -240,6 +251,15 @@ export class WorkspaceChecks implements CheckRecorder {
     this.running.delete(problemPath);
     this.records.set(problemPath, record);
     this.update();
+  }
+
+  /** 確かめた結果を、新しいパスに付け替える (名前を変えただけで、確かめ直しにしない) */
+  private moveRecords(from: string, to: string): void {
+    for (const [problem, record] of [...this.records]) {
+      const contents = new Map([...record.contents].map(([path, content]) => [path === from ? to : path, content]));
+      if (problem === from) this.records.delete(problem);
+      this.records.set(problem === from ? to : problem, { ...record, contents });
+    }
   }
 
   /** `examsChanged` = 試験定義ごとの理由が変わった (問題ごとの指摘と重なると、`findings` には現れない) */

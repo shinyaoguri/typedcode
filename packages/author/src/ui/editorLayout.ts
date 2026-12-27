@@ -109,6 +109,19 @@ export class EditorLayout {
     }
   }
 
+  /** 文書のパスが変わった: タブの位置・アクティブ・選んだ表示を保って付け替える */
+  rename(from: string, to: string): void {
+    for (const group of this.groups) {
+      const at = group.tabs.indexOf(from);
+      if (at === -1) continue;
+      group.tabs[at] = to;
+      if (group.active === from) group.active = to;
+      const view = group.views.get(from);
+      group.views.delete(from);
+      if (view !== undefined) group.views.set(to, view);
+    }
+  }
+
   /** すべての群から文書を外す */
   remove(path: string): void {
     for (let i = this.groups.length - 1; i >= 0; i--) this.close(path, i as GroupIndex);

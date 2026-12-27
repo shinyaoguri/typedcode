@@ -58,7 +58,9 @@ export class ExportCenter {
     this.workspace = workspace;
     this.selected = null;
     this.view.clearError();
-    this.unsubscribe = workspace.onChange(({ kind }) => {
+    this.unsubscribe = workspace.onChange((change) => {
+      const { kind } = change;
+      if (change.kind === 'moved' && change.from === this.selected) this.selected = change.to;
       const dirty = workspace.dirtyCount() > 0;
       if (kind === 'document' && (dirty || this.wasDirty)) this.view.clearError();
       this.wasDirty = dirty;

@@ -631,6 +631,18 @@ const SHOTS = [
     file: '84-author-missing-file.png',
     caption: '作問画面: 開いている本文のファイルが、画面の外で消えたところ。タブに取り消し線が付く (#1510)',
   },
+  {
+    file: '85-author-file-menu.png',
+    caption: '作問画面: 問題の行を右クリックしたところ (#1508)',
+  },
+  {
+    file: '86-author-rename.png',
+    caption: '作問画面: 解答例のファイル名を行の中で変えていて、同じ名前のファイルがあるところ (#1508)',
+  },
+  {
+    file: '87-author-delete.png',
+    caption: '作問画面: 問題の削除の確認。消えるファイルと、使っている試験が出る (#1508)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -795,6 +807,32 @@ async function shootAuthorMissingFile(page: Page, file: ShotFile): Promise<void>
   await expect(explorerItem(page, 'p1.md', 'statement')).toHaveAttribute('data-missing', 'true');
   await page.mouse.move(640, 5);
   await page.screenshot({ path: out(file), animations: 'disabled' });
+}
+
+/** /author のファイルの操作 (行のメニュー・その場の改名・削除の確認) を撮る (#1508)。base には操作が無いので撮れない */
+async function shootAuthorFileOperations(page: Page, files: readonly [ShotFile, ShotFile, ShotFile]): Promise<void> {
+  await openAuthorFolder(page, 'shots-material-1508', {
+    ...TWO_PROBLEMS,
+    '中間.exam.yaml': 'format: tc-exam/1\nexamId: m\nkind: exam\nlanguages: [c]\nproblems: [p1.problem.yaml]\n',
+  });
+  const problem = explorerItem(page, 'p1.problem.yaml');
+  await problem.click({ button: 'right' });
+  await expect(page.locator('[data-menu="explorer"]')).toBeVisible();
+  await page.screenshot({ path: out(files[0]), animations: 'disabled' });
+  await page.keyboard.press('Escape');
+
+  await explorerItem(page, 'p1-解答.c', 'solution').focus();
+  await page.keyboard.press('F2');
+  await page.locator('[data-inline-edit]').fill('p2.md');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-inline-error]')).toBeVisible();
+  await page.screenshot({ path: out(files[1]), animations: 'disabled' });
+  await page.keyboard.press('Escape');
+
+  await problem.focus();
+  await page.keyboard.press('Delete');
+  await expect(page.locator('[data-dialog="delete-files"]')).toBeVisible();
+  await page.screenshot({ path: out(files[2]), animations: 'disabled' });
 }
 
 /**
@@ -1662,6 +1700,11 @@ test.describe('見た目・動きの証跡 @shots', () => {
   // 84 (#1510): 開いているファイルが画面の外で消えたときのタブ
   test('/author の消えたファイルのタブを撮る @shots', async ({ page }) => {
     await shootAuthorMissingFile(page, '84-author-missing-file.png');
+  });
+
+  // 85〜87 (#1508): 行のメニュー・その場の改名・削除の確認
+  test('/author のファイルの操作を撮る @shots', async ({ page }) => {
+    await shootAuthorFileOperations(page, ['85-author-file-menu.png', '86-author-rename.png', '87-author-delete.png']);
   });
 
   test('/author の実行系を読み込めなかったときの表示を撮る @shots', async ({ page }) => {

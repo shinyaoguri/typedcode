@@ -685,13 +685,25 @@ function setKey(doc: Document, map: YAMLMap, key: string, value: unknown): void 
   pair.value = doc.createNode(value);
 }
 
-/** 列を `values` の並びに作り直す。同じ値の既存の項目節点は (コメントごと) 使い回す。 */
+/**
+ * 列を `values` の並びに作り直す。同じ値の既存の項目節点は (コメントごと) 使い回す。長さが同じなら、値だけが変わった項目も
+ * 同じ位置の節点を使う (参照先の改名で、その行のコメントを失わない。#1508)
+ */
 function rebuildSeq(doc: Document, old: YAMLSeq | undefined, values: readonly unknown[]): YAMLSeq {
   const seq = old ?? new YAMLSeq();
-  const pool = [...(old?.items ?? [])];
-  seq.items = values.map((value) => {
+  const original = [...(old?.items ?? [])];
+  const pool = [...original];
+  seq.items = values.map((value, at) => {
     const index = pool.findIndex((item) => isScalar(item) && item.value === value);
-    if (index === -1) return doc.createNode(value);
+    if (index === -1) {
+      const same = original[at];
+      const replaced =
+        original.length === values.length && isScalar(same) && !values.includes(same.value) && pool.includes(same);
+      if (!replaced) return doc.createNode(value);
+      pool.splice(pool.indexOf(same), 1);
+      same.value = value;
+      return same;
+    }
     const [reused] = pool.splice(index, 1);
     return reused;
   });

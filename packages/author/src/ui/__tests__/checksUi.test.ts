@@ -127,6 +127,10 @@ describe('ExplorerView check states', () => {
       onAddPart: noop,
       onAssignPart: noop,
       onVerify: noop,
+      onMenu: noop,
+      onRename: noop,
+      onDelete: noop,
+      onUndoDelete: noop,
       onCopyProblem: noop,
     });
     document.body.append(view.element);
