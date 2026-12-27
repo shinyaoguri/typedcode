@@ -448,7 +448,7 @@ jobs:
             const lines = [MARKER, `<!-- visual-evidence-data: ${data} -->`, '## 見た目の証跡 (before / after)', ''];
             if (rateLimited) {
               lines.push(
-                `> **Gyazo の 1 日の上限に達したので、画像を最後まで上げられていない。** 時間をおいて (上限は 1 日単位)、[撮影の run](${runUrl}) の \`publish\` の job だけをやり直す。`,
+                `> **Gyazo の要求の上限 (HTTP 429) に達したので、画像を最後まで上げられていない。** 時間をおいて (公式の文書では 1 日単位の上限)、[撮影の run](${runUrl}) の \`publish\` の job だけをやり直す。`,
                 '> 撮影の成果物が消えていたら (保存は 7 日)、run の全体をやり直す。',
                 '',
               );

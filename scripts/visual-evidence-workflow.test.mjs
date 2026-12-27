@@ -188,7 +188,7 @@ describe('publish', () => {
       limitAfter: 2,
     });
     assert.deepEqual(uploads, ['a.png', 'a.png', 'b.png']);
-    assert.match(written[0].body, /Gyazo の 1 日の上限に達した[^\n]*actions\/runs\/1\)[^\n]*`publish`/);
+    assert.match(written[0].body, /Gyazo の要求の上限 \(HTTP 429\) に達した[^\n]*actions\/runs\/1\)[^\n]*`publish`/);
     assert.equal(judge(written[0], 'a.png').verdict, 'captured');
     assert.match(judge(written[0], 'b.png').capture.problems[0].reason, /画像を上げられなかった/);
     assert.match(judge(written[0], 'same.png').capture.problems[0].reason, /同じ画像/);
