@@ -23,6 +23,7 @@ export interface HostedClangExecutor extends ILanguageExecutor {
   isRuntimeCorrupted(): boolean;
   readonly clangBundle: Uint8Array | null;
   useClangBundle(bytes: Uint8Array): void;
+  requireSelfCheck(): void;
 }
 
 /** Worker の global (`self`) のうち、host が使う面 */
@@ -58,7 +59,9 @@ export function startClangWorkerHost(
       return;
     }
     executor = createExecutor(request.language);
+    // 動作確認 (#1531) は、このページで初めて取得したコンパイラにだけする (停止の後の作り直しの待ちを増やさない)
     if (request.clangBundle) executor.useClangBundle(request.clangBundle);
+    else executor.requireSelfCheck();
     try {
       await executor.initialize((progress) => post({ type: 'init-progress', progress }));
     } catch (error) {

@@ -39,6 +39,7 @@ function fakeHostedExecutor(result: ExecutionResult = done) {
     dispose: () => {},
     clangBundle: new Uint8Array([1]),
     useClangBundle: () => {},
+    requireSelfCheck: () => {},
   };
   return { executor, received };
 }

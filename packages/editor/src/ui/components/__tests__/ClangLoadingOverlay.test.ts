@@ -129,6 +129,58 @@ describe('ClangLoadingOverlay (#1069)', () => {
     expect($('#clang-progress-bar').hasAttribute('data-indeterminate')).toBe(true);
   });
 
+  const steps = () =>
+    [...document.querySelectorAll('#clang-steps > li')].map((step) => [
+      step.getAttribute('data-step'),
+      step.getAttribute('data-step-state'),
+      step.getAttribute('aria-current'),
+    ]);
+
+  it('marks the download, load and check steps as each one starts and finishes (#1531)', () => {
+    const { overlay } = setup();
+    overlay.show();
+    expect($('#clang-steps').hidden).toBe(true);
+
+    overlay.update(download(1, 100));
+    expect($('#clang-steps').hidden).toBe(false);
+    expect(steps()).toEqual([
+      ['download', 'active', 'step'],
+      ['load', 'pending', null],
+      ['check', 'pending', null],
+    ]);
+
+    overlay.update({ stage: 'runtime', message: 'Loading C compiler...' });
+    expect(steps().map(([, state]) => state)).toEqual(['done', 'active', 'pending']);
+
+    overlay.update({ stage: 'check', message: 'Checking C compiler...' });
+    expect(attr('data-clang-phase')).toBe('checking');
+    expect(steps()).toEqual([
+      ['download', 'done', null],
+      ['load', 'done', null],
+      ['check', 'active', 'step'],
+    ]);
+    expect($('#clang-progress-bar').hasAttribute('data-indeterminate')).toBe(true);
+  });
+
+  it('shows no steps when nothing is downloaded, after a failed download, or when opened again (#1531)', () => {
+    const { overlay } = setup();
+    overlay.show();
+    overlay.update({ stage: 'runtime', message: 'Loading C compiler...' });
+    overlay.update({ stage: 'ready', message: 'C compiler ready!' });
+    expect(attr('data-clang-phase')).toBe('loading');
+    expect($('#clang-steps').hidden).toBe(true);
+
+    overlay.update(download(1, 100));
+    overlay.showFetchFailure({ kind: 'network' });
+    expect($('#clang-steps').hidden).toBe(true);
+
+    overlay.show();
+    overlay.update(download(1, 100));
+    overlay.hide();
+    overlay.show();
+    expect($('#clang-steps').hidden).toBe(true);
+  });
+
   it('announces phase changes only, however many download updates arrive', async () => {
     const { overlay } = setup();
     const announced: string[] = [];

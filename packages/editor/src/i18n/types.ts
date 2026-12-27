@@ -152,10 +152,15 @@ export interface TranslationKeys {
   clangDialog: {
     title: string;
     description: string;
-    /** 段階ごとの文言 (Worker・Wasmer の起動 / 取得中 / 取得後の読み込み) */
+    /** 段階ごとの文言 (Worker・Wasmer の起動 / 取得中 / 取得後の読み込み / 動作確認) */
     preparing: string;
     downloading: string;
     loading: string;
+    checking: string;
+    /** 並べて見せる段階の名前 (#1531) */
+    stepDownload: string;
+    stepLoad: string;
+    stepCheck: string;
     /** 取得の量 (${size} は圧縮後の大きさ = 通信量の MB、${percent} は割合。#1527) */
     downloadProgress: string;
     /** 総量が分からないときの取得の量 (${received} は展開後の MB) */

@@ -228,6 +228,41 @@
   display: none;
 }
 
+/* 段階の並び (#1531)。並んでいる間は、同じことを言う段階の文言を隠す。取得の量は取得中だけ見せ、後の段階でも高さを変えない */
+.clang-steps {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.clang-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.clang-steps [data-step-state="active"] {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.clang-steps [data-step-state="done"] i,
+.clang-steps [data-step-state="active"] i {
+  color: var(--accent-primary);
+}
+
+.clang-steps:not([hidden]) ~ #clang-status {
+  display: none;
+}
+
+[data-clang-phase="loading"] .clang-bytes,
+[data-clang-phase="checking"] .clang-bytes {
+  visibility: hidden;
+}
+
 [data-clang-phase="failed"] .clang-loading-dialog .clang-icon-failed {
   display: inline-block;
   color: var(--accent-warning);
