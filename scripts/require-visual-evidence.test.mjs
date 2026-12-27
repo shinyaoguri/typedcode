@@ -227,6 +227,13 @@ describe('evaluate with the CI capture comment', () => {
     assert.equal(outcome.ok, true);
   });
 
+  it('passes a named screen whose images only hit the limit of Gyazo, and names it in the detail', () => {
+    const outcome = judge(NAMED, [capture({ 'a.png': 'changed', 'b.png': 'limited', 'c.png': 'limited' })]);
+    assert.equal(outcome.verdict, 'captured');
+    assert.match(outcome.detail, /画像が載っていない画面: b\.png\)$/);
+    assert.doesNotMatch(judge('自動撮影: a.png', [capture({ 'a.png': 'changed' })]).detail, /上限/);
+  });
+
   it('does not count the same comment written by anyone but github-actions[bot]', () => {
     for (const login of ['someone', 'github-actions', 'dependabot[bot]', 'claude[bot]']) {
       const outcome = judge(NAMED, [capture({ 'a.png': 'changed', 'b.png': 'new' }, { login })]);

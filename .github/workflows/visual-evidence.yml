@@ -328,6 +328,9 @@ jobs:
               }
             }
 
+            // 429 (要求の上限) が返ったら、残りは試さない。上限が戻るまで、どれも同じ 429 になる (#1518)。
+            let rateLimited = false;
+
             async function upload(file, title) {
               const ext = path.extname(file).slice(1);
               const form = new FormData();
@@ -337,6 +340,13 @@ jobs:
               form.append('app', 'typedcode');
               form.append('referer_url', pr.html_url);
               const res = await fetch('https://upload.gyazo.com/api/upload', { method: 'POST', body: form });
+              if (res.status === 429) {
+                rateLimited = true;
+                // 何の上限に当たったのか (数え方・戻る時刻) は公開の文書に無いので、Gyazo の答えをログに残す。
+                const hints = [...(res.headers ?? [])].filter(([k]) => /^retry-after$|rate-?limit/i.test(k));
+                const detail = (await res.text().catch(() => '')).slice(0, 200);
+                core.warning(`Gyazo の要求の上限に達した: ${JSON.stringify({ headers: Object.fromEntries(hints), detail })}`);
+              }
               if (!res.ok) throw new Error(`upload が HTTP ${res.status}`);
               const { url } = await res.json();
               if (typeof url !== 'string' || !GYAZO_URL_RE.test(url)) throw new Error('url が返らなかった');
@@ -356,8 +366,10 @@ jobs:
             const manifests = { base: readManifest('base'), head: readManifest('head') };
 
             // 1 枚分のセル。上げられたら <img>、そうでなければ理由を書く。
-            // state は image (載せた) / none (base に無くて当然) / failed (在るはずの画像が無い)。
+            // state は image (載せた) / none (base に無くて当然) / limited (撮れたが Gyazo の上限で載せていない) /
+            // failed (在るはずの画像が無い)。
             const failed = (html) => ({ html, state: 'failed' });
+            const LIMITED = { html: '(Gyazo の上限で上げていない)', state: 'limited' };
             async function cell(side, shot) {
               const manifest = manifests[side];
               if (side === 'base' && !baseHasShots) return { html: '(なし: base に撮影 spec が無い)', state: 'none' };
@@ -372,6 +384,7 @@ jobs:
                 core.warning(`${side}/${shot.file} は ${size} バイトで 4MB を超えるので上げない`);
                 return failed('(4MB を超えるので省いた)');
               }
+              if (rateLimited) return LIMITED;
               const label = side === 'base' ? 'before' : 'after';
               try {
                 const url = await upload(file, `typedcode PR #${prNumber} — ${shot.caption} (${label})`);
@@ -385,26 +398,41 @@ jobs:
                 };
               } catch (error) {
                 core.warning(`${side}/${shot.file} を Gyazo へ上げられなかった: ${error.message}`);
-                return failed('(Gyazo へ上げられなかった)');
+                return rateLimited ? LIMITED : failed('(Gyazo へ上げられなかった)');
               }
             }
 
+            // before と after が 1 バイトも違わない画面か。並べても何も伝わらないので、上げずに名前だけを書く (#1518)。
+            function isSame(shot) {
+              if (!manifests.base?.some((s) => s.file === shot.file)) return false;
+              const files = ['base', 'head'].map((side) => path.join(dir, side, shot.file));
+              if (!files.every((file) => fs.existsSync(file))) return false;
+              const [before, after] = files.map((file) => fs.readFileSync(file));
+              return before.equals(after);
+            }
+
             // require-visual-evidence が読む、画面ごとの結果 (読み手は scripts/require-visual-evidence.mjs の readCapture)。
-            // same は「この画面に変化が写っていない」だけを言う。画像が違うことは変化の証拠にしない
-            // (撮るたびに揺れる画面が多い)。
-            function shotStatus(shot, before, after) {
-              if (after.state !== 'image' || before.state === 'failed') return 'incomplete';
-              if (before.state === 'none') return 'new';
-              const [b, h] = ['base', 'head'].map((side) => fs.readFileSync(path.join(dir, side, shot.file)));
-              return b.equals(h) ? 'same' : 'changed';
+            // ほかに same (isSame) がある。same は「この画面に変化が写っていない」だけを言う。画像が違うことは
+            // 変化の証拠にしない (撮るたびに揺れる画面が多い)。
+            // limited は、撮った画像の比較では変化があり (isSame でない)、上限で載せられなかっただけの画面 (#1521 / ADR-1521)。
+            function shotStatus(before, after) {
+              if (before.state === 'failed' || after.state === 'failed') return 'incomplete';
+              if (before.state === 'limited' || after.state === 'limited') return 'limited';
+              return before.state === 'none' ? 'new' : 'changed';
             }
 
             const sections = [];
+            const unchanged = [];
             const statuses = {};
             for (const [index, shot] of (manifests.head ?? []).entries()) {
+              if (isSame(shot)) {
+                statuses[shot.file] = 'same';
+                unchanged.push(`- \`${shot.file}\` ${esc(shot.caption)}`);
+                continue;
+              }
               const before = await cell('base', shot);
               const after = await cell('head', shot);
-              statuses[shot.file] = shotStatus(shot, before, after);
+              statuses[shot.file] = shotStatus(before, after);
               sections.push(
                 [
                   `#### ${index + 1}. ${esc(shot.caption)}`,
@@ -422,7 +450,14 @@ jobs:
             // 先頭の 2 行は検査が読む。PR のコードが書いた文字列 (caption) より前に置き、ファイル名は FILE_RE を通っている。
             const data = JSON.stringify({ head: pr.head.sha, shots: statuses });
             const lines = [MARKER, `<!-- visual-evidence-data: ${data} -->`, '## 見た目の証跡 (before / after)', ''];
-            if (sections.length === 0) {
+            if (rateLimited) {
+              lines.push(
+                `> **Gyazo の要求の上限 (HTTP 429) に達したので、画像を最後まで上げられていない。** 時間をおいて (公式の文書では 1 日単位の上限)、[撮影の run](${runUrl}) の \`publish\` の job だけをやり直すと載る。`,
+                '> 変化を確かめられた画面は、画像が載っていなくても証跡として数える。画像は同じ run の成果物 `visual-evidence` から見られる (保存は 7 日。消えていたら run の全体をやり直す)。',
+                '',
+              );
+            }
+            if (sections.length === 0 && unchanged.length === 0) {
               lines.push(
                 `この PR (head) の画面を撮れなかった。[撮影の run](${runUrl}) の「Capture after (head)」のログを見る。`,
               );
@@ -434,8 +469,19 @@ jobs:
                 '',
                 'この中に見た目の変化が写っていれば、PR 本文の「見た目の証跡」に画面のファイル名を書くと、require-visual-evidence が証跡として数える (例: `自動撮影: 02-editor.png`)。',
                 '',
-                sections.join('\n\n'),
+                sections.length > 0 ? sections.join('\n\n') : '変化のあった画面は無い。',
               );
+              if (unchanged.length > 0) {
+                lines.push(
+                  '',
+                  '<details>',
+                  `<summary>変化のない画面 (${unchanged.length})。before と after が同じ画像なので載せていない</summary>`,
+                  '',
+                  ...unchanged,
+                  '',
+                  '</details>',
+                );
+              }
               if (removed.length > 0) {
                 lines.push('', `base にだけある画面 (この PR で撮らなくなった): ${removed.map((r) => esc(r.caption)).join(' / ')}`);
               }
