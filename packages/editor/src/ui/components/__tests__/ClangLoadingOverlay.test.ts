@@ -9,6 +9,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { en } from '../../../i18n/translations/en.js';
+import { ja } from '../../../i18n/translations/ja.js';
 import { ClangLoadingOverlay, downloadPercent } from '../ClangLoadingOverlay.js';
 
 const indexHtml = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../index.html'), 'utf8');
@@ -33,10 +35,13 @@ const download = (receivedBytes: number, totalBytes: number | null) => ({
   download: { receivedBytes, totalBytes },
 });
 
+/** 圧縮後の大きさ (通信量)。100 MB の本文を 20.1 MB で配る例 */
+const TRANSFER_BYTES = 20_146_441;
+
 function setup() {
   const onRetry = vi.fn();
   const onBack = vi.fn();
-  const overlay = new ClangLoadingOverlay(root(), { translate, onRetry, onBack });
+  const overlay = new ClangLoadingOverlay(root(), { translate, transferBytes: TRANSFER_BYTES, onRetry, onBack });
   return { overlay, onRetry, onBack };
 }
 
@@ -79,9 +84,16 @@ describe('ClangLoadingOverlay (#1069)', () => {
     expect($('#clang-progress').getAttribute('aria-valuenow')).toBe('50');
     expect($('#clang-progress-bar').style.width).toBe('50%');
     expect($('#clang-progress-bar').hasAttribute('data-indeterminate')).toBe(false);
-    expect($('#clang-bytes').textContent).toBe(
-      translate('downloadProgress', { received: '50.0', total: '100.0', percent: 50 })
-    );
+    // 量は圧縮後の大きさ (実際の通信量) で出し、展開後の 50 MB・100 MB は出さない (#1527)
+    expect($('#clang-bytes').textContent).toBe(translate('downloadProgress', { size: 20, percent: 50 }));
+    expect($('#clang-progress').getAttribute('aria-valuetext')).toBe($('#clang-bytes').textContent);
+  });
+
+  it('words the known total as the transferred size and share, and marks only the unknown-total figure as uncompressed (#1527)', () => {
+    expect(ja.clangDialog.downloadProgress).toBe('約 ${size} MB のうち ${percent}%');
+    expect(en.clangDialog.downloadProgress).toBe('${percent}% of about ${size} MB');
+    expect(ja.clangDialog.downloadReceived).toContain('展開後');
+    expect(en.clangDialog.downloadReceived).toContain('uncompressed');
   });
 
   it('shows only the bytes received, with no percentage and an indeterminate bar, when the total is unknown', () => {
@@ -115,6 +127,58 @@ describe('ClangLoadingOverlay (#1069)', () => {
     expect(attr('data-clang-received')).toBeNull();
     expect($('#clang-progress').hasAttribute('aria-valuenow')).toBe(false);
     expect($('#clang-progress-bar').hasAttribute('data-indeterminate')).toBe(true);
+  });
+
+  const steps = () =>
+    [...document.querySelectorAll('#clang-steps > li')].map((step) => [
+      step.getAttribute('data-step'),
+      step.getAttribute('data-step-state'),
+      step.getAttribute('aria-current'),
+    ]);
+
+  it('marks the download, load and check steps as each one starts and finishes (#1531)', () => {
+    const { overlay } = setup();
+    overlay.show();
+    expect($('#clang-steps').hidden).toBe(true);
+
+    overlay.update(download(1, 100));
+    expect($('#clang-steps').hidden).toBe(false);
+    expect(steps()).toEqual([
+      ['download', 'active', 'step'],
+      ['load', 'pending', null],
+      ['check', 'pending', null],
+    ]);
+
+    overlay.update({ stage: 'runtime', message: 'Loading C compiler...' });
+    expect(steps().map(([, state]) => state)).toEqual(['done', 'active', 'pending']);
+
+    overlay.update({ stage: 'check', message: 'Checking C compiler...' });
+    expect(attr('data-clang-phase')).toBe('checking');
+    expect(steps()).toEqual([
+      ['download', 'done', null],
+      ['load', 'done', null],
+      ['check', 'active', 'step'],
+    ]);
+    expect($('#clang-progress-bar').hasAttribute('data-indeterminate')).toBe(true);
+  });
+
+  it('shows no steps when nothing is downloaded, after a failed download, or when opened again (#1531)', () => {
+    const { overlay } = setup();
+    overlay.show();
+    overlay.update({ stage: 'runtime', message: 'Loading C compiler...' });
+    overlay.update({ stage: 'ready', message: 'C compiler ready!' });
+    expect(attr('data-clang-phase')).toBe('loading');
+    expect($('#clang-steps').hidden).toBe(true);
+
+    overlay.update(download(1, 100));
+    overlay.showFetchFailure({ kind: 'network' });
+    expect($('#clang-steps').hidden).toBe(true);
+
+    overlay.show();
+    overlay.update(download(1, 100));
+    overlay.hide();
+    overlay.show();
+    expect($('#clang-steps').hidden).toBe(true);
   });
 
   it('announces phase changes only, however many download updates arrive', async () => {

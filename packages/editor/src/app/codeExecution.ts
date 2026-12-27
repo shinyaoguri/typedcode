@@ -6,6 +6,7 @@
 
 import type * as Monaco from 'monaco-editor';
 import type { ExecutionProgram } from '@typedcode/code-runtime/execution';
+import { CLANG_TRANSFER_SIZE } from '@typedcode/code-runtime/origins';
 import { P5Executor } from '@typedcode/code-runtime/p5';
 import type { AppContext } from '../core/AppContext.js';
 import { ClassRunFiles, type ClassRunTab, prepareClassRun } from '../execution/ClassRunFiles.js';
@@ -74,6 +75,7 @@ export function initializeCodeExecution(ctx: AppContext, deps: CodeExecutionDeps
   const clangLoading = clangLoadingRoot
     ? new ClangLoadingOverlay(clangLoadingRoot, {
         translate: (key, params) => t(`clangDialog.${key}`, params),
+        transferBytes: CLANG_TRANSFER_SIZE,
         onRetry: () => retryClangRun?.(),
         onBack: () => ctx.editor.focus(),
       })

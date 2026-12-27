@@ -43,6 +43,7 @@ function fakeExecutor() {
     get clangBundle() {
       return bundle;
     },
+    requireSelfCheck: vi.fn(),
     useClangBundle: vi.fn((bytes: Uint8Array) => {
       bundle = bytes;
     }),
@@ -78,6 +79,23 @@ describe('clangWorkerHost (#711)', () => {
       { type: 'init-progress', progress: { stage: 'compiler', message: 'Downloading C compiler...' } },
       { type: 'init-done', clangBundle: new Uint8Array([7]) },
     ]);
+  });
+
+  it('asks for a check of the compiler it downloads, but not of a handed-over one (#1531)', async () => {
+    const first = setup();
+    first.executor.initialize.mockImplementationOnce(async () => {
+      // 初期化より前に求めておく
+      expect(first.executor.requireSelfCheck).toHaveBeenCalledTimes(1);
+    });
+    first.send({ type: 'init', language: 'c' });
+    await flush();
+    expect(first.posted.at(-1)?.type).toBe('init-done');
+
+    const next = setup();
+    next.send({ type: 'init', language: 'c', clangBundle: new Uint8Array([9]) });
+    await flush();
+    expect(next.posted.at(-1)?.type).toBe('init-done');
+    expect(next.executor.requireSelfCheck).not.toHaveBeenCalled();
   });
 
   it('initializes from a handed-over clang bundle and does not send it back', async () => {

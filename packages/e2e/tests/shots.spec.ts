@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync 
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { CLANG_BUNDLE_SIZE } from '../../code-runtime/src/origins.js';
 import {
   EditorApp,
   NEUTRAL_PATH,
@@ -19,8 +20,9 @@ import {
   writeFrozenProof,
   writeRetiredProof,
 } from './helpers/frozenProofs.js';
+import { ClangDelivery } from './helpers/clangDelivery.js';
 import { markStoredTabsAsRetired } from './helpers/retiredTab.js';
-import { replaceLines, runAndWait } from './helpers/cExecution.js';
+import { replaceLines, runAndWait, startRun } from './helpers/cExecution.js';
 import { explorerSources, openExplorer, requestDeleteFile } from './helpers/explorer.js';
 import { openRunArgsDialog, saveRunArgs, showTerminal } from './helpers/runArgs.js';
 import { openRunFiles, setRunFiles, textFile } from './helpers/runFiles.js';
@@ -670,6 +672,10 @@ const SHOTS = [
     file: '93-verify-status-page.png',
     caption:
       '検証 Web: 開発者向けの状況ページ (#1506。応答はモック)。上の図は production → beta → staging と main の先頭。beta の author は取得できない、production は配信の記録 (取得時刻は隠している)',
+  },
+  {
+    file: '94-c-compiler-download.png',
+    caption: 'エディタ: C の初回実行で、コンパイラの取得が 40% まで進んだところ (#1527。配信はモック)',
   },
 ] as const;
 
@@ -1581,6 +1587,26 @@ test.describe('見た目・動きの証跡 @shots', () => {
     // ボタンのツールチップを写さない
     await page.mouse.move(640, 500);
     await page.screenshot({ path: out('44-run-files-dialog.png'), animations: 'disabled', mask });
+  });
+
+  // 94 (#1527): C / C++ のコンパイラの取得中の表示。外部の配信の代わりに、40% で止めた本文を返す
+  test('C のコンパイラの取得中の表示を撮る @shots', async ({ page }) => {
+    const delivery = await ClangDelivery.start(page);
+    try {
+      const app = new EditorApp(page);
+      await app.openCasualFresh();
+      await startRun(page);
+      await delivery.waitForStream(1);
+      await delivery.sendUntil(Math.ceil(CLANG_BUNDLE_SIZE * 0.4));
+      await expect(page.locator('#clang-loading-overlay')).toHaveAttribute('data-clang-percent', '40');
+      await page.screenshot({
+        path: out('94-c-compiler-download.png'),
+        animations: 'disabled',
+        mask: [page.locator('#titlebar-clock'), page.locator('#current-hash')],
+      });
+    } finally {
+      await delivery.close();
+    }
   });
 
   // 55 (#1394)・84 (#1513): エクスプローラー。言語の違うソースを 2 つ開いておく

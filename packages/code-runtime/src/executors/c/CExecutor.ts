@@ -127,6 +127,9 @@ export function buildClangArgs(sourceFiles: string | readonly string[], compileA
   ];
 }
 
+/** 取得したコンパイラの動作確認に使うプログラム (#1531)。コンパイル・リンク・実行ができれば終了コード 0 で終わる */
+const SELF_CHECK_SOURCE = 'int main(void) { return 0; }\n';
+
 /** Error patterns that indicate runtime corruption requiring reset */
 const RUNTIME_ERROR_PATTERNS = [
   'runtimeerror',
@@ -295,13 +298,16 @@ export class CExecutor extends BaseExecutor {
   /** Cached Clang binary to avoid re-downloading on reset */
   private clangBinary: Uint8Array | null = null;
 
+  /** この初期化で取得したコンパイラを、使い始める前に動かして確かめる (#1531)。`requireSelfCheck` で立てる */
+  private selfCheckRequired = false;
+
   /** The run that `abort()` stops (null when nothing is running). See ActiveRun */
   private activeRun: ActiveRun | null = null;
 
   /**
    * Wasmer を起こし、clang の bundle を取ってパッケージにする。進み具合の段階は `sdk` (Wasmer の起動) → `compiler` (取得。取得
    * するときだけで、`download` に展開後の量を載せる。#1069) → `runtime` (取得した・持ち越した bundle の展開とパッケージの作成)
-   * → `ready`。取得済みの bundle を持っていれば `compiler` の段階は出さない (取得していない進み具合を出さない)。
+   * → `check` (動作確認。`requireSelfCheck` の後に取得したときだけ。#1531) → `ready`。取得済みの bundle を持っていれば `compiler` の段階は出さない (取得していない進み具合を出さない)。
    * 取得の失敗は `ClangFetchError` のまま投げる (画面が再試行を選ばせる。#1069)。bundle の形が壊れていたときは
    * 初期化の失敗で、取得の失敗にはしない
    */
@@ -312,6 +318,7 @@ export class CExecutor extends BaseExecutor {
       this.wasmer = new Wasmer();
       await this.wasmer.ready();
 
+      const downloads = !this.clangBinary;
       // Cache Clang binary to avoid re-downloading on reset
       if (!this.clangBinary) {
         // Load clang package from Cloudflare R2 to avoid:
@@ -336,6 +343,11 @@ export class CExecutor extends BaseExecutor {
         files,
       });
 
+      if (downloads && this.selfCheckRequired) {
+        onProgress?.({ stage: 'check', message: 'Checking C compiler...' });
+        await this.checkCompiler();
+      }
+
       onProgress?.({ stage: 'ready', message: 'C compiler ready!' });
     } catch (error) {
       console.error('[CExecutor] Initialization failed:', error);
@@ -358,6 +370,30 @@ export class CExecutor extends BaseExecutor {
 
       throw new Error(`Failed to initialize C compiler: ${errorMsg}`);
     }
+  }
+
+  /**
+   * 小さな C のプログラムをコンパイルして実行し、終了コード 0 を確かめる (#1531)。利用者の run と同じ経路を通すが、出力も結果も
+   * 外へ渡さない。C++ の executor でも C で確かめる (コンパイラは同じモジュール)。失敗したら bundle を持ち越さず、次の
+   * 初期化が取得と確認をやり直す
+   */
+  private async checkCompiler(): Promise<void> {
+    let stderr = '';
+    const callbacks: ExecutionCallbacks = {
+      onStdout: () => {},
+      onStderr: (text) => {
+        stderr += text;
+      },
+    };
+    const result = await this.runWithOptions(
+      SELF_CHECK_SOURCE,
+      callbacks,
+      { compileArgs: C_COMPILE_FLAGS },
+      { stdin: '' }
+    );
+    if (result.success) return;
+    this.clangBinary = null;
+    throw new Error(`the compiler check failed (exit code ${result.exitCode}): ${stderr.trim()}`);
   }
 
   /** C の実行。複数のソース (`execution.program`。#713) を受け取るのは C だけ (`CppExecutor.run` は外して渡す) */
@@ -467,7 +503,8 @@ export class CExecutor extends BaseExecutor {
       if (run.aborted) return abortedResult();
     }
 
-    if (!this._initialized || !this.wasmer || !this.clangPkg) {
+    // 動作確認 (#1531) は初期化の途中で走る。どちらも初期化の失敗・reset・dispose で null に戻る
+    if (!this.wasmer || !this.clangPkg) {
       throw new Error('Executor not initialized. Call initialize() first.');
     }
 
@@ -795,6 +832,11 @@ export class CExecutor extends BaseExecutor {
   /** 前の Worker が取得した clang の bundle を使う。持っていれば initialize は取得しない (#711) */
   useClangBundle(bytes: Uint8Array): void {
     this.clangBinary = bytes;
+  }
+
+  /** 次の初期化でコンパイラを取得したら、使い始める前に動作を確かめる (#1531) */
+  requireSelfCheck(): void {
+    this.selfCheckRequired = true;
   }
 
   override dispose(): void {

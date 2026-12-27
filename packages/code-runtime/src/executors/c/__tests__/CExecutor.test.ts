@@ -589,6 +589,81 @@ describe('the progress of the first download (#1069)', () => {
   });
 });
 
+describe('the check of a compiler that was just downloaded (#1531)', () => {
+  /** 確認を求めた executor を初期化し、進み具合の段階と失敗を返す */
+  async function initializeChecked(executor: InstanceType<typeof CExecutor>) {
+    const stages: string[] = [];
+    executor.requireSelfCheck();
+    const error = await executor
+      .initialize((p) => stages.push(p.stage))
+      .then(
+        () => null,
+        (e: unknown) => e
+      );
+    return { stages: stages.filter((stage, i) => stage !== stages[i - 1]), error };
+  }
+
+  it.each([
+    ['C', () => new CExecutor()],
+    ['C++', () => new CppExecutor()],
+  ])('compiles and runs a small C program as its own stage before the %s compiler is ready', async (_name, create) => {
+    const executor = create();
+    const { stages, error } = await initializeChecked(executor);
+
+    expect(error).toBeNull();
+    expect(stages).toEqual(['sdk', 'compiler', 'runtime', 'check', 'ready']);
+    expect((sdk.commands[0]?.selector as { name?: string } | undefined)?.name).toBe('clang');
+    expect(driverArgs()).toContain('/workspace/main.c');
+    expect(sdk.programSpawns).toBe(1);
+    expect(sdk.sandboxClosed).toBe(1);
+    expect(executor.isInitialized).toBe(true);
+  });
+
+  it('is not ready until the checked program has ended', async () => {
+    const executor = new CExecutor();
+    sdk.holds.add('program');
+    const initializing = initializeChecked(executor);
+    const release = await sdk.reached('program');
+    expect(executor.isInitialized).toBe(false);
+
+    release(0);
+    expect((await initializing).error).toBeNull();
+    expect(executor.isInitialized).toBe(true);
+  });
+
+  it('does not check a compiler handed over from an earlier download, nor one it was not asked to check', async () => {
+    const handedOver = new CExecutor();
+    handedOver.useClangBundle(fakeClangBundle());
+    expect((await initializeChecked(handedOver)).stages).toEqual(['sdk', 'runtime', 'ready']);
+    await readyExecutor();
+    expect(sdk.programSpawns).toBe(0);
+  });
+
+  it.each([
+    ['cannot compile', () => (sdk.jobs['main.c'] = { exitCode: 1, stderr: 'broken sysroot' }), /broken sysroot/],
+    ['builds programs that do not run', () => (sdk.runExitCode = 7), /exit code 7/],
+  ])(
+    'fails the initialization, not the fetch, when the compiler %s, and downloads and checks it again next time',
+    async (_name, breakIt, reason) => {
+      const executor = new CExecutor();
+      breakIt();
+      const { stages, error } = await initializeChecked(executor);
+
+      expect(stages.at(-1)).toBe('check');
+      expect(error).not.toBeInstanceOf(ClangFetchError);
+      expect(String(error)).toMatch(/Failed to initialize C compiler/);
+      expect(String(error)).toMatch(reason);
+      expect(executor.isInitialized).toBe(false);
+      expect(executor.clangBundle).toBeNull();
+
+      sdk.jobs = {};
+      sdk.runExitCode = 0;
+      expect((await initializeChecked(executor)).stages).toEqual(['sdk', 'compiler', 'runtime', 'check', 'ready']);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    }
+  );
+});
+
 describe('the clang package made from the bundle (#573 / ADR-0067)', () => {
   it('makes one package of the LLVM module and the /usr sysroot, with clang, clang++ and wasm-ld as commands of that module', async () => {
     await readyExecutor();

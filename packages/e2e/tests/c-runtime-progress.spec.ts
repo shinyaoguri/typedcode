@@ -30,6 +30,11 @@ const BACK = `${OVERLAY} [data-action="back"]`;
 /** 割合が k% に上がる最初のバイト数 (送った量がちょうどここで終われば、表示の量もこの値になる) */
 const percentBoundary = (k: number): number => Math.ceil((k * CLANG_BUNDLE_SIZE) / 100);
 
+/** 並べた段階 (取得と展開・読み込み・動作確認。#1531) の印 */
+async function stepStates(page: Page): Promise<(string | null)[]> {
+  return page.locator('#clang-steps > li').evaluateAll((steps) => steps.map((s) => s.getAttribute('data-step-state')));
+}
+
 /** 読み込みの表示の状態契約 (無い属性は null) */
 async function overlayState(page: Page) {
   return page.locator(OVERLAY).evaluate((el) => ({
@@ -181,6 +186,8 @@ test.describe('取得中と取得後の読み込み (#1069)', () => {
     });
     await expect(progressbar).toHaveAttribute('aria-valuenow', '50');
     expect(await page.locator('#clang-progress-bar').evaluate((el) => el.style.width)).toBe('50%');
+    await expect(page.locator('#clang-steps')).toBeVisible();
+    expect(await stepStates(page)).toEqual(['active', 'pending', 'pending']);
 
     // 総量の見込みを超えたら、受信量だけを出し、推測の割合を出さない
     await delivery.sendUntil(CLANG_BUNDLE_SIZE + 1);
@@ -458,7 +465,7 @@ test.describe('実物の clang (#1069)', () => {
     expect((await terminalText(page)).match(/retry-ok-42/g)).toHaveLength(1);
     expect(clangFetches).toBe(2);
     expect(await startedPrograms(page)).toBe(1);
-    // 取得の後の読み込みの段階を通ってから実行した
+    // 取得の後の読み込みと動作確認 (#1531) の段階を通ってから実行した
     expect((await overlayHistory(page)).phases).toEqual([
       'preparing',
       'downloading',
@@ -466,6 +473,7 @@ test.describe('実物の clang (#1069)', () => {
       'preparing',
       'downloading',
       'loading',
+      'checking',
     ]);
     await expect
       .poll(() => storedExecutions(page, tabId))
@@ -494,6 +502,7 @@ test.describe('実物の clang (#1069)', () => {
     expect(clangFetches).toEqual([CLANG_BUNDLE_URL]);
     const history = await overlayHistory(page);
     expect(history.phases).not.toContain('downloading');
+    expect(history.phases).not.toContain('checking');
     expect(history.receivedUpdates).toBe(0);
   });
 });

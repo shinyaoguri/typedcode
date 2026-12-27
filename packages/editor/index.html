@@ -457,6 +457,11 @@
         </div>
         <div class="modal-body">
           <p class="clang-description" data-i18n="clangDialog.description">初回のみ、コンパイラのダウンロードが必要です。</p>
+          <ol class="clang-steps" id="clang-steps" hidden>
+            <li data-step="download"><i class="far fa-circle" aria-hidden="true"></i><span data-i18n="clangDialog.stepDownload">ダウンロードと展開</span></li>
+            <li data-step="load"><i class="far fa-circle" aria-hidden="true"></i><span data-i18n="clangDialog.stepLoad">読み込み</span></li>
+            <li data-step="check"><i class="far fa-circle" aria-hidden="true"></i><span data-i18n="clangDialog.stepCheck">動作確認</span></li>
+          </ol>
           <div class="processing-progress clang-progress-track" id="clang-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="clang-status">
             <div class="processing-progress-bar clang-progress" id="clang-progress-bar" data-indeterminate="true"></div>
           </div>

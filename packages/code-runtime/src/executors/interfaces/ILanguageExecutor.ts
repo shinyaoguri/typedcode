@@ -30,7 +30,7 @@ export interface ExecutorConfig {
  */
 export interface InitializationProgress {
   /** Current stage of initialization */
-  stage: 'sdk' | 'compiler' | 'runtime' | 'ready';
+  stage: 'sdk' | 'compiler' | 'runtime' | 'check' | 'ready';
   /** Human-readable message describing the current progress */
   message: string;
   /** Optional percentage (0-100) of completion */
