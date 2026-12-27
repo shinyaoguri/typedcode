@@ -126,6 +126,35 @@ describe('MaterialFolder external changes', () => {
   });
 });
 
+describe('MaterialFolder changeSinceRead (#1510)', () => {
+  it('tells a changed file from an unchanged, a deleted and an unread one', async () => {
+    const fs = new FakeFileSystem('教材', { 'a.md': 'a', 'b.md': 'b', 'c.md': 'c', 'd.md': 'd' });
+    const folder = new MaterialFolder(fs.root());
+    for (const path of ['a.md', 'b.md', 'c.md']) await folder.readText(path);
+    fs.writeExternally('b.md', 'B');
+    fs.deleteExternally('c.md');
+    const statuses: string[] = [];
+    for (const path of ['a.md', 'b.md', 'c.md', 'd.md']) statuses.push((await folder.changeSinceRead(path)).status);
+    expect(statuses).toEqual(['same', 'modified', 'deleted', 'same']);
+  });
+
+  it('keeps reporting a conflict until the changed content is accepted', async () => {
+    const fs = new FakeFileSystem('教材', { 'a.md': 'a' });
+    const folder = new MaterialFolder(fs.root());
+    await folder.readText('a.md');
+    fs.writeExternally('a.md', 'theirs');
+    const change = await folder.changeSinceRead('a.md');
+    const before = await folder.writeText('a.md', 'mine');
+    if (change.status === 'modified') change.accept();
+    const after = await folder.writeText('a.md', 'mine');
+    expect([change.status === 'modified' && change.text, before.status, after.status]).toEqual([
+      'theirs',
+      'conflict',
+      'saved',
+    ]);
+  });
+});
+
 describe('MaterialFolder write failures', () => {
   it('returns failed instead of throwing when write throws', async () => {
     const { fs, folder } = setup();

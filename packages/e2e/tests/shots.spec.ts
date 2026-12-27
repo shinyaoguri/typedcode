@@ -43,9 +43,11 @@ import {
   checkedCase,
   checksView,
   createOpfsFolder,
+  deleteFolderFileExternally,
   editorGroup,
   examField,
   examForm,
+  explorerItem,
   exportReasons,
   MAX_FAKE_RESULTS,
   MAX_PROBLEM,
@@ -625,6 +627,10 @@ const SHOTS = [
     file: '83-author-export-light.png',
     caption: '作問画面: 83 と同じ画面を明るいテーマの英語で (#1445)',
   },
+  {
+    file: '84-author-missing-file.png',
+    caption: '作問画面: 開いている本文のファイルが、画面の外で消えたところ。タブに取り消し線が付く (#1510)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -777,6 +783,18 @@ async function shootAuthorChecks(page: Page, files: readonly [ShotFile, ShotFile
   }
   await page.mouse.move(640, 5);
   await shoot(files[2]);
+}
+
+/** /author で開いている本文のファイルが、画面の外で消えたところを撮る (#1510)。base ではタブに印が付かない */
+async function shootAuthorMissingFile(page: Page, file: ShotFile): Promise<void> {
+  await openAuthorFolder(page, 'shots-material-1510', TWO_PROBLEMS);
+  await openFromExplorer(page, 'p2.md', 'statement');
+  await openFromExplorer(page, 'p1.md', 'statement');
+  await deleteFolderFileExternally(page, 'shots-material-1510', 'p1.md');
+  await page.locator('#author-explorer [data-action="refresh"]').click();
+  await expect(explorerItem(page, 'p1.md', 'statement')).toHaveAttribute('data-missing', 'true');
+  await page.mouse.move(640, 5);
+  await page.screenshot({ path: out(file), animations: 'disabled' });
 }
 
 /**
@@ -1638,6 +1656,11 @@ test.describe('見た目・動きの証跡 @shots', () => {
   // 82 / 83 (#1445): /author の試験の設定と、配布のビュー
   test('/author の試験の設定と配布のビューを撮る @shots', async ({ page }) => {
     await shootAuthorExport(page, '82-author-exam-settings.png', '83-author-export.png');
+  });
+
+  // 84 (#1510): 開いているファイルが画面の外で消えたときのタブ
+  test('/author の消えたファイルのタブを撮る @shots', async ({ page }) => {
+    await shootAuthorMissingFile(page, '84-author-missing-file.png');
   });
 
   test('/author の実行系を読み込めなかったときの表示を撮る @shots', async ({ page }) => {

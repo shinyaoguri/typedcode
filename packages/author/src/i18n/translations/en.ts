@@ -264,6 +264,7 @@ export const en: TranslationKeys = {
       closeTab: 'Close',
       empty: 'Open a file from the explorer on the left.',
       unsaved: 'Unsaved',
+      missing: 'Not in the folder',
       runNoFile: 'Open a code file to run.',
       runMaterialsBlocked: 'Not running because the materials cannot be passed. ${detail}',
     },

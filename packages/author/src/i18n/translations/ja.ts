@@ -269,6 +269,7 @@ export const ja: TranslationKeys = {
       closeTab: '閉じる',
       empty: '左のエクスプローラーからファイルを開いてください。',
       unsaved: '未保存',
+      missing: 'フォルダにありません',
       runNoFile: '実行するコードのファイルを開いてください。',
       runMaterialsBlocked: '教材を渡せないため、実行しません。${detail}',
     },
