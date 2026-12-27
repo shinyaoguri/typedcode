@@ -212,7 +212,6 @@ export interface TranslationKeys {
       createTitle: string;
       createLabel: string;
       createExists: string;
-      createInvalid: string;
     };
     /** エクスプローラー (#796) */
     explorer: {
@@ -315,13 +314,23 @@ export interface TranslationKeys {
       closeDirtyBody: string;
       closeDiscard: string;
     };
+    /** 新しい名前を断る理由 (#1511) */
+    nameErrors: {
+      empty: string;
+      separator: string;
+      slash: string;
+      outside: string;
+      hidden: string;
+      character: string;
+      reserved: string;
+      trailing: string;
+    };
     /** 保存・読み込み・問題の操作の結果の知らせ */
     notices: {
       saved: string;
       saveFailed: string;
       reloadFailed: string;
       openFailed: string;
-      invalidName: string;
       exists: string;
       unknownProblem: string;
       definitionDirty: string;

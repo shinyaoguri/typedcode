@@ -48,6 +48,8 @@ import {
 } from './examBundle.js';
 import type { FolderFileChange, FolderRemoveResult, FolderWriteResult, WriteTextOptions } from './materialFolder.js';
 import {
+  type NameRejection,
+  nameRejection,
   problemIdFromPath,
   type ReferenceRejection,
   relativeWorkspaceReference,
@@ -146,8 +148,8 @@ export type OpenDocumentResult =
 
 /** 問題の操作が失敗した理由。 */
 export type WorkspaceOpError =
-  /** 名前・ファイル名がパスとして使えない (空・`..`・`\`・`.` で始まる区間など) */
-  | { readonly kind: 'invalid-name'; readonly name: string }
+  /** 新しい名前として使えない (`paths.ts` の `nameRejection`) */
+  | { readonly kind: 'invalid-name'; readonly name: string; readonly rejection: NameRejection }
   /** 作ろうとしたファイルが既に在る */
   | { readonly kind: 'exists'; readonly path: string }
   /** 問題定義が索引に無い */
@@ -248,12 +250,14 @@ function snapshot(record: DocumentRecord): WorkspaceDocument {
   };
 }
 
-/** 作る・足すファイルの名前として受け付けるか (`MaterialFolder` の規則に加え、`.` で始まる区間を拒む)。 */
-function isUsablePath(path: string): boolean {
-  if (path === '' || path.includes('\\')) return false;
-  // 一覧は `.` で始まるファイル・フォルダを飛ばすので、作っても見えなくなる
-  return path.split('/').every((segment) => segment !== '' && !segment.startsWith('.'));
+function without(name: string, ...suffixes: readonly string[]): string {
+  const suffix = suffixes.find((end) => end !== '' && name.endsWith(end));
+  return suffix === undefined ? name : name.slice(0, -suffix.length);
 }
+
+/** 入力された名前から決めた、作る・変える先のパス */
+type NamedPath =
+  { readonly ok: true; readonly path: string } | { readonly ok: false; readonly error: WorkspaceOpError };
 
 function isDefinitionPath(path: string): boolean {
   return path.endsWith(PROBLEM_DEFINITION_SUFFIX) || path.endsWith(EXAM_DEFINITION_SUFFIX);
@@ -656,6 +660,54 @@ export class AuthorWorkspace {
   }
 
   // ==========================================================================
+  // 名前の検査 (#1511)。今の索引で決まるので、打っている間にも呼べる
+  // ==========================================================================
+
+  /** 新しい問題の、問題定義のパス。本文のファイル名 (`.md`) で打たれても同じ問題にする */
+  newProblemPath(name: string): NamedPath {
+    const stem = without(name.trim(), PROBLEM_DEFINITION_SUFFIX, '.md');
+    const path = `${stem}${PROBLEM_DEFINITION_SUFFIX}`;
+    return this.checkName(name, stem, path, [`${stem}.md`, path]);
+  }
+
+  newExamPath(name: string): NamedPath {
+    const stem = without(name.trim(), EXAM_DEFINITION_SUFFIX);
+    const path = `${stem}${EXAM_DEFINITION_SUFFIX}`;
+    return this.checkName(name, stem, path, [path]);
+  }
+
+  /** 要素の新しいファイル。`name` は問題定義からの相対パス (先頭の `../` は、フォルダの中に収まれば使える) */
+  newPartPath(problemPath: string, name: string): NamedPath {
+    const typed = name.trim();
+    const resolved = resolveWorkspaceReference(problemPath, typed);
+    const checked = typed.replace(/^(\.\.\/)+/, '');
+    if (!resolved.ok) {
+      const rejection = nameRejection(checked) ?? { reason: 'outside' };
+      return { ok: false, error: { kind: 'invalid-name', name, rejection } };
+    }
+    return this.checkName(name, checked, resolved.path, [resolved.path]);
+  }
+
+  /** 同じフォルダの中で名前を変えた先。今と同じ名前なら、そのまま使える */
+  renamedPath(path: string, name: string): NamedPath {
+    const suffix = [PROBLEM_DEFINITION_SUFFIX, EXAM_DEFINITION_SUFFIX].find((end) => path.endsWith(end)) ?? '';
+    const stem = without(name.trim(), suffix);
+    if (stem.includes('/')) {
+      return { ok: false, error: { kind: 'invalid-name', name, rejection: { reason: 'slash' } } };
+    }
+    const to = `${path.slice(0, path.lastIndexOf('/') + 1)}${stem}${suffix}`;
+    return this.checkName(name, stem, to, nfc(to) === nfc(path) ? [] : [to]);
+  }
+
+  /** `typed` (打たれた名前のうち、新しく付ける所) が使え、`files` がまだ無ければ `path` を返す */
+  private checkName(name: string, typed: string, path: string, files: readonly string[]): NamedPath {
+    const rejection = nameRejection(typed);
+    if (rejection) return { ok: false, error: { kind: 'invalid-name', name, rejection } };
+    const found = files.map((file) => this.listedPath(file)).find((file) => file !== undefined);
+    return found === undefined ? { ok: true, path } : { ok: false, error: { kind: 'exists', path: found } };
+  }
+
+  // ==========================================================================
   // 問題の操作
   // ==========================================================================
 
@@ -664,16 +716,12 @@ export class AuthorWorkspace {
    * `<name>.problem.yaml` を作る。どちらかが既に在れば何も作らない。
    */
   async createProblem(name: string): Promise<WorkspaceOpResult> {
-    let stem = name.trim();
-    if (stem.endsWith(PROBLEM_DEFINITION_SUFFIX)) stem = stem.slice(0, -PROBLEM_DEFINITION_SUFFIX.length);
-    if (!isUsablePath(stem)) return fail({ kind: 'invalid-name', name });
-    const definitionPath = `${stem}${PROBLEM_DEFINITION_SUFFIX}`;
-    const statementPath = `${stem}.md`;
     await this.refresh();
-    for (const path of [statementPath, definitionPath]) {
-      const found = this.listedPath(path);
-      if (found !== undefined) return fail({ kind: 'exists', path: found });
-    }
+    const named = this.newProblemPath(name);
+    if (!named.ok) return named;
+    const definitionPath = named.path;
+    const stem = definitionPath.slice(0, -PROBLEM_DEFINITION_SUFFIX.length);
+    const statementPath = `${stem}.md`;
     const base = workspaceBasename(stem);
     const definition = createProblemDefinitionText({
       id: problemIdFromPath(definitionPath),
@@ -698,15 +746,12 @@ export class AuthorWorkspace {
    * 種類 `exam`・許可言語 `c`・問題なしで作る。既に在れば何も作らない。
    */
   async createExam(name: string): Promise<WorkspaceOpResult> {
-    let stem = name.trim();
-    if (stem.endsWith(EXAM_DEFINITION_SUFFIX)) stem = stem.slice(0, -EXAM_DEFINITION_SUFFIX.length);
-    if (!isUsablePath(stem)) return fail({ kind: 'invalid-name', name });
-    const path = `${stem}${EXAM_DEFINITION_SUFFIX}`;
     await this.refresh();
-    const found = this.listedPath(path);
-    if (found !== undefined) return fail({ kind: 'exists', path: found });
+    const named = this.newExamPath(name);
+    if (!named.ok) return named;
+    const { path } = named;
     const definition = createExamDefinitionText({
-      examId: workspaceBasename(stem),
+      examId: workspaceBasename(path).slice(0, -EXAM_DEFINITION_SUFFIX.length),
       kind: 'exam',
       languages: ['c'],
       problems: [],
@@ -729,13 +774,9 @@ export class AuthorWorkspace {
     const capacity = this.checkCapacity(context.value, role);
     if (capacity) return fail(capacity);
 
-    const trimmed = name.trim();
-    if (!isUsablePath(trimmed.replace(/^(\.\.\/)+/, ''))) return fail({ kind: 'invalid-name', name });
-    const resolved = resolveWorkspaceReference(context.value.path, trimmed);
-    if (!resolved.ok || !isUsablePath(resolved.path)) return fail({ kind: 'invalid-name', name });
-    const target = resolved.path;
-    const found = this.listedPath(target);
-    if (found !== undefined) return fail({ kind: 'exists', path: found });
+    const named = this.newPartPath(context.value.path, name);
+    if (!named.ok) return named;
+    const target = named.path;
 
     const created = await this.folder.createFile(target, newPartContent(role));
     const createdError = writeFailure(created);
@@ -787,11 +828,8 @@ export class AuthorWorkspace {
    * 消えるため)
    */
   async renameFile(path: string, name: string): Promise<WorkspaceOpResult> {
-    let next = name.trim();
-    const suffix = [PROBLEM_DEFINITION_SUFFIX, EXAM_DEFINITION_SUFFIX].find((end) => path.endsWith(end));
-    if (suffix && !next.endsWith(suffix) && next !== '') next += suffix;
-    if (next.includes('/') || !isUsablePath(next) || next === suffix) return fail({ kind: 'invalid-name', name });
-    return this.moveFiles([{ from: path, to: `${path.slice(0, path.lastIndexOf('/') + 1)}${next}` }]);
+    const named = this.renamedPath(path, name);
+    return named.ok ? this.moveFiles([{ from: path, to: named.path }]) : named;
   }
 
   moveFiles(moves: readonly FileMove[]): Promise<WorkspaceOpResult> {
@@ -830,7 +868,11 @@ export class AuthorWorkspace {
   /** 参照先の無い要素のファイルを、参照の綴りのまま作る */
   async createMissingPart(part: PartReference): Promise<WorkspaceOpResult> {
     const resolved = resolveWorkspaceReference(part.problem, part.reference);
-    if (!resolved.ok || !isUsablePath(resolved.path)) return fail({ kind: 'invalid-name', name: part.reference });
+    const outside = { reason: 'outside' as const };
+    if (!resolved.ok) return fail({ kind: 'invalid-name', name: part.reference, rejection: outside });
+    // 問題定義のあるフォルダの名前は、既に在るものなので見ない
+    const rejection = nameRejection(relativeWorkspaceReference(part.problem, resolved.path).replace(/^(\.\.\/)+/, ''));
+    if (rejection) return fail({ kind: 'invalid-name', name: part.reference, rejection });
     const error = writeFailure(await this.folder.createFile(resolved.path, newPartContent(part.role)));
     await this.refresh();
     return error ? fail(error) : { ok: true, path: resolved.path };

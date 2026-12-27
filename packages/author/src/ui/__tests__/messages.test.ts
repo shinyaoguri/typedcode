@@ -11,7 +11,7 @@ import {
 
 /** 失敗の種類ごとに 1 つ。どれも文の中に名指しのパスか名前を持つ */
 const OP_ERRORS: Array<[WorkspaceOpError, string]> = [
-  [{ kind: 'invalid-name', name: '../外' }, '../外'],
+  [{ kind: 'invalid-name', name: 'a:b', rejection: { reason: 'character', detail: ':' } }, ':'],
   [{ kind: 'exists', path: 'a.md' }, 'a.md'],
   [{ kind: 'unknown-problem', path: 'a.problem.yaml' }, 'a.problem.yaml'],
   [{ kind: 'definition-dirty', path: 'a.problem.yaml' }, 'a.problem.yaml'],

@@ -6,6 +6,7 @@
 import { type ClassMaterialIssueCode, MAX_CLASS_MATERIALS_TOTAL_BYTES, MAX_INPUT_FILES } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
 import type { ProblemPartRole, WorkspaceOpError } from '../workspace/authorWorkspace.js';
+import type { NameRejection } from '../workspace/paths.js';
 import type { WorkspaceIssue } from '../workspace/examBundle.js';
 import type { FolderWriteResult } from '../workspace/materialFolder.js';
 import type { VerificationBlockReason } from '../verification/collectTargets.js';
@@ -26,10 +27,21 @@ export function describeWriteFailure(result: Exclude<FolderWriteResult, { status
   return t('author.notices.writeFailed', { path: result.path, message: causeMessage(result.cause) });
 }
 
+export function describeNameRejection({ reason, detail }: NameRejection): string {
+  return t(`author.nameErrors.${reason}`, { detail: detail ?? '' });
+}
+
+/** 操作・名前の検査の結果を、入力欄の下に出す文にする (使えるなら null) */
+export function opMessage(
+  result: { readonly ok: true } | { readonly ok: false; readonly error: WorkspaceOpError }
+): string | null {
+  return result.ok ? null : describeOpError(result.error);
+}
+
 export function describeOpError(error: WorkspaceOpError): string {
   switch (error.kind) {
     case 'invalid-name':
-      return t('author.notices.invalidName', { name: error.name });
+      return describeNameRejection(error.rejection);
     case 'exists':
       return t('author.notices.exists', { path: error.path });
     case 'unknown-problem':

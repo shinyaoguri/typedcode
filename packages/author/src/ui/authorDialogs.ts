@@ -32,7 +32,9 @@ interface FormDialogOptions {
   /** 入力欄などの中身 (escape 済みの HTML) */
   body: string;
   /** OK のとき。エラーの文を返すと閉じずに表示する */
-  submit: (form: HTMLElement) => string | null;
+  submit: (form: HTMLElement) => string | null | Promise<string | null>;
+  /** 打っている間の検査。エラーの文を返すと表示する (OK は押せるまま) */
+  check?: (form: HTMLElement) => string | null;
   /** 開いた直後 (既定値の設定やイベントの配線) */
   setup?: (form: HTMLElement) => void;
   okDisabled?: boolean;
@@ -42,25 +44,26 @@ interface FormDialogOptions {
 async function formDialog(options: FormDialogOptions): Promise<boolean> {
   let accepted = false;
   let form: HTMLElement | null = null;
+  const showError = (error: string | null): void => {
+    const errorEl = form?.querySelector<HTMLElement>('[data-dialog-error]');
+    if (!errorEl) return;
+    errorEl.textContent = error ?? '';
+    errorEl.hidden = error === null;
+  };
   const buttons: ModalButton[] = [
     {
       text: escapeHtml(t('author.dialogs.ok')),
       type: 'primary',
       action: 'ok',
       disabled: options.okDisabled,
-      onClick: () => {
+      onClick: async () => {
         if (!form) return false;
-        const error = options.submit(form);
-        const errorEl = form.querySelector<HTMLElement>('.author-dialog-error');
-        if (error !== null) {
-          if (errorEl) {
-            errorEl.textContent = error;
-            errorEl.hidden = false;
-          }
-          return false;
-        }
-        accepted = true;
-        return true;
+        const error = await options.submit(form);
+        showError(error);
+        accepted = error === null;
+        // `showModal` は押したボタンへフォーカスを戻すので、その後で入力欄へ移す (そのまま直せるように)
+        if (!accepted) setTimeout(() => form?.querySelector<HTMLElement>('input')?.focus());
+        return accepted;
       },
     },
     { text: escapeHtml(t('author.dialogs.cancel')), type: 'cancel', action: 'cancel' },
@@ -68,7 +71,7 @@ async function formDialog(options: FormDialogOptions): Promise<boolean> {
   const closed = showModal({
     title: escapeHtml(options.title),
     icon: options.icon,
-    content: `<div class="author-dialog-form">${options.body}<p class="author-dialog-error" role="alert" hidden></p></div>`,
+    content: `<div class="author-dialog-form">${options.body}<p class="author-dialog-error" data-dialog-error role="alert" hidden></p></div>`,
     buttons,
     dialogName: options.dialogName,
     className: 'author-dialog',
@@ -82,11 +85,13 @@ async function formDialog(options: FormDialogOptions): Promise<boolean> {
     const okButton = overlay?.querySelector<HTMLButtonElement>('[data-action="ok"]');
     // 入力欄で Enter を押したら OK
     form.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') {
+      // 変換を確定する Enter では決めない
+      if (e.key === 'Enter' && !e.isComposing && (e.target as HTMLElement).tagName === 'INPUT') {
         e.preventDefault();
         okButton?.click();
       }
     });
+    form.addEventListener('input', () => showError((form && options.check?.(form)) ?? null));
     const first = form.querySelector<HTMLElement>('input, select');
     first?.focus();
     if (first instanceof HTMLInputElement) first.select();
@@ -104,16 +109,21 @@ function roleSelect(roles: readonly AddableRole[]): string {
   return `<select class="author-input" data-field="role">${options}</select>`;
 }
 
-/** 名前を 1 つ入れさせる。キャンセルなら null */
-export async function promptName(options: {
+const nameOf = (form: HTMLElement): string => form.querySelector<HTMLInputElement>('[data-field="name"]')!.value;
+
+/**
+ * 名前を 1 つ入れさせて、`submit` で決める。だめな理由が返れば、入力を残して欄の下に出す (#1511)。決まれば true
+ */
+export function promptName(options: {
   dialogName: string;
   title: string;
   label: string;
   initial?: string;
-  validate?: (value: string) => string | null;
-}): Promise<string | null> {
-  let value: string | null = null;
-  const ok = await formDialog({
+  /** 打っている間の検査 */
+  validate: (value: string) => string | null;
+  submit: (value: string) => Promise<string | null>;
+}): Promise<boolean> {
+  return formDialog({
     dialogName: options.dialogName,
     title: options.title,
     icon: 'codicon codicon-edit',
@@ -121,23 +131,19 @@ export async function promptName(options: {
       options.label,
       `<input type="text" class="author-input" data-field="name" autocomplete="off" spellcheck="false" value="${escapeHtml(options.initial ?? '')}">`
     ),
-    submit: (form) => {
-      const input = form.querySelector<HTMLInputElement>('[data-field="name"]')!;
-      const error = options.validate?.(input.value) ?? null;
-      if (error === null) value = input.value;
-      return error;
-    },
+    check: (form) => (nameOf(form).trim() === '' ? null : options.validate(nameOf(form))),
+    submit: (form) => options.validate(nameOf(form)) ?? options.submit(nameOf(form)),
   });
-  return ok ? value : null;
 }
 
-/** 要素を新しいファイルで足す: 役割とファイル名。役割を変えると既定の名前を差し替える */
-export async function addPartDialog(options: {
+/** 要素を新しいファイルで足す: 役割とファイル名。役割を変えると既定の名前を差し替える。決まれば true */
+export function addPartDialog(options: {
   roles: readonly AddableRole[];
   defaultName: (role: AddableRole) => string;
-}): Promise<{ role: AddableRole; name: string } | null> {
-  let result: { role: AddableRole; name: string } | null = null;
-  const ok = await formDialog({
+  validate: (name: string) => string | null;
+  submit: (role: AddableRole, name: string) => Promise<string | null>;
+}): Promise<boolean> {
+  return formDialog({
     dialogName: 'add-part',
     title: t('author.dialogs.addPartTitle'),
     icon: 'codicon codicon-new-file',
@@ -157,15 +163,12 @@ export async function addPartDialog(options: {
       fill();
       select.addEventListener('change', fill);
     },
+    check: (form) => (nameOf(form).trim() === '' ? null : options.validate(nameOf(form))),
     submit: (form) => {
       const role = form.querySelector<HTMLSelectElement>('[data-field="role"]')!.value as AddableRole;
-      const name = form.querySelector<HTMLInputElement>('[data-field="name"]')!.value.trim();
-      if (name === '') return t('author.notices.invalidName', { name });
-      result = { role, name };
-      return null;
+      return options.validate(nameOf(form)) ?? options.submit(role, nameOf(form));
     },
   });
-  return ok ? result : null;
 }
 
 /** 既存のファイルを要素に割り当てる: 役割とフォルダ内のファイル */

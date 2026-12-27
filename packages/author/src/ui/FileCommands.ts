@@ -19,7 +19,7 @@ import { resolveWorkspaceReference, workspaceBasename } from '../workspace/paths
 import { usersOf } from '../workspace/references.js';
 import { confirmDelete, type DeletableFile, pickFileDialog } from './authorDialogs.js';
 import type { ExplorerTarget, ExplorerView } from './ExplorerView.js';
-import { describeOpError } from './messages.js';
+import { describeOpError, opMessage } from './messages.js';
 
 export interface FileCommandsHost {
   readonly explorer: () => ExplorerView;
@@ -27,6 +27,8 @@ export interface FileCommandsHost {
   openFile(path: string): Promise<void>;
   /** `undo` があれば「元に戻す」を付けて知らせる */
   notify(text: string, kind: 'info' | 'error', id: string, undo?: () => void): void;
+  /** 前の操作の失敗の知らせを消す */
+  clearFailure(): void;
   newProblem(): void;
   newExam(): void;
   refresh(): void;
@@ -146,7 +148,8 @@ export class FileCommands {
       initial: problem.definition.title ?? problem.definition.id,
       commit: async (value) => {
         const result = await workspace.setTitle(target.path, value);
-        return result.ok ? null : describeOpError(result.error);
+        if (result.ok) this.host.clearFailure();
+        return opMessage(result);
       },
     });
   }
@@ -161,10 +164,12 @@ export class FileCommands {
       label: t('author.fileMenu.nameLabel'),
       initial,
       selectionEnd: stemEnd(initial),
+      validate: (value) => opMessage(workspace.renamedPath(target.path, value)),
       commit: async (value) => {
         const result = await workspace.renameFile(target.path, value);
         if (result.ok) {
           renamed = result.path;
+          this.host.clearFailure();
           return null;
         }
         // 新しい名前にはなったので、入力欄に戻さずに知らせる
@@ -226,8 +231,9 @@ export class FileCommands {
 
   private async create(part: PartReference): Promise<void> {
     const result = await this.host.workspace()?.createMissingPart(part);
-    if (result?.ok) await this.host.openFile(result.path);
-    else if (result) this.report(result);
+    if (!result) return;
+    this.report(result);
+    if (result.ok) await this.host.openFile(result.path);
   }
 
   private async replace(part: PartReference): Promise<void> {
@@ -250,6 +256,7 @@ export class FileCommands {
   }
 
   private report(result: WorkspaceOpResult): void {
-    if (!result.ok) this.host.notify(describeOpError(result.error), 'error', 'op-failed');
+    if (result.ok) this.host.clearFailure();
+    else this.host.notify(describeOpError(result.error), 'error', 'op-failed');
   }
 }

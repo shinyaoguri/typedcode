@@ -643,6 +643,10 @@ const SHOTS = [
     file: '87-author-delete.png',
     caption: '作問画面: 問題の削除の確認。消えるファイルと、使っている試験が出る (#1508)',
   },
+  {
+    file: '88-author-name-error.png',
+    caption: '作問画面: 新しい問題に「a:b」と名前を付けて OK を押したところ。base では作られる (#1511)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -833,6 +837,17 @@ async function shootAuthorFileOperations(page: Page, files: readonly [ShotFile, 
   await page.keyboard.press('Delete');
   await expect(page.locator('[data-dialog="delete-files"]')).toBeVisible();
   await page.screenshot({ path: out(files[2]), animations: 'disabled' });
+}
+
+/** /author で、使えない名前の問題を作ろうとする (#1511)。base (名前を確かめない版) では、本文と結びつかない問題ができる */
+async function shootAuthorNameError(page: Page, file: ShotFile): Promise<void> {
+  await openAuthorFolder(page, 'shots-material-1511', TWO_PROBLEMS);
+  await page.locator('#author-explorer [data-action="new-problem"]').click();
+  const add = page.locator('[data-dialog="new-problem"]');
+  await add.locator('[data-field="name"]').fill('a:b');
+  await add.locator('[data-action="ok"]').click();
+  await expect(add.locator('[data-dialog-error]').or(explorerItem(page, 'a:b.problem.yaml'))).toBeVisible();
+  await page.screenshot({ path: out(file), animations: 'disabled' });
 }
 
 /**
@@ -1705,6 +1720,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
   // 85〜87 (#1508): 行のメニュー・その場の改名・削除の確認
   test('/author のファイルの操作を撮る @shots', async ({ page }) => {
     await shootAuthorFileOperations(page, ['85-author-file-menu.png', '86-author-rename.png', '87-author-delete.png']);
+  });
+
+  test('/author の使えない名前の知らせを撮る @shots', async ({ page }) => {
+    await shootAuthorNameError(page, '88-author-name-error.png');
   });
 
   test('/author の実行系を読み込めなかったときの表示を撮る @shots', async ({ page }) => {

@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { AuthorWorkspace } from '../authorWorkspace.js';
+import { AuthorWorkspace, type WorkspaceOpResult } from '../authorWorkspace.js';
 import { parseCasesDefinition, parseExamDefinition, parseProblemDefinition } from '../definitions.js';
 import { MaterialFolder } from '../materialFolder.js';
 import { FakeFileSystem } from './fakeDirectoryHandle.js';
@@ -381,6 +381,48 @@ describe('AuthorWorkspace problem operations', () => {
     ]);
   });
 
+  /** 問題・試験・要素を作る。どれも同じ検査を通る (#1511) */
+  const CREATIONS: ReadonlyArray<[string, (workspace: AuthorWorkspace, name: string) => Promise<WorkspaceOpResult>]> = [
+    ['problem', (workspace, name) => workspace.createProblem(name)],
+    ['exam', (workspace, name) => workspace.createExam(name)],
+    ['part', (workspace, name) => workspace.addPart('p.problem.yaml', 'hint', name)],
+  ];
+
+  it.each(CREATIONS)(
+    'creating a %s refuses, before writing anything, every name that cannot be referred to',
+    async (_, create) => {
+      const { fs, workspace } = await setup({
+        'p.md': '# p\n',
+        'p.problem.yaml': 'format: tc-problem/1\nid: p\nstatement: p.md\n',
+      });
+      const before = fs.snapshot();
+      for (const name of ['', 'a:b', 'C:', '/x', 'a\\b', '../x', 'CON', 'a?']) {
+        const result = await create(workspace, name);
+        expect([name, !result.ok && result.error.kind]).toEqual([name, 'invalid-name']);
+      }
+      expect(fs.snapshot()).toEqual(before);
+    }
+  );
+
+  it('takes the statement or definition file name as the name of the problem', async () => {
+    const { workspace } = await setup({});
+    expect(await workspace.createProblem('p1.md')).toEqual({ ok: true, path: 'p1.problem.yaml' });
+    expect(await workspace.createProblem(' p2.problem.yaml ')).toEqual({ ok: true, path: 'p2.problem.yaml' });
+    expect(workspace.newProblemPath('p1.md')).toEqual({ ok: false, error: { kind: 'exists', path: 'p1.md' } });
+  });
+
+  it('a part may go to a parent folder as long as it stays inside the opened folder', async () => {
+    const { workspace } = await setup({
+      '過去問/p.md': '# p\n',
+      '過去問/p.problem.yaml': 'format: tc-problem/1\nid: p\nstatement: p.md\n',
+    });
+    expect(workspace.newPartPath('過去問/p.problem.yaml', '../共通.md')).toEqual({ ok: true, path: '共通.md' });
+    expect(workspace.newPartPath('過去問/p.problem.yaml', '../../共通.md')).toMatchObject({
+      ok: false,
+      error: { rejection: { reason: 'outside' } },
+    });
+  });
+
   it('a problem built from its statement keeps one starter, two hints and two solutions after reloading', async () => {
     const { fs, workspace } = await setup({});
     await workspace.createProblem('合計');
@@ -658,7 +700,10 @@ describe('AuthorWorkspace createExam', () => {
 
   it('rejects a name that cannot be a path', async () => {
     const { workspace } = await setup({});
-    expect(await workspace.createExam('.隠し')).toEqual({ ok: false, error: { kind: 'invalid-name', name: '.隠し' } });
+    expect(await workspace.createExam('.隠し')).toMatchObject({
+      ok: false,
+      error: { kind: 'invalid-name', name: '.隠し' },
+    });
   });
 });
 

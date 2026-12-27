@@ -13,6 +13,8 @@ export interface InlineEditOptions {
   readonly initial: string;
   /** 始めに選んでおく終わりの位置 (省略は全部) */
   readonly selectionEnd?: number;
+  /** 打っている間の検査。だめなら理由を返す */
+  readonly validate?: (value: string) => string | null;
   /** 決める。だめなら理由を返す */
   readonly commit: (value: string) => Promise<string | null>;
   /** 終わった (決めた・やめた)。入力欄は、呼ぶ前に外してある */
@@ -84,7 +86,9 @@ export function startInlineEdit(item: HTMLElement, options: InlineEditOptions): 
       end(false);
     }
   });
-  input.addEventListener('input', () => showError(null));
+  input.addEventListener('input', () => {
+    showError(input.value.trim() === '' ? null : (options.validate?.(input.value) ?? null));
+  });
   input.addEventListener('blur', () => {
     if (document.hasFocus()) void commit(true);
   });
