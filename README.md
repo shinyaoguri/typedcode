@@ -62,7 +62,7 @@ TypedCode が暗号学的に保証するのは、記録された編集列が後�
 | パッケージ | 説明 |
 |---------|-------------|
 | [@typedcode/editor](packages/editor/) | Monaco ベースのエディタ。キーストローク追跡とコード実行を担当 |
-| [@typedcode/author](packages/author/) | 作問画面 (`https://author.typedcode.dev`)。教材フォルダの編集・一括検証・配布物の書き出し |
+| [@typedcode/author](packages/author/) | 作問画面 (`/author`)。教材フォルダの編集・一括検証・配布物の書き出し |
 | [@typedcode/verify](packages/verify/) | Web ベースの証明検証アプリ |
 | [@typedcode/verify-cli](packages/verify-cli/) | CLI 検証ツール (Node.js ≥24) |
 | [@typedcode/shared](packages/shared/) | コアライブラリ: TypingProof / Fingerprint / 検証 / 型定義 |
@@ -78,8 +78,8 @@ TypedCode が暗号学的に保証するのは、記録された編集列が後�
 | | 安定版 | beta 版 |
 |---|---|---|
 | エディタ | [https://typedcode.dev](https://typedcode.dev) | [https://beta.typedcode.dev](https://beta.typedcode.dev) |
-| 検証アプリ | [https://verify.typedcode.dev](https://verify.typedcode.dev) | [https://verify-beta.typedcode.dev](https://verify-beta.typedcode.dev) |
-| 作問画面 | [https://author.typedcode.dev](https://author.typedcode.dev) | [https://author-beta.typedcode.dev](https://author-beta.typedcode.dev) |
+| 検証アプリ | [https://typedcode.dev/verify/](https://typedcode.dev/verify/) | [https://verify-beta.typedcode.dev](https://verify-beta.typedcode.dev) |
+| 作問画面 | [https://typedcode.dev/author](https://typedcode.dev/author) | [https://author-beta.typedcode.dev](https://author-beta.typedcode.dev) |
 | 更新 | 2 月と 8 月。そのほかの月は、緊急の修正だけ | 動作を確認した変更を、週 1 回を目安に |
 | 用途 | 授業・試験・提出物の検証 | 次の正式版を先に試す |
 
@@ -89,7 +89,7 @@ beta 版を使うときの注意:
 - **保存データは安定版と別**: 書きかけのコードも設定も、安定版と beta 版の間では引き継がれない
 - **beta 版で作った証明は、[beta 版の検証アプリ](https://verify-beta.typedcode.dev)で検証する**: 次の正式版が出るまで、安定版の検証アプリでは検証できない。正式版が出た後も、安定版の検証アプリは beta 版の時刻署名を時刻の証拠に数えない
 
-3 つのアプリはそれぞれ別の origin です。エディタの `/verify` と `/author` (`/author.html`) は、検証アプリと作問画面へ転送されます。転送を含む正式版 (#857 / #858) より前の安定版では、`https://typedcode.dev/verify` と `https://typedcode.dev/author` がそれぞれのアプリそのものです (作問画面は origin が変わるので、教材フォルダは新しい origin で開き直す)。
+安定版の検証アプリと作問画面は、エディタと同じ origin の `/verify` と `/author` で開きます。beta 版の 3 つのアプリは、それぞれ別の origin です。安定版も次の正式版 (`v2027.2.0`。#857 / #858) で同じように分かれ、`/verify` と `/author` は `https://verify.typedcode.dev` と `https://author.typedcode.dev` へ転送されます。上の表のリンクは、その後もそのまま使えます (作問画面は origin が変わるので、教材フォルダは新しい origin で開き直す)。
 
 ## クイックスタート
 
