@@ -268,6 +268,22 @@ export interface TranslationKeys {
       runNoFile: string;
       runMaterialsBlocked: string;
     };
+    /** ファイル名で開く・フォルダ全体の検索・サイドバーとパネルの開閉 (#1512) */
+    quickOpen: {
+      label: string;
+      placeholder: string;
+      empty: string;
+    };
+    search: {
+      heading: string;
+      placeholder: string;
+      matchCase: string;
+      results: string;
+      summary: string;
+      limited: string;
+      none: string;
+    };
+    layout: { sidebar: string; panel: string };
     /** 行のメニューと、その場での名前の変更 (#1508) */
     fileMenu: {
       newProblem: string;

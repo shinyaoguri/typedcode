@@ -47,6 +47,8 @@ export interface FileTreeNode {
   actions?: readonly FileTreeAction[];
   /** 子の項目。空でも、あればフォルダとして扱う */
   children?: readonly FileTreeNode[];
+  /** 名前の中で強調する所 (検索で一致した文字。#1512) */
+  highlight?: readonly [start: number, end: number];
   /** 子を持つが、それ自身もファイルとして開ける */
   opens?: boolean;
   draggable?: boolean;
@@ -226,7 +228,14 @@ export class FileTree {
 
     const label = document.createElement('span');
     label.className = 'file-tree-label';
-    label.textContent = node.label;
+    if (node.highlight) {
+      const [start, end] = node.highlight;
+      const mark = document.createElement('mark');
+      mark.textContent = node.label.slice(start, end);
+      label.append(node.label.slice(0, start), mark, node.label.slice(end));
+    } else {
+      label.textContent = node.label;
+    }
     row.append(createIcon(node.icon), label);
     if (node.description !== undefined) {
       const description = document.createElement('span');

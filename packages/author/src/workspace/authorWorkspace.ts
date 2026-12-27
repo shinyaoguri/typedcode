@@ -68,6 +68,7 @@ import {
 import { planCopy } from './copyInto.js';
 import type { WorkspaceReader } from './reader.js';
 import { entryFiles } from './references.js';
+import { decodeText } from './textFile.js';
 
 /** 作問画面が使うフォルダの操作 (`MaterialFolder` が満たす)。 */
 export interface WorkspaceFolder extends WorkspaceReader {
@@ -539,6 +540,12 @@ export class AuthorWorkspace {
     return this.previewReader().readBytes(path);
   }
 
+  /** ファイルの今のテキスト (検索が読む口。#1512)。テキストでないファイルは null。開いていないファイルも「読んだ」ことにしない */
+  async searchableText(path: string): Promise<string | null> {
+    const doc = this.docs.get(this.actual(path));
+    return doc ? doc.text : decodeText(await this.readCurrentBytes(path));
+  }
+
   /**
    * ファイルの今のテキスト (教員用の検証が読む口。#799)。開いている文書は今のテキスト (未保存を含む) を返し、
    * フォルダを読み直さない。開いていなければフォルダから読む
@@ -616,13 +623,7 @@ export class AuthorWorkspace {
 
   /** 画像や別の文字コードのファイルを文字として開くと、保存したときに中身が壊れるので断る (#1509) */
   private async requireText(path: string): Promise<void> {
-    const bytes = await this.folder.readBytes(path);
-    if (bytes.includes(0)) throw new NotTextError(path);
-    try {
-      new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    } catch {
-      throw new NotTextError(path);
-    }
+    if (decodeText(await this.folder.readBytes(path)) === null) throw new NotTextError(path);
   }
 
   document(path: string): WorkspaceDocument | undefined {

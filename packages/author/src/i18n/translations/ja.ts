@@ -273,6 +273,21 @@ export const ja: TranslationKeys = {
       runNoFile: '実行するコードのファイルを開いてください。',
       runMaterialsBlocked: '教材を渡せないため、実行しません。${detail}',
     },
+    quickOpen: {
+      label: 'ファイル名で開く',
+      placeholder: 'ファイル名か問題のタイトルの一部を入力',
+      empty: '一致するファイルはありません。',
+    },
+    search: {
+      heading: '検索',
+      placeholder: '教材フォルダを検索',
+      matchCase: '大文字と小文字を区別する',
+      results: '検索の結果',
+      summary: '${files} 個のファイルに ${n} 件',
+      limited: '多すぎるため、始めの ${n} 件 (${files} 個のファイル) だけを出しています。',
+      none: '一致するものはありません。',
+    },
+    layout: { sidebar: 'サイドバーの表示/非表示', panel: 'パネルの表示/非表示' },
     fileMenu: {
       newProblem: '新しい問題...',
       newExam: '新しい試験...',

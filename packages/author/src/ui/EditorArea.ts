@@ -163,9 +163,32 @@ export class EditorArea {
     this.workspace?.close(path);
   }
 
-  /** アクティブな群のエディタにフォーカスを戻す */
+  /** アクティブな群のエディタにフォーカスを戻す。エディタを出していない表示 (フォームなど) では、そのタブへ移す */
   focusActive(): void {
-    this.slots[this.layout.activeGroup]?.editor?.focus();
+    const slot = this.slots[this.layout.activeGroup];
+    if (slot?.editor && !slot.host.hidden) slot.editor.focus();
+    else this.focusSelectedTab(this.layout.activeGroup);
+  }
+
+  /** アクティブな文書をテキストの表示にし、その場所を選んで見える所に出す (検索の結果から開く。#1512) */
+  selectRange({ line, column, endColumn }: { line: number; column: number; endColumn: number }): void {
+    this.showActive('edit');
+    const editor = this.slots[this.layout.activeGroup]?.editor;
+    if (!editor) return;
+    // 隠していたエディタは大きさがまだ 0 なので、先に測り直す
+    editor.layout();
+    const range = new monaco.Range(line, column, line, endColumn);
+    editor.setSelection(range);
+    editor.revealRangeInCenterIfOutsideViewport(range);
+    editor.focus();
+  }
+
+  /** エディタで選んでいる文字 (1 行の中だけ)。選んでいない・エディタにフォーカスが無ければ空文字 */
+  get selectedText(): string {
+    const editor = this.slots[this.layout.activeGroup]?.editor;
+    const selection = editor?.getSelection();
+    if (!editor?.hasTextFocus() || !selection || selection.startLineNumber !== selection.endLineNumber) return '';
+    return editor.getModel()?.getValueInRange(selection) ?? '';
   }
 
   /** 選ばれているタブへフォーカスを移す (タブは描くたびに作り直されるので、`render` の後に呼ぶ) */
@@ -268,6 +291,14 @@ export class EditorArea {
     };
     slot.tabs.addEventListener('click', (e) => this.onTabClick(e, index));
     slot.tabs.addEventListener('keydown', (e) => this.onTabKeydown(e, index));
+    // 中クリックで閉じる (#1512)。mousedown を止めないと、Windows では自動スクロールが始まる
+    slot.tabs.addEventListener('mousedown', (e) => {
+      if (e.button === 1) e.preventDefault();
+    });
+    slot.tabs.addEventListener('auxclick', (e) => {
+      const path = (e.target as HTMLElement).closest<HTMLElement>('.editor-tab')?.dataset.path;
+      if (e.button === 1 && path) this.handlers.onRequestClose(path, index, false);
+    });
     slot.tools.addEventListener('click', (e) => this.onToolClick(e, index));
     // 群のどこを触っても、その群をアクティブにする
     element.addEventListener('focusin', () => this.focusGroup(index));

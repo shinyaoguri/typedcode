@@ -250,6 +250,11 @@ export class ExplorerView {
     if (id !== undefined) this.tree.focus(id);
   }
 
+  /** 一覧へフォーカスを移す */
+  focus(): void {
+    if (this.tree.current !== null) this.tree.focus(this.tree.current);
+  }
+
   private idOfPath(path: string): string | undefined {
     const own = [folderId(path), fileId(path)].find((id) => this.targets.has(id));
     return own ?? [...this.targets].find(([, target]) => target.path === path)?.[0];

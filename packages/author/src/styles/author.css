@@ -51,6 +51,108 @@ body {
   gap: var(--spacing-sm);
 }
 
+/* 中央のファイル名で開くの入口 (VS Code の Command Center) と、右端のサイドバー・パネルの開閉 (#1512) */
+.author-command-center {
+  display: flex;
+  flex: 0 1 360px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  height: 22px;
+  margin: 0 var(--spacing-md);
+  padding: 0 8px;
+  overflow: hidden;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.author-command-center:hover {
+  background: var(--toolbar-hover-bg);
+  color: var(--text-primary);
+}
+.author-command-center[hidden],
+.author-layout-toggle[hidden] {
+  display: none;
+}
+.titlebar .author-layout-toggle.active {
+  background: none;
+  color: var(--titlebar-text);
+}
+.titlebar .author-layout-toggle[aria-pressed="false"] {
+  opacity: 0.6;
+}
+.titlebar .author-layout-toggle:hover {
+  background: var(--toolbar-hover-bg);
+  opacity: 1;
+}
+
+/* ファイル名で開く (#1512) */
+.author-quick-open {
+  position: fixed;
+  top: 6px;
+  left: 50%;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  width: min(600px, calc(100vw - 32px));
+  max-height: min(440px, 70vh);
+  padding: 6px;
+  transform: translateX(-50%);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  box-shadow: var(--shadow-lg);
+}
+.author-quick-open[hidden] {
+  display: none;
+}
+.author-quick-open .author-input {
+  flex-shrink: 0;
+}
+.author-quick-list {
+  margin-top: 6px;
+  overflow-y: auto;
+}
+.author-quick-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.author-quick-row:hover {
+  background: var(--bg-hover);
+}
+.author-quick-row[aria-selected="true"] {
+  background: var(--list-active-bg);
+  color: var(--list-active-fg, var(--text-primary));
+}
+.author-quick-name {
+  flex-shrink: 0;
+}
+.author-quick-detail {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+.author-quick-row[aria-selected="true"] .author-quick-detail {
+  color: inherit;
+}
+.author-quick-empty {
+  margin: 0;
+  padding: 8px 8px 4px;
+  color: var(--text-secondary);
+}
+
 /* ===== 本体 (起動画面 / 作業画面) ===== */
 .author-main {
   flex: 1;
@@ -1285,6 +1387,44 @@ body {
 .author-hash {
   word-break: break-all;
   font-size: 12px;
+}
+
+/* 教材フォルダ全体の検索 (#1512) */
+.author-search-field {
+  position: relative;
+  flex-shrink: 0;
+  padding: 0 12px;
+}
+.author-search-field .author-input {
+  padding-right: 28px;
+}
+.author-search-field .author-icon-btn {
+  position: absolute;
+  top: 2px;
+  right: 14px;
+  border: 1px solid transparent;
+}
+.author-search-field .author-icon-btn[aria-pressed="true"] {
+  background: var(--list-active-bg);
+  border-color: var(--focus-border);
+  color: var(--text-primary);
+}
+.author-search-summary {
+  flex-shrink: 0;
+  min-height: 18px;
+  margin: 6px 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.author-search [data-line] .file-tree-icon {
+  display: none;
+}
+.author-search [data-line] .file-tree-label {
+  white-space: pre;
+}
+.author-search mark {
+  background: color-mix(in srgb, var(--accent-warning) 40%, transparent);
+  color: inherit;
 }
 
 /* ===== 試験の設定・学生プレビュー (#797 / ADR-1445) ===== */

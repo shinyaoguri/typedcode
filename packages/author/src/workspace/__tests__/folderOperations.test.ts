@@ -246,3 +246,22 @@ describe('open', () => {
     expect((await workspace.open('x.txt')).ok).toBe(true);
   });
 });
+
+describe('searchableText', () => {
+  it('gives the unsaved text of an open file and null for a file that is not text', async () => {
+    fs.writeExternally('x.png', new Uint8Array([0x89, 0]));
+    await workspace.refresh();
+    await workspace.open('util.h');
+    workspace.setText('util.h', 'mine');
+    expect(await workspace.searchableText('util.h')).toBe('mine');
+    expect(await workspace.searchableText('x.png')).toBeNull();
+  });
+
+  it('does not count as reading, so a later save still notices a change from outside', async () => {
+    await workspace.open('2回/メモ.txt');
+    fs.writeExternally('2回/メモ.txt', 'outside');
+    await workspace.searchableText('2回/メモ.txt');
+    workspace.setText('2回/メモ.txt', 'mine');
+    expect((await workspace.save('2回/メモ.txt')).status).toBe('conflict');
+  });
+});

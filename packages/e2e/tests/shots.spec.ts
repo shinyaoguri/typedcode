@@ -657,6 +657,14 @@ const SHOTS = [
     file: '90-author-explorer-folder-menu.png',
     caption: '作問画面: フォルダの行を右クリックしたところ (#1509)',
   },
+  {
+    file: '91-author-quick-open.png',
+    caption: '作問画面: ファイル名で開く (Ctrl/Cmd+P)。base には無い (#1512)',
+  },
+  {
+    file: '92-author-search.png',
+    caption: '作問画面: 教材フォルダ全体の検索 (Ctrl/Cmd+Shift+F)。base には無い (#1512)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -871,6 +879,29 @@ async function shootAuthorExplorerTree(page: Page, treeFile: ShotFile, menuFile:
   await folder.click({ button: 'right' });
   await expect(page.locator('[data-menu="explorer"]')).toBeVisible();
   await page.screenshot({ path: out(menuFile), animations: 'disabled' });
+}
+
+/** /author で、ファイル名で開く一覧と、教材フォルダ全体の検索 (#1512)。base には無いので、撮らない */
+async function shootAuthorKeyboard(page: Page, quickFile: ShotFile, searchFile: ShotFile): Promise<void> {
+  await openAuthorFolder(page, 'shots-material-1512', {
+    '第1回/最大値.problem.yaml': 'format: tc-problem/1\nid: 最大値\ntitle: 数列の最大値\nstatement: 最大値.md\n',
+    '第1回/最大値.md': '# 数列の最大値\n\n整数が N 個与えられます。最大値を求めてください。\n',
+    '第2回/合計.problem.yaml': 'format: tc-problem/1\nid: 合計\ntitle: 合計と最大値\nstatement: 合計.md\n',
+    '第2回/合計.md': '# 合計\n\n合計と、その中の最大値を求めてください。\n',
+    '共通/util.h': '#define N 10\n',
+  });
+  await explorerItem(page, '第1回/最大値.md').click();
+  await expect(editorGroup(page)).toHaveAttribute('data-active-path', '第1回/最大値.md');
+  if ((await page.locator('#author-quick-open').count()) === 0) return;
+  await page.keyboard.press('Control+p');
+  await page.keyboard.type('最大');
+  await page.screenshot({ path: out(quickFile), animations: 'disabled' });
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+Shift+f');
+  await page.keyboard.type('最大値');
+  await expect(page.locator('#author-search')).toHaveAttribute('data-search-state', 'done');
+  await page.locator('#author-search [data-line="3"]').first().click();
+  await page.screenshot({ path: out(searchFile), animations: 'disabled' });
 }
 
 /** /author で、使えない名前の問題を作ろうとする (#1511)。base (名前を確かめない版) では、本文と結びつかない問題ができる */
@@ -1757,6 +1788,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
   test('/author の使えない名前の知らせを撮る @shots', async ({ page }) => {
     await shootAuthorNameError(page, '88-author-name-error.png');
+  });
+
+  test('/author のファイル名で開く・検索を撮る @shots', async ({ page }) => {
+    await shootAuthorKeyboard(page, '91-author-quick-open.png', '92-author-search.png');
   });
 
   test('/author のフォルダのツリーを撮る @shots', async ({ page }) => {

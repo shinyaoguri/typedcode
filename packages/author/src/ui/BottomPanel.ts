@@ -1,8 +1,8 @@
 /**
  * 作問画面の下のパネル (#799 / #1444): 「指摘」「ターミナル」「テスト結果」のタブと、閉じるボタン。中身は呼び出し側が渡す。
  *
- * - 状態契約: `#author-bottom` の `hidden` と `data-bottom-view` (`issues` / `terminal` / `verify`。最後に出したもの。閉じても
- *   値は残す)。タブは `data-action` = `bottom-issues` / `bottom-terminal` / `bottom-verify` (`aria-selected`)、閉じるは
+ * - 状態契約: `#author-bottom` の `hidden` と `data-bottom-view` (`issues` / `terminal` / `verify`。最後に出したもの。始めは
+ *   `issues` で、閉じても値は残す)。タブは `data-action` = `bottom-issues` / `bottom-terminal` / `bottom-verify` (`aria-selected`)、閉じるは
  *   `close-bottom`。「指摘」のタブは件数を `data-count` に持つ
  * - タブは WAI-ARIA の tablist: Tab で止まるのは選ばれたタブだけで、左右の矢印・Home・End で移ると、その中身に切り替わる
  */
@@ -54,14 +54,16 @@ export class BottomPanel {
       tablist.append(tab);
     }
     tablist.addEventListener('keydown', (e) => this.onKeyDown(e));
-    const close = iconButton('close-bottom', t('common.close'), 'codicon codicon-close');
+    const close = iconButton('close-bottom', t('common.close'), 'codicon codicon-close', 'toggle-panel');
     close.id = 'author-bottom-close';
     close.classList.add('author-bottom-close');
     close.addEventListener('click', () => this.show(null));
     head.append(tablist, close);
     root.append(head, ...TABS.map(({ view }) => panels[view]));
     this.element = root;
-    this.select('terminal');
+    // 始めは「指摘」。ターミナルは、実行するまで中身が無い
+    root.dataset.bottomView = 'issues';
+    this.select('issues');
     this.setIssueCount(0);
   }
 
@@ -78,6 +80,11 @@ export class BottomPanel {
       this.select(view);
     }
     this.onShow(view);
+  }
+
+  /** 閉じる。閉じていれば、最後に出したものを出す (Ctrl/Cmd+J) */
+  toggle(): void {
+    this.show(this.element.hidden ? (this.element.dataset.bottomView as BottomView) : null);
   }
 
   setIssueCount(count: number): void {
