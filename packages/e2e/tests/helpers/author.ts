@@ -155,6 +155,12 @@ export function explorerItem(page: Page, path: string, role?: string): Locator {
   return page.locator(`#author-explorer [data-explorer-path="${path}"]${roleSelector}`);
 }
 
+/** エクスプローラーの問題の行のボタンを押す。ボタンは、行にポインタかフォーカスがある間だけ出る */
+export async function clickProblemAction(page: Page, problemPath: string, action: string): Promise<void> {
+  await explorerItem(page, problemPath, 'problem').hover();
+  await page.locator(`#author-explorer [data-action="${action}"][data-problem-path="${problemPath}"]`).click();
+}
+
 /** エディタ群 */
 export function editorGroup(page: Page, index: 0 | 1 = 0): Locator {
   return page.locator(`#author-groups [data-editor-group="${index}"]`);
@@ -373,7 +379,7 @@ export async function blockCodeRuntime(page: Page): Promise<void> {
 
 /** エクスプローラーの問題の「検証」を押す */
 export async function startVerifyFromExplorer(page: Page, problemPath: string): Promise<void> {
-  await page.locator(`#author-explorer [data-action="verify"][data-problem-path="${problemPath}"]`).click();
+  await clickProblemAction(page, problemPath, 'verify');
   await expect(verifyPanel(page)).toBeVisible();
   await expect(verifyPanel(page)).toHaveAttribute('data-problem-path', problemPath);
 }

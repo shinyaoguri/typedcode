@@ -128,3 +128,13 @@ function dirSegments(path: string): string[] {
   parts.pop();
   return parts;
 }
+
+/** パスのあるフォルダ (根の直下なら空文字) */
+export function parentPath(path: string): string {
+  return path.slice(0, Math.max(0, path.lastIndexOf('/')));
+}
+
+/** `folder` (根は空文字) の中のパス */
+export function joinPath(folder: string, name: string): string {
+  return folder === '' ? name : `${folder}/${name}`;
+}

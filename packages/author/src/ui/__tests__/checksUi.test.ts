@@ -14,7 +14,7 @@ import type { WorkspaceIndex } from '../../workspace/authorWorkspace.js';
 import { BottomPanel, type BottomView } from '../BottomPanel.js';
 import { type CheckSelection, ChecksView } from '../ChecksView.js';
 import { checkLabel, explorerLabel, findingText, summaryLabel } from '../checkLabels.js';
-import { ExplorerView } from '../ExplorerView.js';
+import { type ExplorerHandlers, ExplorerView } from '../ExplorerView.js';
 import { IssuesPanel } from '../IssuesPanel.js';
 import { SideBar } from '../SideBar.js';
 
@@ -113,26 +113,12 @@ describe('ExplorerView check states', () => {
     ],
     exams: [],
     examDefinitions: [],
-    files: [],
+    files: [PROBLEM, 'broken.problem.yaml'],
+    folders: [],
   } as unknown as WorkspaceIndex;
 
   function mount(): ExplorerView {
-    const noop = (): void => undefined;
-    const view = new ExplorerView({
-      onOpenFile: noop,
-      onNewProblem: noop,
-      onNewExam: noop,
-      onRefresh: noop,
-      onOpenOther: noop,
-      onAddPart: noop,
-      onAssignPart: noop,
-      onVerify: noop,
-      onMenu: noop,
-      onRename: noop,
-      onDelete: noop,
-      onUndoDelete: noop,
-      onCopyProblem: noop,
-    });
+    const view = new ExplorerView(new Proxy({} as ExplorerHandlers, { get: () => () => undefined }));
     document.body.append(view.element);
     view.render(index, '教材', null);
     return view;

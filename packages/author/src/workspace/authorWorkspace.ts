@@ -46,26 +46,40 @@ import {
   type ExamGap,
   type WorkspaceIssue,
 } from './examBundle.js';
-import type { FolderFileChange, FolderRemoveResult, FolderWriteResult, WriteTextOptions } from './materialFolder.js';
+import type {
+  FolderCreateResult,
+  FolderFileChange,
+  FolderListing,
+  FolderRemoveResult,
+  FolderWriteResult,
+  WriteTextOptions,
+} from './materialFolder.js';
 import {
+  joinPath,
   type NameRejection,
   nameRejection,
+  parentPath,
   problemIdFromPath,
   type ReferenceRejection,
   relativeWorkspaceReference,
   resolveWorkspaceReference,
   workspaceBasename,
 } from './paths.js';
+import { planCopy } from './copyInto.js';
 import type { WorkspaceReader } from './reader.js';
+import { entryFiles } from './references.js';
 
 /** 作問画面が使うフォルダの操作 (`MaterialFolder` が満たす)。 */
 export interface WorkspaceFolder extends WorkspaceReader {
   readonly name: string;
-  listFiles(): Promise<string[]>;
+  list(): Promise<FolderListing>;
   changeSinceRead(path: string): Promise<FolderFileChange>;
   writeText(path: string, text: string, options?: WriteTextOptions): Promise<FolderWriteResult>;
   createFile(path: string, content?: string | Uint8Array): Promise<FolderWriteResult>;
   removeFile(path: string): Promise<FolderRemoveResult>;
+  replaceFile(path: string, content: Uint8Array): Promise<FolderWriteResult>;
+  createFolder(path: string): Promise<FolderCreateResult>;
+  removeEmptyFolder(path: string): Promise<FolderRemoveResult>;
 }
 
 export const PROBLEM_DEFINITION_SUFFIX = '.problem.yaml';
@@ -73,9 +87,9 @@ export const EXAM_DEFINITION_SUFFIX = '.exam.yaml';
 
 /** 問題定義が参照するファイルの役割。`material` は教材ファイル (ADR-0715 / #1256) */
 export type ProblemPartRole = 'statement' | 'starter' | 'hint' | 'solution' | 'cases' | 'material';
-/** 後から足せる役割 (本文は問題を作るときに決まる。教材は定義に書いて足す: 画面から足す操作はまだ無い)。 */
-export type AddableRole = Exclude<ProblemPartRole, 'statement' | 'material'>;
-export const ADDABLE_ROLES: readonly AddableRole[] = ['starter', 'hint', 'solution', 'cases'];
+/** 後から足せる役割 (本文は問題を作るときに決まる)。 */
+export type AddableRole = Exclude<ProblemPartRole, 'statement'>;
+export const ADDABLE_ROLES: readonly AddableRole[] = ['starter', 'hint', 'solution', 'cases', 'material'];
 
 /** 問題定義の参照 1 つ。 */
 export interface ProblemPart {
@@ -123,6 +137,8 @@ function examFromText(path: string, text: string): IndexedExam {
 export interface WorkspaceIndex {
   /** すべてのファイル (一覧の綴り・パス順) */
   readonly files: readonly string[];
+  /** すべてのフォルダ (空のものも。パス順) */
+  readonly folders: readonly string[];
   /** 問題定義 (パス順) */
   readonly problems: readonly IndexedProblem[];
   /** 試験定義のパス (パス順) */
@@ -140,6 +156,14 @@ export interface WorkspaceDocument {
   readonly dirty: boolean;
   /** 最後にフォルダを読み直したとき、ファイルが消えていた (#1510) */
   readonly missing: boolean;
+}
+
+/** UTF-8 のテキストではないファイルを開こうとした */
+export class NotTextError extends Error {
+  constructor(path: string) {
+    super(`Not a UTF-8 text file: ${path}`);
+    this.name = 'NotTextError';
+  }
 }
 
 export type OpenDocumentResult =
@@ -170,6 +194,11 @@ export type WorkspaceOpError =
   /** 新しい名前では作れたが、古いファイルを消せなかった */
   | { readonly kind: 'old-remains'; readonly path: string; readonly to: string; readonly cause: unknown }
   | { readonly kind: 'delete-failed'; readonly path: string; readonly cause: unknown }
+  /** 中のファイルは動かした・消したが、一覧に出ないファイルが残っていて、フォルダを消せなかった */
+  | { readonly kind: 'folder-remains'; readonly path: string; readonly cause: unknown }
+  | { readonly kind: 'create-folder-failed'; readonly path: string; readonly cause: unknown }
+  /** フォルダを、それ自身の中へ動かそうとした */
+  | { readonly kind: 'move-into-itself'; readonly path: string }
   | { readonly kind: 'nothing-to-undo' }
   /** 消したファイルは戻したが、定義が後から変わっていて、参照を戻せなかった */
   | { readonly kind: 'undo-reference'; readonly path: string }
@@ -227,9 +256,11 @@ function sameIndexSource(
         entry.status === 'unreadable' ? [[entry.path, entry.message]] : []
       )
     );
+  const same = (x: readonly string[], y: readonly string[]): boolean =>
+    x.length === y.length && x.every((path, i) => path === y[i]);
   return (
-    a.index.files.length === b.index.files.length &&
-    a.index.files.every((file, i) => file === b.index.files[i]) &&
+    same(a.index.files, b.index.files) &&
+    same(a.index.folders, b.index.folders) &&
     a.texts.size === b.texts.size &&
     [...a.texts].every(([path, text]) => b.texts.get(path) === text) &&
     unreadable(a.index) === unreadable(b.index)
@@ -249,6 +280,9 @@ function snapshot(record: DocumentRecord): WorkspaceDocument {
     missing: record.missing,
   };
 }
+
+/** 1 つの問題に何個でも持てる役割と、問題定義のキー */
+const LIST_KEYS = { hint: 'hints', solution: 'solutions', material: 'materials' } as const;
 
 function without(name: string, ...suffixes: readonly string[]): string {
   const suffix = suffixes.find((end) => end !== '' && name.endsWith(end));
@@ -280,7 +314,7 @@ function referencePatch(
     case 'cases':
       return definition[role] === reference ? { [role]: next } : null;
     default: {
-      const key = role === 'hint' ? 'hints' : role === 'solution' ? 'solutions' : 'materials';
+      const key = LIST_KEYS[role];
       const current = definition[key] ?? [];
       const at = current.indexOf(reference);
       return at === -1
@@ -299,7 +333,7 @@ function newPartContent(role: ProblemPartRole): string {
 export class AuthorWorkspace {
   /** NFC にそろえたパス → 一覧の綴り */
   private listed = new Map<string, string>();
-  private currentIndex: WorkspaceIndex = { files: [], problems: [], exams: [], examDefinitions: [] };
+  private currentIndex: WorkspaceIndex = { files: [], folders: [], problems: [], exams: [], examDefinitions: [] };
   private refreshGeneration = 0;
   /** 一覧の綴り → 今の索引を作るときに読んだ問題定義・試験定義のテキスト */
   private definitionTexts = new Map<string, string>();
@@ -363,7 +397,7 @@ export class AuthorWorkspace {
    */
   async refresh(): Promise<WorkspaceIndex> {
     const generation = ++this.refreshGeneration;
-    const files = await this.folder.listFiles();
+    const { files, folders } = await this.folder.list();
     await this.syncDocuments();
     const listed = new Map(files.map((file) => [nfc(file), file] as const));
     const texts = new Map<string, string>();
@@ -377,7 +411,7 @@ export class AuthorWorkspace {
     for (const path of exams) examDefinitions.push(await this.indexExam(path, texts));
     // 後から始まった読み直しが先に終わっていれば、古い結果で上書きしない
     if (generation === this.refreshGeneration) {
-      const index: WorkspaceIndex = { files, problems, exams, examDefinitions };
+      const index: WorkspaceIndex = { files, folders, problems, exams, examDefinitions };
       const same = sameIndexSource({ index: this.currentIndex, texts: this.definitionTexts }, { index, texts });
       this.listed = listed;
       this.definitionTexts = texts;
@@ -567,6 +601,7 @@ export class AuthorWorkspace {
     let text: string;
     try {
       text = await this.folder.readText(actual);
+      if (/[\0\uFFFD]/.test(text)) await this.requireText(actual);
     } catch (cause) {
       return { ok: false, path: actual, cause };
     }
@@ -577,6 +612,17 @@ export class AuthorWorkspace {
     this.docs.set(actual, record);
     this.emit({ kind: 'document', path: actual });
     return { ok: true, document: snapshot(record) };
+  }
+
+  /** 画像や別の文字コードのファイルを文字として開くと、保存したときに中身が壊れるので断る (#1509) */
+  private async requireText(path: string): Promise<void> {
+    const bytes = await this.folder.readBytes(path);
+    if (bytes.includes(0)) throw new NotTextError(path);
+    try {
+      new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+      throw new NotTextError(path);
+    }
   }
 
   document(path: string): WorkspaceDocument | undefined {
@@ -699,12 +745,33 @@ export class AuthorWorkspace {
     return this.checkName(name, stem, to, nfc(to) === nfc(path) ? [] : [to]);
   }
 
+  /** `folder` (根は空文字) の中の、新しいファイル・フォルダのパス。`name` は `a/b` のように途中のフォルダを含めてよい */
+  newEntryPath(folder: string, name: string): NamedPath {
+    const path = joinPath(folder, name.trim());
+    return this.checkName(name, name.trim(), path, [path]);
+  }
+
   /** `typed` (打たれた名前のうち、新しく付ける所) が使え、`files` がまだ無ければ `path` を返す */
   private checkName(name: string, typed: string, path: string, files: readonly string[]): NamedPath {
-    const rejection = nameRejection(typed);
+    const rejection = nameRejection(this.newSegments(typed));
     if (rejection) return { ok: false, error: { kind: 'invalid-name', name, rejection } };
-    const found = files.map((file) => this.listedPath(file)).find((file) => file !== undefined);
+    const found = files.map((file) => this.taken(file)).find((file) => file !== undefined);
     return found === undefined ? { ok: true, path } : { ok: false, error: { kind: 'exists', path: found } };
+  }
+
+  /** 既に在るフォルダの名前は確かめない (教員が持ち込んだフォルダの中にも作れるように) */
+  private newSegments(typed: string): string {
+    const parent = this.currentIndex.folders
+      .filter((folder) => typed.startsWith(`${folder}/`))
+      .reduce((longest, folder) => (folder.length > longest.length ? folder : longest), '');
+    return parent === '' ? typed : typed.slice(parent.length + 1);
+  }
+
+  /** 同じ名前のファイルかフォルダ。大文字と小文字だけが違う名前も同じとみなす (Windows と Mac では同じファイルになる) */
+  private taken(path: string): string | undefined {
+    const key = nfc(path).toLowerCase();
+    const { files, folders } = this.currentIndex;
+    return [...files, ...folders].find((entry) => nfc(entry).toLowerCase() === key);
   }
 
   // ==========================================================================
@@ -799,8 +866,8 @@ export class AuthorWorkspace {
     if (target === undefined) return fail({ kind: 'missing-file', path: targetPath });
     const capacity = this.checkCapacity(context.value, role);
     if (capacity) return fail(capacity);
-    const current = role === 'hint' ? context.value.definition.hints : context.value.definition.solutions;
-    if (role === 'hint' || role === 'solution') {
+    if (role === 'hint' || role === 'solution' || role === 'material') {
+      const current = context.value.definition[LIST_KEYS[role]] ?? [];
       const already = current.some((reference) => {
         const resolved = resolveWorkspaceReference(context.value.path, reference);
         return resolved.ok && nfc(resolved.path) === nfc(target);
@@ -832,8 +899,126 @@ export class AuthorWorkspace {
     return named.ok ? this.moveFiles([{ from: path, to: named.path }]) : named;
   }
 
-  moveFiles(moves: readonly FileMove[]): Promise<WorkspaceOpResult> {
-    return this.files.move(moves);
+  moveFiles(moves: readonly FileMove[], folder?: FileMove): Promise<WorkspaceOpResult> {
+    return this.files.move(moves, folder);
+  }
+
+  /** フォルダの名前を変える。中のファイルを参照している定義も直す */
+  async renameFolder(path: string, name: string): Promise<WorkspaceOpResult> {
+    const named = this.renamedPath(path, name);
+    return named.ok ? this.moveFolder(path, named.path) : named;
+  }
+
+  /**
+   * ファイル・フォルダを別のフォルダ (根は空文字) へ動かす (#1509)。問題定義は、同じフォルダにあってその問題だけが使っている
+   * ファイルと一緒に動く。もうそのフォルダに在れば何もしない
+   */
+  async moveInto(path: string, folder: string): Promise<WorkspaceOpResult> {
+    await this.refresh();
+    const isFolder = this.currentIndex.folders.includes(path);
+    if (folder === parentPath(path)) return { ok: true, path };
+    const target = joinPath(folder, workspaceBasename(path));
+    if (isFolder && `${folder}/`.startsWith(`${path}/`)) return fail({ kind: 'move-into-itself', path });
+    const found = this.taken(target);
+    if (found !== undefined) return fail({ kind: 'exists', path: found });
+    if (isFolder) return this.moveFolder(path, target);
+    return this.moveFiles(
+      entryFiles(this.currentIndex, path).map((from) => ({ from, to: joinPath(folder, workspaceBasename(from)) }))
+    );
+  }
+
+  private moveFolder(from: string, to: string): Promise<WorkspaceOpResult> {
+    const files = this.currentIndex.files.filter((file) => file.startsWith(`${from}/`));
+    return this.moveFiles(
+      files.map((file) => ({ from: file, to: `${to}${file.slice(from.length)}` })),
+      { from, to }
+    );
+  }
+
+  /**
+   * ファイル・フォルダを `folder` に複製する (#1509)。名前が重なれば VS Code と同じく ` copy` を付ける。問題と試験の `id` は、
+   * フォルダの中のほかの定義と重ならない値にする
+   */
+  async copyInto(path: string, folder: string): Promise<WorkspaceOpResult> {
+    await this.refresh();
+    const plan = planCopy({
+      index: this.currentIndex,
+      definitionText: (file) => this.definitionText(file),
+      isTaken: (file) => this.taken(file) !== undefined,
+      path,
+      folder,
+    });
+    return plan.ok ? this.files.copy(plan.files, plan.folders, plan.path) : fail(plan.error);
+  }
+
+  /** 新しいファイルを作る。問題定義・試験定義の名前なら、その問題・試験を作る */
+  async createFileIn(folder: string, name: string): Promise<WorkspaceOpResult> {
+    await this.refresh();
+    const named = this.newEntryPath(folder, name);
+    if (!named.ok) return named;
+    const { path } = named;
+    if (path.endsWith(PROBLEM_DEFINITION_SUFFIX)) return this.createProblem(path);
+    if (path.endsWith(EXAM_DEFINITION_SUFFIX)) return this.createExam(path);
+    const error = writeFailure(
+      await this.folder.createFile(path, newPartContent(path.endsWith('.cases.yaml') ? 'cases' : 'material'))
+    );
+    await this.refresh();
+    return error ? fail(error) : { ok: true, path };
+  }
+
+  async createFolderIn(folder: string, name: string): Promise<WorkspaceOpResult> {
+    await this.refresh();
+    const named = this.newEntryPath(folder, name);
+    if (!named.ok) return named;
+    const created = await this.folder.createFolder(named.path);
+    await this.refresh();
+    if (created.status === 'failed') {
+      return fail({ kind: 'create-folder-failed', path: named.path, cause: created.cause });
+    }
+    return { ok: true, path: named.path };
+  }
+
+  /** 取り込むと置き換わる、既に在るファイル */
+  importConflicts(folder: string, names: readonly string[]): string[] {
+    return names.flatMap((name) => this.listedPath(joinPath(folder, name)) ?? []);
+  }
+
+  /**
+   * 画面の外から落としたファイルをフォルダにコピーする (#1509)。既に在るファイルは置き換える (確かめるのは呼び出し側)。
+   * 使えない名前が 1 つでもあれば、何も書かない
+   */
+  async importFiles(
+    folder: string,
+    files: readonly { readonly path: string; readonly content: Uint8Array }[]
+  ): Promise<WorkspaceOpResult> {
+    await this.refresh();
+    for (const { path } of files) {
+      const rejection = this.listedPath(joinPath(folder, path)) === undefined ? nameRejection(path) : null;
+      if (rejection) return fail({ kind: 'invalid-name', name: path, rejection });
+    }
+    let error: WorkspaceOpError | null = null;
+    for (const { path, content } of files) {
+      const target = joinPath(folder, path);
+      const existing = this.listedPath(target);
+      error = writeFailure(
+        existing === undefined
+          ? await this.folder.createFile(target, content)
+          : await this.folder.replaceFile(existing, content)
+      );
+      if (error) break;
+    }
+    await this.refresh();
+    return error ? fail(error) : { ok: true, path: joinPath(folder, files[0]?.path ?? '') };
+  }
+
+  /** フォルダを、中のファイルごと消す */
+  async deleteFolder(path: string): Promise<WorkspaceOpResult> {
+    await this.refresh();
+    return this.files.remove(
+      this.currentIndex.files.filter((file) => file.startsWith(`${path}/`)),
+      [],
+      path
+    );
   }
 
   /** ファイルを消す。`part` があれば、その問題の参照も外す (他の定義の参照はそのまま残り、欠損として出る) */
@@ -878,12 +1063,12 @@ export class AuthorWorkspace {
     return error ? fail(error) : { ok: true, path: resolved.path };
   }
 
-  /** 取り消せる削除・取り外しがあるか */
-  get canUndoDelete(): boolean {
+  /** 取り消せる操作 (名前の変更・移動・削除・取り外し) があるか */
+  get canUndo(): boolean {
     return this.files.canUndo;
   }
 
-  undoDelete(): Promise<WorkspaceOpResult> {
+  undo(): Promise<WorkspaceOpResult> {
     return this.files.undo();
   }
 
@@ -963,13 +1148,9 @@ export class AuthorWorkspace {
   ): Promise<WorkspaceOpResult> {
     const { definition } = context;
     const patch: ProblemDefinitionPatch =
-      role === 'starter'
-        ? { starter: reference }
-        : role === 'cases'
-          ? { cases: reference }
-          : role === 'hint'
-            ? { hints: [...definition.hints, reference] }
-            : { solutions: [...definition.solutions, reference] };
+      role === 'starter' || role === 'cases'
+        ? { [role]: reference }
+        : { [LIST_KEYS[role]]: [...(definition[LIST_KEYS[role]] ?? []), reference] };
     return this.writePatch(context, patch);
   }
 

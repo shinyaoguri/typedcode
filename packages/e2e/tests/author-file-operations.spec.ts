@@ -123,7 +123,7 @@ test('/author: 問題を削除すると、消えるファイルと使ってい�
   expect(await file(page, 'p1.md')).toBeNull();
   expect(await file(page, 'p1-解答.c')).toBe(FILES['p1-解答.c']);
 
-  await notice(page).locator('[data-action="undo-delete"]').click();
+  await notice(page).locator('[data-action="undo"]').click();
   await expect(row).toBeVisible();
   expect(await file(page, 'p1.problem.yaml')).toBe(FILES['p1.problem.yaml']);
   expect(await file(page, 'p1.md')).toBe(FILES['p1.md']);

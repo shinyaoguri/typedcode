@@ -1,10 +1,12 @@
 /**
- * 教材フォルダのファイルの改名・移動・削除と、削除の取り消し (#1508)。参照している定義も一緒に直す。
+ * 教材フォルダのファイル・フォルダの改名・移動・複製・削除と、その取り消し (#1508 / #1509)。参照している定義も一緒に直す。
  *
  * File System Access API には、どのフォルダでも使える改名と、ごみ箱が無い。そこで:
  * - **改名・移動**は「新しい名前で作る → 参照を直す → 古い方を消す」の順に進める。古い方を消す前に失敗したら、作ったファイルと
  *   直した参照を元に戻す。どこで止まっても、元の中身はどちらかの名前で残る
  * - **削除**は、消す前に中身を読んで、画面を開いている間だけ持っておく (`undo` で書き戻す)
+ * - **フォルダ**は、中のファイルを 1 つずつ動かし・消した後に、空になったものを消す。一覧に出ない隠しファイルが残っていれば
+ *   フォルダも残す (黙って消さない)
  *
  * 直す定義に未保存の編集があれば、何もせずに止める。動かすファイルに未保存の編集があれば、その編集ごと新しい名前へ移す。
  */
@@ -55,11 +57,22 @@ export interface DefinitionEdit {
   readonly after: string;
 }
 
-/** 取り消せる操作 1 つ */
-interface UndoEntry {
-  readonly files: readonly { readonly path: string; readonly content: Uint8Array }[];
-  readonly edits: readonly DefinitionEdit[];
+/** 複製で作るファイル 1 つ。`text` は、中身を直して書く定義だけが持つ */
+export interface FileCopy extends FileMove {
+  readonly text?: string;
 }
+
+/** 取り消せる操作 1 つ */
+type UndoEntry =
+  | {
+      readonly kind: 'removed';
+      readonly files: readonly { readonly path: string; readonly content: Uint8Array }[];
+      readonly edits: readonly DefinitionEdit[];
+      /** 一緒に消したフォルダ (空だったものも戻す) */
+      readonly folders: readonly string[];
+    }
+  /** 逆向きの移動 */
+  | { readonly kind: 'moved'; readonly moves: readonly FileMove[]; readonly folder: FileMove | undefined };
 
 function fail(error: WorkspaceOpError): WorkspaceOpResult {
   return { ok: false, error };
@@ -80,10 +93,14 @@ export class WorkspaceFileOperations {
 
   constructor(private readonly host: FileOperationHost) {}
 
-  /** ファイルを動かし、参照している問題定義・試験定義を書き換える。返すパスは最初のファイルの新しいパス */
-  async move(moves: readonly FileMove[]): Promise<WorkspaceOpResult> {
+  /**
+   * ファイルを動かし、参照している問題定義・試験定義を書き換える。`folder` は一緒に動かすフォルダ (中のファイルは `moves` に
+   * 入れる。空のフォルダも作り直す)。返すパスは、フォルダか最初のファイルの新しいパス
+   */
+  async move(moves: readonly FileMove[], folder?: FileMove, undoing = false): Promise<WorkspaceOpResult> {
     const { host } = this;
     await host.refresh();
+    if (folder && nfc(folder.from) === nfc(folder.to)) return { ok: true, path: folder.from };
     const plan: FileMove[] = [];
     for (const { from, to } of moves) {
       const source = host.listedPath(from);
@@ -97,7 +114,7 @@ export class WorkspaceFileOperations {
       }
       plan.push({ from: source, to });
     }
-    if (plan.length === 0) return { ok: true, path: host.listedPath(moves[0]!.from)! };
+    if (plan.length === 0 && !folder) return { ok: true, path: host.listedPath(moves[0]!.from)! };
 
     const planned = this.planDefinitions(plan);
     if (!planned.ok) return fail(planned.error);
@@ -105,8 +122,18 @@ export class WorkspaceFileOperations {
     const created: string[] = [];
     const discardCreated = async (): Promise<void> => {
       for (const path of created) await host.folder.removeFile(path);
+      if (folder) await host.folder.removeEmptyFolder(folder.to);
       await host.refresh();
     };
+    if (folder) {
+      const error = await this.createFolders(
+        foldersUnder(host.index(), folder.from).map((path) => `${folder.to}${path.slice(folder.from.length)}`)
+      );
+      if (error) {
+        await discardCreated();
+        return fail(error);
+      }
+    }
     for (const { from, to } of plan) {
       let content: string | Uint8Array;
       try {
@@ -136,17 +163,65 @@ export class WorkspaceFileOperations {
       const removed = await host.folder.removeFile(from);
       if (removed.status === 'failed') leftover ??= { kind: 'old-remains', path: from, to, cause: removed.cause };
     }
+    if (folder && !leftover) {
+      const removed = await host.folder.removeEmptyFolder(folder.from);
+      if (removed.status === 'failed') {
+        leftover = { kind: 'folder-remains', path: folder.from, cause: removed.cause };
+      }
+    }
+    // 古い方が残ったときは、逆向きに動かすと名前が重なるので、取り消せない
+    if (!undoing && !leftover) {
+      const inverse = ({ from, to }: FileMove): FileMove => ({ from: to, to: from });
+      this.undoStack.push({ kind: 'moved', moves: plan.map(inverse), folder: folder && inverse(folder) });
+    }
     await host.refresh();
-    return leftover ? fail(leftover) : { ok: true, path: plan[0]!.to };
+    return leftover ? fail(leftover) : { ok: true, path: folder?.to ?? plan[0]!.to };
+  }
+
+  /** ファイルを複製する (#1509)。途中で失敗したら、作った分を消す。定義は、参照先がそろってから最後に書く */
+  async copy(files: readonly FileCopy[], folders: readonly string[], path: string): Promise<WorkspaceOpResult> {
+    const { host } = this;
+    const created: string[] = [];
+    let error = await this.createFolders(folders);
+    for (const { from, to, text } of [...files].sort((a, b) => Number(!!a.text) - Number(!!b.text))) {
+      if (error) break;
+      try {
+        const result = await host.folder.createFile(to, text ?? (await host.folder.readBytes(from)));
+        if (result.status !== 'conflict') created.push(to);
+        error = writeFailure(result);
+      } catch (cause) {
+        error = { kind: 'read-failed', path: from, cause };
+      }
+    }
+    if (error) {
+      for (const file of created) await host.folder.removeFile(file);
+      if (folders[0] !== undefined) await host.folder.removeEmptyFolder(folders[0]);
+    }
+    await host.refresh();
+    return error ? fail(error) : { ok: true, path };
+  }
+
+  private async createFolders(paths: readonly string[]): Promise<WorkspaceOpError | null> {
+    for (const path of paths) {
+      const result = await this.host.folder.createFolder(path);
+      if (result.status === 'failed') return { kind: 'create-folder-failed', path, cause: result.cause };
+    }
+    return null;
   }
 
   /**
-   * ファイルを消す。`edits` は、消す前に書き換える定義 (要素の行からの削除で、その問題の参照を外す)。
+   * ファイルを消す。`edits` は、消す前に書き換える定義 (要素の行からの削除で、その問題の参照を外す)。`folder` は、中の
+   * ファイルを消した後に消すフォルダ。
    * 途中で消せなくなったら、そこで止めて `delete-failed` を返す (消した分は取り消せる)
    */
-  async remove(paths: readonly string[], edits: readonly DefinitionEdit[] = []): Promise<WorkspaceOpResult> {
+  async remove(
+    paths: readonly string[],
+    edits: readonly DefinitionEdit[] = [],
+    folder?: string
+  ): Promise<WorkspaceOpResult> {
     const { host } = this;
     await host.refresh();
+    const folders = folder === undefined ? [] : foldersUnder(host.index(), folder);
     const files: { path: string; content: Uint8Array }[] = [];
     for (const path of paths) {
       const listed = host.listedPath(path);
@@ -171,9 +246,15 @@ export class WorkspaceFileOperations {
       removed.push(file);
       host.documentRemoved(file.path);
     }
-    if (removed.length > 0 || edits.length > 0) this.undoStack.push({ files: removed, edits });
+    if (folder !== undefined && !error) {
+      const result = await host.folder.removeEmptyFolder(folder);
+      if (result.status === 'failed') error = { kind: 'folder-remains', path: folder, cause: result.cause };
+    }
+    if (removed.length > 0 || edits.length > 0 || folders.length > 0) {
+      this.undoStack.push({ kind: 'removed', files: removed, edits, folders });
+    }
     await host.refresh();
-    return error ? fail(error) : { ok: true, path: files[0]?.path ?? edits[0]?.path ?? '' };
+    return error ? fail(error) : { ok: true, path: folder ?? files[0]?.path ?? edits[0]?.path ?? '' };
   }
 
   get canUndo(): boolean {
@@ -181,25 +262,37 @@ export class WorkspaceFileOperations {
   }
 
   /**
-   * 最後の削除・取り外しを取り消す。同じ名前のファイルができていれば何も書かない。参照を外した定義が後から変わっていれば、
+   * 最後の名前の変更・移動・削除・取り外しを取り消す。同じ名前のファイルができていれば何も書かない。参照を外した定義が後から変わっていれば、
    * ファイルだけを戻して `undo-reference` を返す
    */
   async undo(): Promise<WorkspaceOpResult> {
     const { host } = this;
     const entry = this.undoStack.pop();
     if (!entry) return fail({ kind: 'nothing-to-undo' });
+    if (entry.kind === 'moved') {
+      const result = await this.move(entry.moves, entry.folder, true);
+      // 古い方が残っただけなら、もう戻っている
+      const undone = result.ok || result.error.kind === 'old-remains' || result.error.kind === 'folder-remains';
+      if (!undone) this.undoStack.push(entry);
+      return result;
+    }
     await host.refresh();
     const taken = entry.files.map(({ path }) => host.listedPath(path)).find((path) => path !== undefined);
     if (taken !== undefined) {
       this.undoStack.push(entry);
       return fail({ kind: 'exists', path: taken });
     }
+    const folderError = await this.createFolders(entry.folders);
+    if (folderError) {
+      this.undoStack.push(entry);
+      return fail(folderError);
+    }
     for (const [i, { path, content }] of entry.files.entries()) {
       const error = writeFailure(await host.folder.createFile(path, content));
       if (!error) continue;
       // まだ戻していない中身を失わない
       if (error.kind === 'write-failed') await host.folder.removeFile(path);
-      this.undoStack.push({ files: entry.files.slice(i), edits: entry.edits });
+      this.undoStack.push({ ...entry, files: entry.files.slice(i) });
       await host.refresh();
       return fail(error);
     }
@@ -213,7 +306,7 @@ export class WorkspaceFileOperations {
     await host.refresh();
     if (editError) return fail(editError);
     if (changed !== null) return fail({ kind: 'undo-reference', path: changed });
-    return { ok: true, path: entry.files[0]?.path ?? entry.edits[0]?.path ?? '' };
+    return { ok: true, path: entry.folders[0] ?? entry.files[0]?.path ?? entry.edits[0]?.path ?? '' };
   }
 
   /** 動かすファイルを参照する定義の、新しいテキストを作る (まだ書かない) */
@@ -269,6 +362,11 @@ export class WorkspaceFileOperations {
     }
     return null;
   }
+}
+
+/** フォルダ自身と、その中のフォルダ (親が先) */
+function foldersUnder({ folders }: WorkspaceIndex, path: string): string[] {
+  return folders.filter((folder) => folder === path || folder.startsWith(`${path}/`));
 }
 
 /** 書き換えの要らない・読めない定義は null */

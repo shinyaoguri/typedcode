@@ -2,7 +2,7 @@
 /** 行の中での名前の変更 (`inlineEdit.ts`。#1508) を、決める・やめる・決められないときの動き */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { stemEnd } from '../FileCommands.js';
-import { startInlineEdit } from '../inlineEdit.js';
+import { startInlineCreate, startInlineEdit } from '../inlineEdit.js';
 
 vi.mock('monaco-editor', () => ({}));
 
@@ -98,5 +98,22 @@ describe('stemEnd', () => {
     ['README', 6],
   ])('%s → %i', (name, end) => {
     expect(stemEnd(name)).toBe(end);
+  });
+});
+
+describe('startInlineCreate', () => {
+  it('opens the input inside the folder, one level deeper, and leaves nothing behind when it ends', () => {
+    item.setAttribute('aria-level', '2');
+    press('Escape');
+    const list = document.createElement('div');
+    list.append(item);
+    document.body.replaceChildren(list);
+    startInlineCreate(list, item, { kind: 'new-file', label: 'name', initial: '', commit, onEnd });
+    input = document.querySelector<HTMLInputElement>('[data-inline-edit="new-file"]')!;
+    const place = input.parentElement!;
+    expect([place.previousElementSibling, place.style.getPropertyValue('--file-tree-level')]).toEqual([item, '3']);
+    press('Enter');
+    expect(commit).not.toHaveBeenCalled();
+    expect([...list.children]).toEqual([item]);
   });
 });

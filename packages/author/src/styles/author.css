@@ -160,13 +160,11 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.author-explorer-tools,
-.author-explorer-actions {
+.author-explorer-tools {
   display: inline-flex;
   flex-shrink: 0;
 }
-.author-explorer-tools .author-icon-btn,
-.author-explorer-actions .author-icon-btn {
+.author-explorer-tools .author-icon-btn {
   padding: 3px;
 }
 .author-explorer-body {
@@ -175,123 +173,67 @@ body {
   overflow-y: auto;
   padding: 0 0 12px;
 }
-.author-explorer-section-head {
-  margin: 0;
-  padding: 0 12px;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 22px;
-  text-transform: uppercase;
-  color: var(--text-primary);
-}
-.author-explorer-section > .author-explorer-section-head,
-.author-explorer-section-row {
-  border-top: 1px solid var(--border-color);
-}
 .author-explorer-empty {
   margin: 4px 12px;
   color: var(--text-secondary);
   font-size: 12px;
 }
-.author-explorer-list,
-.author-explorer-parts {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.author-explorer-parts .author-explorer-item {
-  padding-left: 28px;
-}
-.author-explorer-row {
-  display: flex;
-  align-items: center;
+/* 教材のツリー (#1509)。行の形は共有の _file-tree.css */
+.author-files .author-explorer-body {
   position: relative;
 }
-/* 問題ごとの操作は、行にポインタかフォーカスがある間だけ、確認の状態の上に重ねて出す (#1444) */
-.author-explorer-row .author-explorer-actions {
-  position: absolute;
-  right: 0;
-  padding-right: 6px;
-  opacity: 0;
-  background: var(--bg-hover);
+.author-files .file-tree {
+  min-height: 100%;
 }
-.author-explorer-row:hover .author-explorer-item:not(.active) {
-  background: var(--bg-hover);
+.author-files .file-tree-row {
+  position: relative;
 }
-.author-explorer-row .author-explorer-item.active + .author-explorer-actions {
-  background: var(--list-active-bg);
+.author-files .file-tree-row[hidden] {
+  display: none;
 }
-.author-explorer-row:is(:hover, :focus-within) .author-explorer-actions {
-  opacity: 1;
+/* 開閉の印の無い行も、印のある行と名前の位置をそろえる */
+.author-files .file-tree-row:not([aria-expanded], [data-folder]) {
+  padding-left: calc(34px + (var(--file-tree-level, 1) - 1) * 14px);
 }
-@media (hover: none) {
-  .author-explorer-row .author-explorer-actions {
-    position: static;
-    opacity: 1;
-  }
-}
-.author-explorer-row .author-explorer-item {
-  flex: 1;
-}
-.author-explorer-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  height: 22px;
-  min-width: 0;
-  padding: 0 12px;
-  background: none;
-  border: none;
-  color: var(--text-primary);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.author-explorer-item i {
-  color: var(--text-secondary);
-}
-.author-explorer-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.author-explorer-status {
-  flex-shrink: 0;
+.author-files .file-tree-description {
+  flex-shrink: 1;
   max-width: 55%;
-  margin-left: auto;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-secondary);
-  font-size: 11px;
 }
-.author-explorer-item[data-check-state="mismatch"] .author-explorer-status {
+.author-files .file-tree-row[data-check-state="mismatch"]:not([aria-selected="true"]) .file-tree-description {
   color: var(--accent-danger);
 }
-.author-explorer-item.active .author-explorer-status {
-  color: inherit;
-}
-.author-explorer-item:hover {
-  background: var(--bg-hover);
-}
-.author-explorer-item.active,
-.author-explorer-item.active i {
-  color: var(--list-active-fg);
-}
-.author-explorer-item.active {
-  background: var(--list-active-bg);
-}
-.author-explorer-item.missing {
+.author-files .file-tree-row[data-missing] .file-tree-label {
   color: var(--text-secondary);
   text-decoration: line-through;
 }
-.author-explorer-item[hidden] {
+.author-files .file-tree-row:is([data-missing], [data-role="invalid"]):not([aria-selected="true"]) .file-tree-icon {
+  color: var(--accent-warning);
+}
+/* 問題ごとの操作は、行にポインタかフォーカスがある間だけ、確認の状態の代わりに出す (#1444) */
+.author-files .file-tree-action {
   display: none;
 }
+.author-files .file-tree-row:is(:hover, :focus, :focus-within) .file-tree-action {
+  display: flex;
+}
+.author-files .file-tree-row[data-role="problem"]:is(:hover, :focus, :focus-within) .file-tree-description {
+  display: none;
+}
+@media (hover: none) {
+  .author-files .file-tree-action {
+    display: flex;
+  }
+}
+/* ドラッグで落とす先のフォルダ。根なら一覧の全体 */
+.author-files [data-drop-target] {
+  background: var(--list-active-bg);
+  outline: 1px solid var(--focus-border);
+  outline-offset: -1px;
+}
 /* 行の中での名前の変更 (#1508) */
-.author-explorer-item.author-inline-edit {
-  position: relative;
+.author-files .author-inline-edit {
   cursor: default;
 }
 .author-inline-input {
@@ -322,11 +264,6 @@ body {
   font-size: 12px;
   line-height: 1.4;
 }
-.author-explorer-item i.author-explorer-missing,
-.author-explorer-item[data-role="invalid"] i {
-  color: var(--accent-warning);
-}
-
 /* 解答例の確認のビュー (#1444)。枠と見出しはエクスプローラーと同じ */
 .author-explorer-tools .author-icon-btn:disabled {
   opacity: 0.4;
@@ -1353,12 +1290,6 @@ body {
 /* ===== 試験の設定・学生プレビュー (#797 / ADR-1445) ===== */
 .author-preview [hidden] {
   display: none !important;
-}
-.author-explorer-section-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-right: 8px;
 }
 .author-exam-form,
 .author-exam-preview {
