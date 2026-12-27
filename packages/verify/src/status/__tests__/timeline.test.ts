@@ -30,7 +30,7 @@ const production = row(
   at(316, BASE, 1)
 );
 const beta = row('beta', live('2027.2.0-beta.24', BETA), at(4, BETA));
-const staging = row('staging', live('dev+aaaaaaa', 'aaaaaaa'), at(0, HEAD));
+const dev = row('dev', live('dev+aaaaaaa', 'aaaaaaa'), at(0, HEAD));
 
 function ready(cells: StatusCell[]) {
   const timeline = buildTimeline({ cells, main: MAIN });
@@ -40,7 +40,7 @@ function ready(cells: StatusCell[]) {
 
 describe('buildTimeline', () => {
   it('orders the points from the oldest to the head of main, whatever order the environments come in', () => {
-    const { points, unplaced } = ready([...staging, ...beta, ...production]);
+    const { points, unplaced } = ready([...dev, ...beta, ...production]);
     expect(points.map((point) => [pointName(point), point.behind])).toEqual([
       ['本番', 316],
       ['ベータ版', 4],
@@ -51,7 +51,7 @@ describe('buildTimeline', () => {
   });
 
   it('keeps the marks of the table', () => {
-    expect(ready([...staging, ...beta, ...production]).points.map(({ label }) => label)).toEqual(['C', 'B', 'A']);
+    expect(ready([...dev, ...beta, ...production]).points.map(({ label }) => label)).toEqual(['C', 'B', 'A']);
   });
 
   it('adds the head of main as its own point when nothing is deployed from it', () => {
@@ -61,7 +61,7 @@ describe('buildTimeline', () => {
   });
 
   it('does not call a commit that main does not have the head of main', () => {
-    const { points } = ready(row('staging', live('dev+eeeeeee', 'eeeeeee'), at(0, HEAD, 2)));
+    const { points } = ready(row('dev', live('dev+eeeeeee', 'eeeeeee'), at(0, HEAD, 2)));
     expect(points.map((point) => [pointName(point), point.ahead])).toEqual([
       ['開発版', 2],
       ['main の先頭', 0],
@@ -92,21 +92,21 @@ describe('buildTimeline', () => {
     ['has no commit', live('2027.2.0', null), null],
     ['has no distance', live('2027.2.0', BETA), { kind: 'unavailable', reason: 'http', httpStatus: 403 } as const],
   ])('leaves an environment that %s out of the points', (_label, cell, distance) => {
-    const { points, unplaced } = ready([...staging, ...row('beta', cell, distance)]);
+    const { points, unplaced } = ready([...dev, ...row('beta', cell, distance)]);
     expect(points.map(pointName)).toEqual(['開発版・main の先頭']);
     expect(unplaced).toEqual([{ id: 'beta', apps: APPS }]);
   });
 
   it('waits for every position, because a missing point would join two gaps into one', () => {
     const loading = row('beta', { kind: 'loading' }, null);
-    expect(buildTimeline({ cells: [...staging, ...loading], main: MAIN }).kind).toBe('loading');
+    expect(buildTimeline({ cells: [...dev, ...loading], main: MAIN }).kind).toBe('loading');
     const measuring = row('beta', live('2027.2.0', BETA), { kind: 'loading' });
-    expect(buildTimeline({ cells: [...staging, ...measuring], main: MAIN }).kind).toBe('loading');
+    expect(buildTimeline({ cells: [...dev, ...measuring], main: MAIN }).kind).toBe('loading');
   });
 
   it('gives the reason instead of points when the head of main is unknown', () => {
     const main = { kind: 'unavailable', reason: 'timeout' } as const;
-    expect(buildTimeline({ cells: staging, main })).toEqual(main);
+    expect(buildTimeline({ cells: dev, main })).toEqual(main);
   });
 });
 

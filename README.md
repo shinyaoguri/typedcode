@@ -138,7 +138,7 @@ npm run build:verify-cli
 
 ## 公開
 
-エディタ・検証アプリ・作問画面・Workers は、アプリと環境 (staging / beta / production) の組ごとに別々に公開し、別々に戻せます。1 つを公開しても、他のアプリの配信は変わりません。手順は [CONTRIBUTING.md](CONTRIBUTING.md) の「リリース」と「本番を戻す」、分けた理由は [ADR-0052](docs/adr/0052-independent-app-packages-and-deployments.md) にあります。
+エディタ・検証アプリ・作問画面・Workers は、アプリと環境 (dev / beta / production) の組ごとに別々に公開し、別々に戻せます。1 つを公開しても、他のアプリの配信は変わりません。手順は [CONTRIBUTING.md](CONTRIBUTING.md) の「リリース」と「本番を戻す」、分けた理由は [ADR-0052](docs/adr/0052-independent-app-packages-and-deployments.md) にあります。
 
 ## テスト
 

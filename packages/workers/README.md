@@ -263,7 +263,7 @@ Turnstile トークンを検証し、成功時は検証結果をアテステー�
 }
 ```
 
-`version` と `gitCommit` は、配信した版とコミットです。`publish-app.yml` が `wrangler deploy --var APP_VERSION:… --var GIT_COMMIT:…` で渡し、staging の版は `dev+<コミット>` になります (決め方は Pages のアプリと同じ `scripts/app-version.mjs`)。渡さない配信と手元の dev では、項目ごと付きません。この応答だけは、どの Origin からも読めます (`Access-Control-Allow-Origin: *`)。
+`version` と `gitCommit` は、配信した版とコミットです。`publish-app.yml` が `wrangler deploy --var APP_VERSION:… --var GIT_COMMIT:…` で渡し、開発版の版は `dev+<コミット>` になります (決め方は Pages のアプリと同じ `scripts/app-version.mjs`)。渡さない配信と手元の dev では、項目ごと付きません。この応答だけは、どの Origin からも読めます (`Access-Control-Allow-Origin: *`)。
 
 `checkpointStore` は、署名の記録の保存先です (`kv` / `durable-object`。設定の誤りなら `misconfigured` で、署名は 503 になります)。設定を読むだけで、保存先に届くかは確かめません。 配信の後の検査 (`scripts/post-deploy-check.mjs`) は、`misconfigured` なら失敗します。
 

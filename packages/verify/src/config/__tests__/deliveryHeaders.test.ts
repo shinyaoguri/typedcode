@@ -110,7 +110,7 @@ describe('verify deliveryHeaderRules', () => {
 
 describe('verify deliveryHeaderRules with the status page (#1506)', () => {
   const rules = deliveryHeaderRules({
-    statusPage: { editor: 'https://staging.typedcode.pages.dev', author: 'https://staging.author.pages.dev' },
+    statusPage: { editor: 'https://dev.typedcode.pages.dev', author: 'https://dev.author.pages.dev' },
   });
 
   it('leaves the verifier itself with the same headers as a build without the page', () => {
@@ -123,8 +123,8 @@ describe('verify deliveryHeaderRules with the status page (#1506)', () => {
     const page = parseCsp(effectiveHeaders(rules, '/status/')[CSP] ?? '');
     expect(page.get('connect-src')).toEqual([
       "'self'",
-      'https://staging.typedcode.pages.dev',
-      'https://staging.author.pages.dev',
+      'https://dev.typedcode.pages.dev',
+      'https://dev.author.pages.dev',
       'https://beta.typedcode.dev',
       'https://verify-beta.typedcode.dev',
       'https://author-beta.typedcode.dev',

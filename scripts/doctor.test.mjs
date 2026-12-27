@@ -1,5 +1,5 @@
 /**
- * scripts/doctor.mjs の --maintainer が環境ごと (staging / beta / production) の設定漏れを報告することの検証 (#1168)。
+ * scripts/doctor.mjs の --maintainer が環境ごと (dev / beta / production) の設定漏れを報告することの検証 (#1168)。
  *
  * 実行: `node --test scripts/doctor.test.mjs`
  * (`npm run check:fast` と check job の `node --test 'scripts/*.test.mjs'` に自動で乗る)。
@@ -18,7 +18,7 @@ import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const ENVIRONMENTS = ['staging', 'beta', 'production'];
+const ENVIRONMENTS = ['dev', 'beta', 'production'];
 const ENV_SECRETS = ['CLOUDFLARE_API_TOKEN', 'VITE_API_URL', 'VITE_TURNSTILE_SITE_KEY'];
 const WORKER_SECRETS = ['TURNSTILE_SECRET_KEY', 'CHECKPOINT_SIGNING_KEY_ID', 'CHECKPOINT_SIGNING_KEY_JWK'];
 
@@ -27,7 +27,9 @@ after(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
-const configPath = (env) => `packages/workers/wrangler.${env}.toml`;
+/** 開発版 (dev) の Worker の設定ファイルは、内部の名前が staging のまま (#1532) */
+const configFile = (env) => `wrangler.${env === 'dev' ? 'staging' : env}.toml`;
+const configPath = (env) => `packages/workers/${configFile(env)}`;
 
 /** リポジトリの設定ファイルに書いてある Worker の名前 (doctor の表がこれとずれたら、偽物が答えず赤くなる)。 */
 function workerNameOf(env) {
@@ -55,7 +57,7 @@ function completeAnswers() {
     answers[`gh secret list --env ${env} --json name --jq [.[] | .name]`] = JSON.stringify(ENV_SECRETS);
     answers[`npx --no-install wrangler deployments list --name ${workerNameOf(env)}`] =
       'Created:     2026-12-01T00:00:00.000Z';
-    answers[`npx --no-install wrangler secret list --config wrangler.${env}.toml`] = workerSecretList(WORKER_SECRETS);
+    answers[`npx --no-install wrangler secret list --config ${configFile(env)}`] = workerSecretList(WORKER_SECRETS);
   }
   return answers;
 }
@@ -164,7 +166,7 @@ describe('doctor --maintainer', () => {
   it('reports the beta Environment as missing when GitHub does not list it', () => {
     const run = runDoctor({
       answers: {
-        'gh api repos/example/typedcode/environments --jq [.environments[].name]': '["staging","production"]',
+        'gh api repos/example/typedcode/environments --jq [.environments[].name]': '["dev","production"]',
       },
     });
     assert.deepEqual(newProblems(run), ['Environment "beta" が存在しない']);
@@ -210,7 +212,7 @@ describe('doctor without --maintainer', () => {
     const headings = runDoctor({ args: [] }).lines.filter((l) => /^━━ \d/.test(l));
     assert.deepEqual(headings.slice(6), [
       '━━ 7. GitHub repo settings (--maintainer)',
-      '━━ 8. staging Worker (--maintainer)',
+      '━━ 8. dev Worker (--maintainer)',
       '━━ 9. production Worker (--maintainer)',
       '━━ 10. Cloudflare Pages project (--maintainer)',
     ]);

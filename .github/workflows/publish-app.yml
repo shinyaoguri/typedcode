@@ -87,9 +87,9 @@ jobs:
             dev|staging|beta|production) ;;
             *) echo "::error::environment は dev / staging / beta / production のどれか (受け取った値: $TARGET_ENV)"; exit 1 ;;
           esac
-          # 開発版の Worker は 1 つで、staging の job が出す (wrangler.dev.toml は無い。#1532)
-          if [ "$APP" = workers ] && [ "$TARGET_ENV" = dev ]; then
-            echo "::error::workers に dev の環境は無い (開発版の Worker は staging の設定で出す)"
+          # 開発版の Worker は 1 つで、dev の job が出す (#1532)
+          if [ "$APP" = workers ] && [ "$TARGET_ENV" = staging ]; then
+            echo "::error::workers は staging へは出さない (開発版の Worker は dev の job が出す)"
             exit 1
           fi
 
@@ -226,13 +226,13 @@ jobs:
           retention-days: ${{ inputs.environment == 'production' && 90 || 30 }}
 
       # Worker の /health が返す版とコミット (#1506)。版の決め方は Pages のアプリのビルドと同じ (scripts/app-version.mjs。
-      # staging は版を渡さず dev+<コミット>、beta と production はタグ名)。次の step の wrangler の引数になるので、
+      # dev は版を渡さず dev+<コミット>、beta と production はタグ名)。次の step の wrangler の引数になるので、
       # 出すのは形を検査した値だけにする
       - name: Resolve the Worker version
         id: workers-version
         if: inputs.app == 'workers'
         env:
-          TYPEDCODE_VERSION: ${{ inputs.environment != 'staging' && github.ref_name || '' }}
+          TYPEDCODE_VERSION: ${{ inputs.environment != 'dev' && github.ref_name || '' }}
         run: |
           set -euo pipefail
           commit="$(git rev-parse --short HEAD)"
@@ -260,8 +260,9 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: packages/workers
+          # 開発版の Worker (typedcode-api-staging) と設定ファイルは、内部の名前が staging のまま (#1532)。
           # --var は toml の [vars] に足される (toml の値は消えない)
-          command: deploy --config wrangler.${{ inputs.environment }}.toml --var APP_VERSION:${{ steps.workers-version.outputs.version }} --var GIT_COMMIT:${{ steps.workers-version.outputs.commit }}
+          command: deploy --config wrangler.${{ inputs.environment == 'dev' && 'staging' || inputs.environment }}.toml --var APP_VERSION:${{ steps.workers-version.outputs.version }} --var GIT_COMMIT:${{ steps.workers-version.outputs.commit }}
 
       # dev と staging は --branch=<環境> で <環境>.<project>.pages.dev という stable URL になる (--branch=main は Pages
       # プロジェクトの production branch と衝突して production デプロイ扱いになるため使わない)。

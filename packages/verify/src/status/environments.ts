@@ -14,8 +14,8 @@ export interface EnvironmentTarget {
   readonly recordedUrls: Readonly<Record<PagesApp, string>> | null;
 }
 
-/** `staging` は、このページを配っている環境の origin (verify は自分の origin、editor と author はビルドに渡した値) */
-export function environmentTargets(staging: Readonly<Record<PagesApp, string>>): EnvironmentTarget[] {
+/** `dev` は、このページを配っている環境の origin (verify は自分の origin、editor と author はビルドに渡した値) */
+export function environmentTargets(dev: Readonly<Record<PagesApp, string>>): EnvironmentTarget[] {
   const channel = (id: 'beta' | 'production') => ({
     editor: APP_ORIGINS.editor[id],
     verify: APP_ORIGINS.verify[id],
@@ -23,7 +23,7 @@ export function environmentTargets(staging: Readonly<Record<PagesApp, string>>):
   });
   const production = channel('production');
   return [
-    { id: 'staging', origins: staging, recordedUrls: null },
+    { id: 'dev', origins: dev, recordedUrls: null },
     { id: 'beta', origins: channel('beta'), recordedUrls: null },
     {
       id: 'production',

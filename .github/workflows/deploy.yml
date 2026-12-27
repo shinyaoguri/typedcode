@@ -2,7 +2,7 @@ name: Deploy
 
 on:
   # release/** はメンテナンス期間の外の patch のブランチ (ADR-0055 の決定 6、#1106)。push と PR で test / check / e2e を走らせるが、
-  # staging と dev へは出さない (publish-staging-*・publish-dev-* は main の ref だけ)
+  # 開発版 (dev と staging) へは出さない (publish-dev-*・publish-staging-* は main の ref だけ)
   push:
     branches: [main, 'release/**']
   pull_request:
@@ -11,7 +11,7 @@ on:
   # beta (beta 形のタグ → beta 環境。#845) が、タグの ref を指定して起こす (`gh workflow run deploy.yml --ref <tag>`)。
   # 指定した ref にある定義で走るので、配信の定義はタグのコミットのものになる (release/* は自分のコードに合う定義を持つ。
   # #844)。タグの push では走らない。
-  # main の ref で起こすと staging と dev へ出す。どちらも `apps` で公開するアプリを選べる (#1104。例:
+  # main の ref で起こすと開発版 (dev と staging) へ出す。どちらも `apps` で公開するアプリを選べる (#1104。例:
   # `gh workflow run deploy.yml --ref main -f apps=author`)
   workflow_dispatch:
     inputs:
@@ -45,9 +45,9 @@ concurrency:
 #                            (secrets を持たない。プレビュー URL の発行は deploy-preview.yml。#582)
 #   select-apps            — 公開するアプリを決める (scripts/deploy-apps.mjs。push は全部、workflow_dispatch は入力 `apps`。
 #                            空や知らない名前は落とす。#1104)
-#   publish-staging-<app>  — main の push か main の ref の workflow_dispatch で、選んだアプリを staging へ公開する
-#                            (<app> = workers・editor・verify・author。publish-app.yml を呼ぶ。Pages は --branch=staging)
-#   publish-dev-<app>      — 上と同じ条件で、editor・verify・author を dev へも公開する (staging から dev へ移すあいだ。#1532)
+#   publish-dev-<app>      — main の push か main の ref の workflow_dispatch で、選んだアプリを dev (開発版) へ公開する
+#                            (<app> = workers・editor・verify・author。publish-app.yml を呼ぶ。Pages は --branch=dev)
+#   publish-staging-<app>  — 上と同じ条件で、editor・verify・author を以前の名前の staging へも公開する (止めるまで。#1532)
 #   e2e-dev                — main の push で、publish-dev-{editor,verify,author} の Pages の URL をブラウザで round-trip する
 #                            (packages/e2e の test:deployed。secrets を持たない。production には無い。#655)
 #   publish-beta-<app>     — beta 形のタグ (`v*-beta.N`) の ref の workflow_dispatch で、選んだアプリを beta 環境へ公開する
@@ -68,16 +68,16 @@ concurrency:
 #   - editor: プロジェクト名は secret の CLOUDFLARE_PROJECT_NAME (ホストは公開値の typedcode.pages.dev と typedcode.dev)
 #   - verify: プロジェクト名はリポジトリの variable の CLOUDFLARE_VERIFY_PROJECT_NAME (公開 URL に出るので秘密にしない。
 #     secrets を持たない build-preview からも URL を組める)。正規の入口は production が https://verify.typedcode.dev、
-#     beta が https://verify-beta.typedcode.dev、staging と PR の preview は <branch>.<verify のプロジェクト>.pages.dev
+#     beta が https://verify-beta.typedcode.dev、dev と PR の preview は <branch>.<verify のプロジェクト>.pages.dev
 #   - author: プロジェクト名は variable の CLOUDFLARE_AUTHOR_PROJECT_NAME (verify と同じ理由で variable)。正規の入口は
-#     production が https://author.typedcode.dev、beta が https://author-beta.typedcode.dev、staging と PR の preview は
+#     production が https://author.typedcode.dev、beta が https://author-beta.typedcode.dev、dev と PR の preview は
 #     <branch>.<author のプロジェクト>.pages.dev
 #   - 互いの origin はビルド時の公開値で渡す (editor / author は VITE_VERIFY_URL、verify は VITE_EDITOR_URL、editor は
 #     VITE_AUTHOR_URL)。editor の dist の _redirects が、editor の origin の旧入口 /verify を VITE_VERIFY_URL へ、
 #     /author と /author.html を VITE_AUTHOR_URL へ 302 で転送する
 #
 # 設計判断:
-#   - 本番は手動承認ゲート前提。main = staging で動作確認 → beta タグ (確認したコミットを手で昇格。beta 環境へ承認なしで配信) → 昇格 (正式版。2 月・8 月のメンテナンス
+#   - 本番は手動承認ゲート前提。main = 開発版で動作確認 → beta タグ (確認したコミットを手で昇格。beta 環境へ承認なしで配信) → 昇格 (正式版。2 月・8 月のメンテナンス
 #     期間中は何回でも) か release/A.B からの patch (期間外。release.yml がタグを打ち、タグの ref でこのワークフローを
 #     起こす) → 承認 → 本番。
 #   - タグの ref の workflow_dispatch でも test/check/e2e を再実行する (リリースゲート)。タグは CI 未通過の
@@ -498,7 +498,7 @@ jobs:
           retention-days: 3
 
   # --------------------------------------------------------------------
-  # 公開するアプリを決める (#1104)。push (main の staging) は全アプリ、workflow_dispatch は入力 `apps` のアプリだけ。
+  # 公開するアプリを決める (#1104)。push (main の開発版) は全アプリ、workflow_dispatch は入力 `apps` のアプリだけ。
   # 空や知らない名前は落とし、何も公開しない (打ち間違いで「何も出なかったのに緑」にしない)。
   # 出力 `apps` は `,editor,author,` の形 (前後にもカンマ。publish-* の `contains(..., ',author,')` が名前の一部に当たらない)。
   # PR と release/** の push では公開しないので走らせない。
@@ -528,13 +528,13 @@ jobs:
         run: node scripts/deploy-apps.mjs
 
   # --------------------------------------------------------------------
-  # main の push / main の ref の workflow_dispatch: 選んだアプリを staging 環境へ公開する
+  # main の push / main の ref の workflow_dispatch: 選んだアプリを開発版 (dev と、止めるまでは staging も) へ公開する
   # 自動デプロイ。承認ゲートなし。main = 常時統合ブランチ (ADR-0028)。
   # 公開の中身 (build・digest・成果物・配信・配信後検査・記録) は publish-app.yml。アプリごとに別の job なので、
   # author だけを出し直す (`gh workflow run deploy.yml --ref main -f apps=author`) と他のアプリの配信は変わらない。
   # 呼ぶ job の permissions は publish-app.yml の job が要るもの (呼ばれた側は呼んだ側より広い権限を持てない)。
   # --------------------------------------------------------------------
-  publish-staging-workers:
+  publish-dev-workers:
     needs: [test, check, e2e, select-apps]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && contains(needs.select-apps.outputs.apps, ',workers,')
     permissions:
@@ -543,18 +543,18 @@ jobs:
     uses: ./.github/workflows/publish-app.yml
     with:
       app: workers
-      environment: staging
+      environment: dev
     secrets: inherit
 
   # editor は Worker を呼ぶので workers の後に出す。workers を選ばなかった run (skipped) では待たずに出す。
   # skipped の needs があると既定の success() で skipped になるので、!cancelled() と各 needs の結果で書く
   publish-staging-editor:
-    needs: [test, check, e2e, select-apps, publish-staging-workers]
+    needs: [test, check, e2e, select-apps, publish-dev-workers]
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
       && contains(needs.select-apps.outputs.apps, ',editor,')
       && needs.test.result == 'success' && needs.check.result == 'success' && needs.e2e.result == 'success'
-      && (needs.publish-staging-workers.result == 'success' || needs.publish-staging-workers.result == 'skipped')
+      && (needs.publish-dev-workers.result == 'success' || needs.publish-dev-workers.result == 'skipped')
     permissions:
       contents: read
       deployments: write
@@ -590,16 +590,16 @@ jobs:
     secrets: inherit
 
   # --------------------------------------------------------------------
-  # 開発版を `staging` から `dev` へ移すあいだ、同じコミットを dev の alias (dev.<project>.pages.dev) にも公開する (#1532)。
-  # Worker は 1 つのまま publish-staging-workers が出し、editor は両方ともその後に出す。
+  # 開発版の Pages の本体は dev の alias (dev.<project>.pages.dev)。上の publish-staging-* は、以前の名前の alias へ同じ
+  # コミットを出すだけで、staging を止めるときに消す (#1532)。Worker は 1 つで、editor は両方ともその後に出す。
   # --------------------------------------------------------------------
   publish-dev-editor:
-    needs: [test, check, e2e, select-apps, publish-staging-workers]
+    needs: [test, check, e2e, select-apps, publish-dev-workers]
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
       && contains(needs.select-apps.outputs.apps, ',editor,')
       && needs.test.result == 'success' && needs.check.result == 'success' && needs.e2e.result == 'success'
-      && (needs.publish-staging-workers.result == 'success' || needs.publish-staging-workers.result == 'skipped')
+      && (needs.publish-dev-workers.result == 'success' || needs.publish-dev-workers.result == 'skipped')
     permissions:
       contents: read
       deployments: write
@@ -732,7 +732,7 @@ jobs:
   # beta 形のタグ (v*-beta.N) の ref の workflow_dispatch: 選んだアプリを beta 環境へ公開する (#845 / ADR-0055 の決定 4)
   # 起こすのは release.yml の beta (確認したコミットを手で昇格し、beta 版の Release を作った後)。承認ゲートなし。main の ref と正式版のタグでは走らない
   # (どの ref でどの環境の job が走るかは scripts/release.test.mjs が固定する)。nightly-gate と release-gate は待たない:
-  # beta 版は、nightly が success で staging の配信と実 URL の E2E を通ったコミットにだけ打つ (release.yml)。
+  # beta 版は、nightly が success で開発版の配信と実 URL の E2E を通ったコミットにだけ打つ (release.yml)。
   # 前の beta へ戻すときは、前の beta タグの ref で起こし直す (`gh workflow run deploy.yml --ref <前の beta タグ>`。
   # CONTRIBUTING.md「beta 環境」)。
   # --------------------------------------------------------------------
@@ -748,7 +748,7 @@ jobs:
       environment: beta
     secrets: inherit
 
-  # editor は workers の後 (理由と skipped の扱いは publish-staging-editor と同じ)
+  # editor は workers の後 (理由と skipped の扱いは publish-dev-editor と同じ)
   publish-beta-editor:
     needs: [test, check, e2e, select-apps, publish-beta-workers]
     if: >-
@@ -871,7 +871,7 @@ jobs:
       environment: production
     secrets: inherit
 
-  # editor は workers の後 (理由と skipped の扱いは publish-staging-editor と同じ)
+  # editor は workers の後 (理由と skipped の扱いは publish-dev-editor と同じ)
   publish-production-editor:
     needs: [test, check, e2e, nightly-gate, release-gate, select-apps, publish-production-workers]
     if: >-

@@ -72,7 +72,7 @@ CORS は `ALLOWED_ORIGINS` (env var, カンマ区切り) による**許可リス
 |---|---|---|---|
 | production | `typedcode-api` | `https://typedcode.dev,https://typedcode.pages.dev` | カスタムドメイン + 既定 pages.dev |
 | beta | `typedcode-api-beta` | `https://beta.typedcode.dev` | beta のカスタムドメインだけ。Pages の alias (`beta.typedcode.pages.dev`)・staging・production の editor は通さない (`cors.test.ts` と配信後の検査の `CHECK_DENIED_ORIGINS` が見る。#845) |
-| staging | `typedcode-api-staging` | `https://*.typedcode.pages.dev` | staging デプロイ (`staging.typedcode.pages.dev`) + PR プレビュー (`pr-<PR 番号>.typedcode.pages.dev`) を許可 |
+| staging | `typedcode-api-staging` | `https://*.typedcode.pages.dev` | 開発版 (`dev.typedcode.pages.dev`。移行中は `staging.` も) + PR プレビュー (`pr-<PR 番号>.typedcode.pages.dev`) を許可 |
 | dev (local) | (local) | 未設定 | `ENVIRONMENT=development` で localhost 自動許可 |
 
 `*.domain` wildcard は **1 段以上のサブドメインを要求** し (apex は含めない)、先頭リテラルドット要求で `https://eviltypedcode.pages.dev` のような prefix 偽装を弾く。`*.pages.dev` のように広げると他人の Pages サイトまで通るので**自プロジェクト配下に限定**すること (`<branch>.<project>.pages.dev` は自プロジェクトの branch alias に限られる)。新しいカスタムドメイン (例: `www.`) を足すときは production の `ALLOWED_ORIGINS` に追記する。

@@ -11,7 +11,7 @@ name: Deploy Preview
 #
 # なぜ deploy.yml から分けたか:
 #   pull_request の job は PR 側の workflow 定義と PR のコード (npm ci の install script・build) を
-#   走らせる。そこで staging の CLOUDFLARE_API_TOKEN を使うと、PR のコードがトークンを持てる。
+#   走らせる。そこで開発版 (dev) の CLOUDFLARE_API_TOKEN を使うと、PR のコードがトークンを持てる。
 #   Cloudflare の API トークンは Pages Edit もアカウント単位でしか絞れず、プレビューと本番は
 #   同じ Pages プロジェクトなので、そのトークンで `--branch=main` (= 本番) へ書けてしまう。
 #   そこで次の 2 段に分けた (visual-evidence.yml の capture / publish と同じ形):
@@ -26,7 +26,7 @@ name: Deploy Preview
 # 使う前にシェルで文字種を検査し、検査済みの値だけを step output で後続へ渡す。
 #
 # 残るリスク (このファイルの範囲外): main に入った依存の install script は、deploy.yml の
-# publish-app.yml (publish-staging-* / publish-production-*) で同じ job のトークンと同居する。ここはレビュー
+# publish-app.yml (publish-dev-* / publish-production-*) で同じ job のトークンと同居する。ここはレビュー
 # (依存の追加・更新の PR) とリリースの承認 (production 環境の required reviewers) で守る。
 #
 # 注: workflow_run は default branch にあるこのファイルでしか発火しない。このファイルを変える
@@ -56,13 +56,13 @@ jobs:
       github.event.workflow_run.actor.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # staging 環境の CLOUDFLARE_API_TOKEN を使う。workflow_run は default branch (main) の ref で
-    # 動くので、staging 環境の deployment_branch_policy を main だけにしてもここは通る。
+    # dev 環境の CLOUDFLARE_API_TOKEN を使う。workflow_run は default branch (main) の ref で
+    # 動くので、dev 環境の deployment_branch_policy を main だけにしてもここは通る。
     # deployment: false で、トークンを使うためだけに参照する。付けないと PR の公開が
-    # 「staging へ ref main をデプロイした」と記録され、staging の履歴が PR の preview で埋まる。
+    # 「dev へ ref main をデプロイした」と記録され、dev の履歴が PR の preview で埋まる。
     # preview の deployment は下の step で `preview` 環境・PR の head SHA として自分で作る (#667)。
     environment:
-      name: staging
+      name: dev
       deployment: false
     permissions:
       # 別 run (Deploy) の artifact を一覧・取得する
