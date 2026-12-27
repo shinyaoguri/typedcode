@@ -1,6 +1,6 @@
 # ADR-0056: Python (Pyodide) を opaque origin の sandbox iframe の中の Worker で実行し、記録の保存領域から隔離する
 
-- **Status**: Accepted (runner の配信は srcdoc から専用ページへ ADR-0060 で改訂。#897。Pyodide の本体の配信元は決定 6 の追記で改訂。#1414)
+- **Status**: Accepted (runner の配信は srcdoc から専用ページへ ADR-0060 で改訂。#897。Pyodide の本体の配信元は決定 6 の追記で改訂。#1414 / #1499)
 - **Date**: 2026-11-20
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#719 を閉じる PR。方式の決定と PoC の実測は #650)
@@ -66,6 +66,7 @@ ADR-0047 は Python (Pyodide) をメインスレッドから専用の module Wor
      ```
 
      `'self'` で、実行コードはアプリの配信元の URL へも要求を送れるようになる。そこにあるのは認証なしで公開している静的なファイルだけで、API (Workers) は別の origin なので今までどおり届かない。runner は opaque origin のままなので、要求は `Origin: null` の別 origin 扱いになり、保存領域や親の DOM には届かない。Pyodide の本体を読めるように、`_headers` に CORS の規則を足した。iframe の属性・fail closed・親から渡すもの・本体を最初の実行まで読まないことは変えていない
+   - **追記 (2026-12-27 / #1499)**: Pyodide の本体は runner の文書が読み、中身を Worker へ渡す。上の追記では Worker が自分で読んでいて、WebKit (SEB) で Python が起動しなくなった。WebKit では、opaque origin の iframe の中の Blob の Worker (URL は `blob:null/…`) で CSP の `'self'` が配信元に一致しないためである。文書では一致する。CSP に配信元のホスト名を並べれば Worker からも読めるが、正式版・beta・staging・PR のプレビューごとに一覧が要り、自分で動かす人の環境にも効かないので採らない。Worker は、スクリプトを Blob の URL から読み、Pyodide が自分で `fetch` するファイルには、初期化の間だけ差し替えた `fetch` で答える。CSP で許す先は変えていない
 7. **出力**: Worker がまとめて送り (8 KiB・16ms・入力待ちの前・終了の前)、親が JS / TS (ADR-0041) と同じ予算 (100 万文字) で打ち切る
 8. **寿命**: ADR-0047 と同じ。初期化で runner を作って実行をまたいで保ち、停止・タイムアウト・異常・予算の超過で iframe を除去して、次の実行で作り直す
 
