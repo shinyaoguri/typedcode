@@ -24,8 +24,7 @@ wrangler の設定、シークレットの宣言、ローカルの立ち上げ�
 
 | 環境 | 宣言 (binding と class) | `CHECKPOINT_STORE` |
 |---|---|---|
-| dev・staging | あり | `durable-object` |
-| beta | あり | `kv` |
+| dev・staging・beta | あり | `durable-object` |
 | production | なし | なし (`kv` と同じ) |
 
 手元の `wrangler.toml` は skip-worktree で隠しているので、古い版のままなら `kv` で動く。`npm run doctor` が、足りない設定と貼り付ける行を出す。production の Worker にも同じ class のコードは入るが、[宣言が無い class は Cloudflare に無視される](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/)。どちらで動いているかは `/health` の `checkpointStore` で読める (`kv` / `durable-object` / `misconfigured`)。
