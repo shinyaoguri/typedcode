@@ -76,7 +76,16 @@ describe('publish', () => {
 
   let seq = 0;
   /** before / after は { ファイル名: 中身 }。manifest には head の shots を、中身が null の画面も載せる。 */
-  async function publish({ before, after: head, token = 'token', caption = 'caption', existing = [], dead = [] }) {
+  async function publish({
+    before,
+    after: head,
+    token = 'token',
+    caption = 'caption',
+    existing = [],
+    dead = [],
+    limitAfter = Infinity,
+    failWith,
+  }) {
     const dir = join(base, String(seq++));
     for (const [side, files] of Object.entries({ base: before, head })) {
       mkdirSync(join(dir, side), { recursive: true });
@@ -92,8 +101,14 @@ describe('publish', () => {
       BASE_SHA: 'c'.repeat(40),
       BASE_HAS_SHOTS: 'true',
     });
+    const uploads = [];
     globalThis.fetch = async (url, { method, body }) => {
       if (method === 'HEAD') return { status: dead.some((f) => url.endsWith(f)) ? 404 : 200 };
+      uploads.push(body.get('imagedata').name);
+      if (failWith) return new Response('', { status: failWith });
+      if (uploads.length > limitAfter) {
+        return new Response('{"message":"limit"}', { status: 429, headers: { 'Retry-After': '60', 'X-Other': 'x' } });
+      }
       return { ok: true, json: async () => ({ url: `https://i.gyazo.com/${body.get('imagedata').name}` }) };
     };
     const written = [];
@@ -112,7 +127,7 @@ describe('publish', () => {
       core,
       createRequire(import.meta.url)
     );
-    return { written, outputs: core.outputs };
+    return { written, uploads, outputs: core.outputs, warnings: core.warnings };
   }
 
   /** 書かれたコメントを、CI と同じ投稿者で検査に読ませる。 */
@@ -150,6 +165,65 @@ describe('publish', () => {
         ['dead.png', '撮れなかっ'],
       ]
     );
+  });
+
+  it('uploads nothing for a screen without a change, and lists its name instead', async () => {
+    const { written, uploads } = await publish({
+      before: { 'same.png': 'x', 'changed.png': 'old' },
+      after: { 'same.png': 'x', 'changed.png': 'new' },
+    });
+    assert.deepEqual(uploads, ['changed.png', 'changed.png']);
+    assert.match(written[0].body, /^- `same\.png` caption$/m);
+  });
+
+  it('tells a PR without any change apart from a failed capture', async () => {
+    const { written, uploads } = await publish({ before: { 'same.png': 'x' }, after: { 'same.png': 'x' } });
+    assert.deepEqual(uploads, []);
+    assert.match(written[0].body, /変化のあった画面は無い/);
+    assert.doesNotMatch(written[0].body, /画面を撮れなかった/);
+  });
+
+  it('stops uploading at the rate limit of Gyazo, and still counts the screens captured with a change', async () => {
+    const { written, uploads, warnings } = await publish({
+      before: { 'a.png': '1', 'b.png': '1', 'same.png': 'x', 'no-before.png': null, 'no-after.png': 'x' },
+      after: {
+        'a.png': '2',
+        'b.png': '2',
+        'same.png': 'x',
+        'no-before.png': 'x',
+        'no-after.png': null,
+        'added.png': 'x',
+      },
+      limitAfter: 2,
+    });
+    assert.deepEqual(uploads, ['a.png', 'a.png', 'b.png']);
+    assert.match(written[0].body, /Gyazo の要求の上限 \(HTTP 429\) に達した[^\n]*actions\/runs\/1\)[^\n]*`publish`/);
+    const passed = judge(written[0], 'a.png, b.png, added.png');
+    assert.equal(passed.verdict, 'captured');
+    assert.match(passed.detail, /画像が載っていない画面: b\.png, added\.png\)$/);
+    const { problems } = judge(written[0], 'same.png, no-before.png, no-after.png').capture;
+    assert.deepEqual(
+      problems.map(({ file, reason }) => [file, reason.slice(0, 5)]),
+      [
+        ['same.png', 'befor'],
+        ['no-before.png', '撮れなかっ'],
+        ['no-after.png', '撮れなかっ'],
+      ]
+    );
+    const limit = warnings.filter((w) => w.includes('Gyazo の要求の上限'));
+    assert.equal(limit.length, 1);
+    assert.match(limit[0], /"retry-after":"60"/);
+    assert.doesNotMatch(limit[0], /x-other/);
+  });
+
+  it('does not count a changed screen whose upload failed for another reason than the limit', async () => {
+    const { written } = await publish({ before: { 'a.png': '1' }, after: { 'a.png': '2' }, failWith: 502 });
+    assert.match(judge(written[0], 'a.png').capture.problems[0].reason, /画像を上げられなかった/);
+  });
+
+  it('says nothing about the limit when every upload went through', async () => {
+    const { written } = await publish({ before: {}, after: { 'added.png': 'x' } });
+    assert.doesNotMatch(written[0].body, /上限/);
   });
 
   it('shows the file name of each screen so that the author can name it', async () => {

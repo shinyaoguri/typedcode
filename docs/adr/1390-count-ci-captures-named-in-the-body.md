@@ -1,6 +1,6 @@
 # ADR-1390: CI が撮った before/after も、PR 本文で名指しした画面だけ証跡として数える
 
-- **Status**: Accepted (ADR-0036 の決定 6 のうち「数えられるのは本文の画像だけ」を改める。ほかの決定は変えない)
+- **Status**: Accepted (ADR-0036 の決定 6 のうち「数えられるのは本文の画像だけ」を改める。ほかの決定は変えない。決定 3 の「画像を上げられなければ落とす」は、Gyazo の上限のときだけ [ADR-1521](1521-count-captures-while-gyazo-is-limited.md) で改めた)
 - **Date**: 2026-12-25
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#1390 を閉じる PR)
