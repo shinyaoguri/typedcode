@@ -1,5 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
-import { dialog, editorGroup, explorerItem, openAuthorFolder, readFolderFile, TWO_PROBLEMS } from './helpers/author.js';
+import {
+  clickProblemAction,
+  dialog,
+  editorGroup,
+  explorerItem,
+  openAuthorFolder,
+  readFolderFile,
+  TWO_PROBLEMS,
+} from './helpers/author.js';
 
 /**
  * 新しく付ける名前の検査 (#1511): だめな名前は何も作らず、ダイアログを開いたまま、入力欄の下に理由を出す。
@@ -52,8 +60,7 @@ test('/author: 試験と要素の名前も同じように確かめる', async ({
   await expect(dialogError(page, 'new-exam')).toContainText(':');
   await dialog(page, 'new-exam').locator('[data-action="cancel"]').click();
 
-  await explorerItem(page, 'p1.problem.yaml').hover();
-  await page.locator('[data-action="add-part"][data-problem-path="p1.problem.yaml"]').click();
+  await clickProblemAction(page, 'p1.problem.yaml', 'add-part');
   await dialog(page, 'add-part').locator('[data-field="role"]').selectOption('hint');
   await nameField(page, 'add-part').fill('p2.md');
   await ok(page, 'add-part');

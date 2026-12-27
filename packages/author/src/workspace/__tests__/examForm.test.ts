@@ -45,6 +45,7 @@ function index(): WorkspaceIndex {
   });
   return {
     files: [],
+    folders: [],
     problems: [
       ok('合計.problem.yaml', '合計'),
       ok('最大値.problem.yaml', '最大値', '数列の最大値'),

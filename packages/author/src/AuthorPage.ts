@@ -33,6 +33,7 @@ import {
   type AddableRole,
   AuthorWorkspace,
   type IndexedExam,
+  NotTextError,
   PROBLEM_DEFINITION_SUFFIX,
 } from './workspace/authorWorkspace.js';
 import {
@@ -50,7 +51,7 @@ import { FolderHandleStore } from './workspace/folderHandleStore.js';
 import { MaterialFolder } from './workspace/materialFolder.js';
 import { copyProblemToFolder, isSameFolder, problemCopyBlocker } from './workspace/problemCopy.js';
 import type { FixTarget } from './workspace/exportReasons.js';
-import { workspaceBasename } from './workspace/paths.js';
+import { joinPath, workspaceBasename } from './workspace/paths.js';
 import {
   addPartDialog,
   assignPartDialog,
@@ -144,8 +145,8 @@ export class AuthorPage {
       openFile: (path) => this.openFile(path),
       notify: (text, kind, id, undo) => this.showNotice(text, kind, id, undo),
       clearFailure: () => this.clearFailure(),
-      newProblem: () => void this.handleNewProblem(),
-      newExam: () => void this.handleNewExam(),
+      newProblem: (folder) => void this.handleNewProblem(folder),
+      newExam: (folder) => void this.handleNewExam(folder),
       refresh: () => void this.handleRefresh(),
       addPart: (path) => void this.handleAddPart(path),
       assignPart: (path) => void this.handleAssignPart(path),
@@ -156,10 +157,17 @@ export class AuthorPage {
       onMenu: (target, x, y) => files.showMenu(target, x, y),
       onRename: (target) => files.rename(target),
       onDelete: (target) => void files.delete(target),
-      onUndoDelete: () => void files.undoDelete(),
+      onCopy: (target) => files.copy(target, false),
+      onCut: (target) => files.copy(target, true),
+      onPaste: () => void files.paste(),
+      onMove: (target, folder) => void files.move(target, folder),
+      onImport: (dropped, folder) => void files.importFiles(dropped, folder),
+      onUndo: () => void files.undo(),
       onOpenFile: (path) => void this.openFile(path),
-      onNewProblem: () => void this.handleNewProblem(),
-      onNewExam: () => void this.handleNewExam(),
+      onNewProblem: () => void this.handleNewProblem(this.explorer.currentFolder),
+      onNewExam: () => void this.handleNewExam(this.explorer.currentFolder),
+      onNewFile: () => void files.create(this.explorer.currentFolder, 'new-file'),
+      onNewFolder: () => void files.create(this.explorer.currentFolder, 'new-folder'),
       onRefresh: () => void this.handleRefresh(),
       onOpenOther: () => void this.handleOpenFolder(),
       onAddPart: (path) => void this.handleAddPart(path),
@@ -498,12 +506,7 @@ export class AuthorPage {
       // 開いている試験定義が書き出しの既定の対象
       if (active && this.workspace?.exam(active)) this.exports.select(active);
     }
-    for (const item of this.explorer.element.querySelectorAll<HTMLElement>('.author-explorer-item')) {
-      const isActive = item.dataset.explorerPath === active;
-      item.classList.toggle('active', isActive);
-      if (isActive) item.setAttribute('aria-current', 'true');
-      else item.removeAttribute('aria-current');
-    }
+    this.explorer.setActive(active);
     const hasActive = active !== null;
     (this.el('author-save-btn') as HTMLButtonElement).disabled = !hasActive;
     (this.el('author-save-all-btn') as HTMLButtonElement).disabled = dirty === 0;
@@ -513,7 +516,13 @@ export class AuthorPage {
   private async openFile(path: string): Promise<void> {
     const opened = await this.area?.open(path);
     if (opened && !opened.ok) {
-      this.showNotice(t('author.notices.openFailed', { path, message: causeMessage(opened.cause) }), 'error');
+      const text =
+        opened.cause instanceof NotTextError
+          ? t('author.notices.notText', { path })
+          : t('author.notices.openFailed', { path, message: causeMessage(opened.cause) });
+      this.showNotice(text, 'error', 'open-failed');
+    } else {
+      this.clearFailure();
     }
   }
 
@@ -595,7 +604,8 @@ export class AuthorPage {
   // 問題の操作
   // ==========================================================================
 
-  private async handleNewProblem(): Promise<void> {
+  /** `folder` (根は空文字) を始めから名前に入れておく。消せば別の所にも作れる */
+  private async handleNewProblem(folder: string): Promise<void> {
     const workspace = this.workspace;
     if (!workspace) return;
     let path = '';
@@ -603,6 +613,7 @@ export class AuthorPage {
       dialogName: 'new-problem',
       title: t('author.dialogs.newProblemTitle'),
       label: t('author.dialogs.newProblemLabel'),
+      initial: joinPath(folder, ''),
       validate: (name) => opMessage(workspace.newProblemPath(name)),
       submit: async (name) => {
         const result = await workspace.createProblem(name);
@@ -616,7 +627,7 @@ export class AuthorPage {
     await this.openFile(`${path.slice(0, -PROBLEM_DEFINITION_SUFFIX.length)}.md`);
   }
 
-  private async handleNewExam(): Promise<void> {
+  private async handleNewExam(folder = ''): Promise<void> {
     const workspace = this.workspace;
     if (!workspace) return;
     let path = '';
@@ -624,6 +635,7 @@ export class AuthorPage {
       dialogName: 'new-exam',
       title: t('author.exam.newExamTitle'),
       label: t('author.exam.newExamLabel'),
+      initial: joinPath(folder, ''),
       validate: (name) => opMessage(workspace.newExamPath(name)),
       submit: async (name) => {
         const result = await workspace.createExam(name);
@@ -655,6 +667,7 @@ export class AuthorPage {
       starter: t('author.partWords.starter'),
       hint: t('author.partWords.hint'),
       solution: t('author.partWords.solution'),
+      material: t('author.partWords.material'),
     };
     let path = '';
     const added = await addPartDialog({
@@ -728,7 +741,7 @@ export class AuthorPage {
 
   /** 前の操作の失敗の知らせを消す (次の操作が済んだ後まで残さない。#1511) */
   private clearFailure(): void {
-    if (this.el('author-notice').dataset.notice === 'op-failed') this.showNotice(null);
+    if (['op-failed', 'open-failed'].includes(this.el('author-notice').dataset.notice ?? '')) this.showNotice(null);
   }
 
   /** ツールバーの知らせ。`id` は状態契約の `data-notice` (E2E 用)。`undo` があれば「元に戻す」を付ける (#1508) */
@@ -739,7 +752,7 @@ export class AuthorPage {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'author-notice-action';
-      button.dataset.action = 'undo-delete';
+      button.dataset.action = 'undo';
       button.textContent = t('author.fileMenu.undo');
       button.addEventListener('click', undo);
       notice.append(' ', button);
@@ -786,6 +799,15 @@ export class AuthorPage {
     });
 
     window.addEventListener('focus', () => this.scheduleFocusRefresh());
+
+    // 取り込めない所にファイルを落としても、ブラウザがそのファイルを開いて画面を離れないようにする (#1509)
+    for (const type of ['dragover', 'drop'] as const) {
+      window.addEventListener(type, (e) => {
+        if (e.defaultPrevented || !e.dataTransfer?.types.includes('Files')) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'none';
+      });
+    }
 
     // アプリ設定: テーマ / 言語。
     this.el('author-theme-toggle').addEventListener('click', () => this.toggleTheme());

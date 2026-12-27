@@ -210,9 +210,9 @@ describe('deleting', () => {
     expect(workspace.document('最大値.md')).toBeUndefined();
     expect(changes).toContainEqual({ kind: 'removed', path: '最大値.md' });
 
-    expect((await workspace.undoDelete()).ok).toBe(true);
+    expect((await workspace.undo()).ok).toBe(true);
     expect(fs.snapshot()).toEqual(before);
-    expect(workspace.canUndoDelete).toBe(false);
+    expect(workspace.canUndo).toBe(false);
   });
 
   it('takes a part out of its own problem when its file is deleted, and undoes both', async () => {
@@ -221,7 +221,7 @@ describe('deleting', () => {
     await workspace.deleteFiles(['最大値-解答.c'], part);
     expect(problem('最大値.problem.yaml').solutions).toEqual([]);
     expect(fs.readFile('最大値-解答.c')).toBeUndefined();
-    await workspace.undoDelete();
+    await workspace.undo();
     expect(fs.snapshot()).toEqual(before);
   });
 
@@ -229,17 +229,17 @@ describe('deleting', () => {
     const before = fs.snapshot();
     fs.failRemoves = (path) => (path === '最大値.md' ? new Error('locked') : undefined);
     expect(errorOf(await workspace.deleteFiles(['最大値.problem.yaml', '最大値.md']))?.kind).toBe('delete-failed');
-    await workspace.undoDelete();
+    await workspace.undo();
     expect(fs.snapshot()).toEqual(before);
   });
 
   it('does not overwrite a file made since, and can be undone later', async () => {
     await workspace.deleteFiles(['共通.md']);
     fs.writeExternally('共通.md', '# 新しい\n');
-    expect(errorOf(await workspace.undoDelete())?.kind).toBe('exists');
+    expect(errorOf(await workspace.undo())?.kind).toBe('exists');
     expect(fs.readFile('共通.md')).toBe('# 新しい\n');
     fs.deleteExternally('共通.md');
-    expect((await workspace.undoDelete()).ok).toBe(true);
+    expect((await workspace.undo()).ok).toBe(true);
     expect(fs.readFile('共通.md')).toBe('# 共通\n');
   });
 
@@ -247,13 +247,13 @@ describe('deleting', () => {
     const part = { problem: '最大値.problem.yaml', role: 'solution', reference: '最大値-解答.c' } as const;
     await workspace.deleteFiles(['最大値-解答.c'], part);
     await workspace.setTitle('最大値.problem.yaml', '後から');
-    expect(errorOf(await workspace.undoDelete())?.kind).toBe('undo-reference');
+    expect(errorOf(await workspace.undo())?.kind).toBe('undo-reference');
     expect(fs.readFile('最大値-解答.c')).toBe(FILES['最大値-解答.c']);
     expect(problem('最大値.problem.yaml').title).toBe('後から');
   });
 
   it('says there is nothing to undo', async () => {
-    expect(errorOf(await workspace.undoDelete())?.kind).toBe('nothing-to-undo');
+    expect(errorOf(await workspace.undo())?.kind).toBe('nothing-to-undo');
   });
 });
 

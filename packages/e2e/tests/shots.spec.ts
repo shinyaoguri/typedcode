@@ -42,6 +42,7 @@ import {
   CHECK_RESULTS,
   checkedCase,
   checksView,
+  clickProblemAction,
   createOpfsFolder,
   deleteFolderFileExternally,
   editorGroup,
@@ -647,6 +648,15 @@ const SHOTS = [
     file: '88-author-name-error.png',
     caption: '作問画面: 新しい問題に「a:b」と名前を付けて OK を押したところ。base では作られる (#1511)',
   },
+  {
+    file: '89-author-explorer-tree.png',
+    caption:
+      '作問画面: 授業の回ごとのフォルダに分けた教材。base では、フォルダと、どの問題も使っていないファイルが見えない (#1509)',
+  },
+  {
+    file: '90-author-explorer-folder-menu.png',
+    caption: '作問画面: フォルダの行を右クリックしたところ (#1509)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -837,6 +847,30 @@ async function shootAuthorFileOperations(page: Page, files: readonly [ShotFile, 
   await page.keyboard.press('Delete');
   await expect(page.locator('[data-dialog="delete-files"]')).toBeVisible();
   await page.screenshot({ path: out(files[2]), animations: 'disabled' });
+}
+
+/** /author で、授業の回ごとのフォルダに分けた教材 (#1509)。base (フォルダを出さない版) にはフォルダの行が無いので、2 枚目は撮らない */
+async function shootAuthorExplorerTree(page: Page, treeFile: ShotFile, menuFile: ShotFile): Promise<void> {
+  await openAuthorFolder(page, 'shots-material-1509', {
+    '第1回/最大値.problem.yaml':
+      'format: tc-problem/1\nid: 最大値\ntitle: 数列の最大値\nstatement: 最大値.md\nstarter: ../共通/util.h\nsolutions: [最大値-解答.c]\n',
+    '第1回/最大値.md': '# 数列の最大値\n',
+    '第1回/最大値-解答.c': 'int main(void) { return 0; }\n',
+    '第2回/合計.problem.yaml': 'format: tc-problem/1\nid: 合計\ntitle: 合計\nstatement: 合計.md\nhints: [ヒント.md]\n',
+    '第2回/合計.md': '# 合計\n',
+    '第10回/メモ.txt': '次の回に使う案\n',
+    '共通/util.h': '#define N 10\n',
+    '中間.exam.yaml':
+      'format: tc-exam/1\nexamId: m\nkind: exam\nlanguages: [c]\nproblems: [第1回/最大値.problem.yaml]\n',
+  });
+  await explorerItem(page, '第1回/最大値.md').click();
+  await expect(editorGroup(page)).toHaveAttribute('data-active-path', '第1回/最大値.md');
+  await page.screenshot({ path: out(treeFile), animations: 'disabled' });
+  const folder = explorerItem(page, '第2回');
+  if ((await folder.count()) === 0) return;
+  await folder.click({ button: 'right' });
+  await expect(page.locator('[data-menu="explorer"]')).toBeVisible();
+  await page.screenshot({ path: out(menuFile), animations: 'disabled' });
 }
 
 /** /author で、使えない名前の問題を作ろうとする (#1511)。base (名前を確かめない版) では、本文と結びつかない問題ができる */
@@ -1177,7 +1211,7 @@ async function shootAuthorCopyConflict(page: Page, file: ShotFile): Promise<void
   });
   await createOpfsFolder(page, 'shots-shared-800', { 'p1.md': '# 最大値 (前年度)\n', 'p1.c': '/* 前年度 */\n' });
   await setNextPickedFolder(page, 'shots-shared-800');
-  await page.locator('#author-explorer [data-action="copy-problem"][data-problem-path="p1.problem.yaml"]').click();
+  await clickProblemAction(page, 'p1.problem.yaml', 'copy-problem');
   const result = page.locator('.modal-overlay[data-dialog="copy-result"]:not(.hidden)');
   await expect(result).toHaveAttribute('data-copy-status', 'conflict');
   await page.mouse.move(640, 790);
@@ -1723,6 +1757,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
   test('/author の使えない名前の知らせを撮る @shots', async ({ page }) => {
     await shootAuthorNameError(page, '88-author-name-error.png');
+  });
+
+  test('/author のフォルダのツリーを撮る @shots', async ({ page }) => {
+    await shootAuthorExplorerTree(page, '89-author-explorer-tree.png', '90-author-explorer-folder-menu.png');
   });
 
   test('/author の実行系を読み込めなかったときの表示を撮る @shots', async ({ page }) => {

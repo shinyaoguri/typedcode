@@ -1,14 +1,15 @@
 /**
- * 一覧の行の中での名前の変更 (#1508)。VS Code のエクスプローラーの改名と同じく、行の文字が入力欄に替わる。
+ * 一覧の行の中での名前の入力。VS Code のエクスプローラーと同じく、改名では行の文字が入力欄に替わり (#1508)、新しいファイル・
+ * フォルダではその場所に入力欄の行が出る (#1509)。
  *
  * - Enter とフォーカスが外れたときに決め、Escape でやめる。変えていなければ何もしない。変換の確定の Enter では決めない
  * - 決められない名前は、欄の下に理由を出して入力を残す。フォーカスが外れたときに決められなければ、やめたことにする
  * - 別のウィンドウへ移っただけでは決めない
- * - 状態契約: 入力欄は `[data-inline-edit]` (`title` / `file`)、理由は `[data-inline-error]`
+ * - 状態契約: 入力欄は `[data-inline-edit]` (`title` / `file` / `new-file` / `new-folder`)、理由は `[data-inline-error]`
  */
 
 export interface InlineEditOptions {
-  readonly kind: 'title' | 'file';
+  readonly kind: 'title' | 'file' | 'new-file' | 'new-folder';
   readonly label: string;
   readonly initial: string;
   /** 始めに選んでおく終わりの位置 (省略は全部) */
@@ -21,11 +22,35 @@ export interface InlineEditOptions {
   readonly onEnd: (committed: boolean) => void;
 }
 
-/** `item` (行のボタン) を入力欄に置き換えて始める */
+/** `item` (一覧の行) を入力欄に置き換えて始める */
 export function startInlineEdit(item: HTMLElement, options: InlineEditOptions): void {
   const wrap = document.createElement('div');
   wrap.className = `${item.className} author-inline-edit`;
-  const icon = item.querySelector('i')?.cloneNode();
+  wrap.style.cssText = item.style.cssText;
+  if (item.hasAttribute('aria-expanded')) wrap.dataset.folder = '';
+  wrap.append(...[...item.querySelectorAll(':scope > i')].map((icon) => icon.cloneNode()));
+  item.hidden = true;
+  item.after(wrap);
+  startEdit(wrap, options, () => {
+    item.hidden = false;
+  });
+}
+
+/** `parent` (フォルダの行。null なら根) の中の始めに、新しい名前の入力欄の行を出す */
+export function startInlineCreate(list: HTMLElement, parent: HTMLElement | null, options: InlineEditOptions): void {
+  const wrap = document.createElement('div');
+  wrap.className = 'file-tree-row author-inline-edit';
+  wrap.style.setProperty('--file-tree-level', String(Number(parent?.getAttribute('aria-level') ?? 0) + 1));
+  const icon = document.createElement('i');
+  icon.className = `${options.kind === 'new-folder' ? 'codicon codicon-folder' : 'codicon codicon-file'} file-tree-icon`;
+  icon.setAttribute('aria-hidden', 'true');
+  wrap.append(icon);
+  if (parent) parent.after(wrap);
+  else list.prepend(wrap);
+  startEdit(wrap, options, () => undefined);
+}
+
+function startEdit(wrap: HTMLElement, options: InlineEditOptions, restore: () => void): void {
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'author-inline-input';
@@ -39,14 +64,13 @@ export function startInlineEdit(item: HTMLElement, options: InlineEditOptions): 
   error.dataset.inlineError = '';
   error.setAttribute('role', 'alert');
   error.hidden = true;
-  if (icon) wrap.appendChild(icon);
   wrap.append(input, error);
 
   let state: 'editing' | 'committing' | 'ended' = 'editing';
   const end = (committed: boolean): void => {
     if (state === 'ended') return;
     state = 'ended';
-    item.hidden = false;
+    restore();
     wrap.remove();
     options.onEnd(committed);
   };
@@ -93,8 +117,6 @@ export function startInlineEdit(item: HTMLElement, options: InlineEditOptions): 
     if (document.hasFocus()) void commit(true);
   });
 
-  item.hidden = true;
-  item.after(wrap);
   input.focus();
   input.setSelectionRange(0, options.selectionEnd ?? options.initial.length);
 }

@@ -205,3 +205,62 @@ describe('FileTree', () => {
     });
   });
 });
+
+/** 作問画面のエクスプローラーのために足した動き (#1509) */
+describe('FileTree entries that open and also have children', () => {
+  const NESTED = [
+    { ...folder('src', [{ ...folder('app', [file('main.c')]), opens: true }, file('api.c')]) },
+    file('apple.c'),
+  ];
+
+  it('opens with a click, and folds with its chevron or the left arrow', () => {
+    tree.render(NESTED);
+    row('app').click();
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('app');
+    expect(labels()).toContain('main.c');
+    row('app').querySelector<HTMLElement>('.file-tree-chevron')!.click();
+    expect(labels()).not.toContain('main.c');
+    row('app').focus();
+    press('ArrowRight');
+    expect(labels()).toContain('main.c');
+    press('ArrowLeft');
+    expect(labels()).not.toContain('main.c');
+    expect(onSelect).toHaveBeenCalledOnce();
+  });
+
+  it('moves to the row that starts with the typed letters', () => {
+    vi.useFakeTimers();
+    tree.render(NESTED);
+    row('src').focus();
+    const type = (...keys: string[]) => {
+      for (const key of keys) press(key);
+      return focused();
+    };
+    expect(type('a')).toBe('app');
+    expect(type('p', 'i')).toBe('api.c');
+    vi.advanceTimersByTime(1000);
+    expect([type('a'), type('a'), type('A')]).toEqual(['apple.c', 'app', 'api.c']);
+    vi.advanceTimersByTime(1000);
+    expect(type('?')).toBe('api.c');
+    expect(press('a', { ctrlKey: true }).defaultPrevented).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it('reveal opens the folders above a hidden row, and collapseAll closes everything', () => {
+    tree.render(NESTED);
+    tree.collapseAll();
+    expect(labels()).toEqual(['src', 'apple.c']);
+    tree.reveal('main.c');
+    expect(labels()).toEqual(['src', 'app', 'main.c', 'api.c', 'apple.c']);
+    tree.reveal('no such row');
+    expect(tree.idAt(row('main.c').firstElementChild)).toBe('main.c');
+  });
+
+  it('keeps the element of a row that did not change while the others are redrawn', () => {
+    tree.render(NESTED);
+    const [kept, changed] = [row('main.c'), row('apple.c')];
+    tree.render([NESTED[0]!, file('apple.c', { description: 'new' })]);
+    expect(kept.isConnected).toBe(true);
+    expect(changed.isConnected).toBe(false);
+  });
+});

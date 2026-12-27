@@ -37,6 +37,8 @@ interface FormDialogOptions {
   check?: (form: HTMLElement) => string | null;
   /** 開いた直後 (既定値の設定やイベントの配線) */
   setup?: (form: HTMLElement) => void;
+  /** 始めの入力欄の文字を選ばずに、後ろから打てるようにする */
+  caretAtEnd?: boolean;
   okDisabled?: boolean;
 }
 
@@ -94,7 +96,8 @@ async function formDialog(options: FormDialogOptions): Promise<boolean> {
     form.addEventListener('input', () => showError((form && options.check?.(form)) ?? null));
     const first = form.querySelector<HTMLElement>('input, select');
     first?.focus();
-    if (first instanceof HTMLInputElement) first.select();
+    if (first instanceof HTMLInputElement)
+      first.setSelectionRange(options.caretAtEnd ? first.value.length : 0, first.value.length);
   }
   await closed;
   return accepted;
@@ -118,6 +121,7 @@ export function promptName(options: {
   dialogName: string;
   title: string;
   label: string;
+  /** 始めから入れておく文字。打つと、その後ろに続く */
   initial?: string;
   /** 打っている間の検査 */
   validate: (value: string) => string | null;
@@ -127,6 +131,7 @@ export function promptName(options: {
     dialogName: options.dialogName,
     title: options.title,
     icon: 'codicon codicon-edit',
+    caretAtEnd: true,
     body: field(
       options.label,
       `<input type="text" class="author-input" data-field="name" autocomplete="off" spellcheck="false" value="${escapeHtml(options.initial ?? '')}">`
@@ -295,6 +300,37 @@ export async function confirmDelete(files: readonly DeletableFile[]): Promise<st
   overlay?.querySelector<HTMLElement>('[data-action="delete"]')?.focus();
   await closed;
   return chosen;
+}
+
+/** 取り込むファイルと同じ名前のファイルがあるとき: 置き換える / 今あるものを残す / 取り込みをやめる */
+export type ImportChoice = 'replace' | 'keep' | 'cancel';
+
+export async function chooseImportConflict(paths: readonly string[]): Promise<ImportChoice> {
+  let choice: ImportChoice = 'cancel';
+  const button = (action: ImportChoice, text: string, type: ModalButton['type']): ModalButton => ({
+    text: escapeHtml(text),
+    type,
+    action,
+    onClick: () => {
+      choice = action;
+      return true;
+    },
+  });
+  const items = paths.map((path) => `<li data-path="${escapeHtml(path)}">${escapeHtml(path)}</li>`).join('');
+  await showModal({
+    title: escapeHtml(t('author.importDialog.title')),
+    icon: 'codicon codicon-warning',
+    variant: 'danger',
+    content: `<div class="author-delete"><ul class="author-delete-files">${items}</ul><p class="author-hint">${escapeHtml(t('author.importDialog.note'))}</p></div>`,
+    dialogName: 'import-conflict',
+    className: 'author-dialog',
+    buttons: [
+      button('replace', t('author.importDialog.replace'), 'danger'),
+      button('keep', t('author.importDialog.keep'), 'primary'),
+      button('cancel', t('author.dialogs.cancel'), 'cancel'),
+    ],
+  });
+  return choice;
 }
 
 export type ConflictChoice = 'reload' | 'overwrite' | 'cancel';

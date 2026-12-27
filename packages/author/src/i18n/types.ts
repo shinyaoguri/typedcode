@@ -215,11 +215,12 @@ export interface TranslationKeys {
     };
     /** エクスプローラー (#796) */
     explorer: {
+      newFile: string;
+      newFolder: string;
+      collapseAll: string;
+      empty: string;
       heading: string;
-      problems: string;
-      exams: string;
       noProblems: string;
-      noExams: string;
       newProblem: string;
       newExam: string;
       refresh: string;
@@ -253,7 +254,7 @@ export interface TranslationKeys {
     /** 問題定義が参照するファイルの役割 */
     roles: { statement: string; starter: string; hint: string; solution: string; cases: string; material: string };
     /** 「追加」で作るファイルの既定の名前に入れる語 */
-    partWords: { starter: string; hint: string; solution: string };
+    partWords: { starter: string; hint: string; solution: string; material: string };
     /** タブと分割エディタ (#796) */
     editor: {
       save: string;
@@ -269,13 +270,21 @@ export interface TranslationKeys {
     };
     /** 行のメニューと、その場での名前の変更 (#1508) */
     fileMenu: {
+      newProblem: string;
+      newExam: string;
+      newFile: string;
+      newFolder: string;
+      cut: string;
+      copy: string;
+      paste: string;
+      folderNameLabel: string;
       menu: string;
       open: string;
       editTitle: string;
       rename: string;
+      renameFolder: string;
       detach: string;
       delete: string;
-      undoDelete: string;
       create: string;
       replace: string;
       titleLabel: string;
@@ -314,6 +323,13 @@ export interface TranslationKeys {
       closeDirtyBody: string;
       closeDiscard: string;
     };
+    /** 落としたファイルと同じ名前のファイルがあるとき (#1509) */
+    importDialog: {
+      title: string;
+      note: string;
+      replace: string;
+      keep: string;
+    };
     /** 新しい名前を断る理由 (#1511) */
     nameErrors: {
       empty: string;
@@ -327,6 +343,12 @@ export interface TranslationKeys {
     };
     /** 保存・読み込み・問題の操作の結果の知らせ */
     notices: {
+      notText: string;
+      moved: string;
+      imported: string;
+      importFailed: string;
+      folderRemains: string;
+      moveIntoItself: string;
       saved: string;
       saveFailed: string;
       reloadFailed: string;

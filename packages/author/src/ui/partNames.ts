@@ -2,8 +2,8 @@
  * 「追加」で作る新しいファイルの既定の名前 (#796)。
  *
  * `<語幹>-<役割の語><番号>.<拡張子>` (問題定義のあるフォルダからの相対)。役割の語は画面の言語で渡す
- * (日本語なら「初期」「ヒント」「解答」)。番号は同じ役割の 2 つ目から付け、フォルダに同じ名前が在れば進める。
- * ケースは `<語幹>.cases.yaml`。拡張子は、ヒントは `.md`、初期コードと解答例は既にある初期コード / 解答例に合わせ、
+ * (日本語なら「初期」「ヒント」「解答」「教材」)。番号は同じ役割の 2 つ目から付け、フォルダに同じ名前が在れば進める。
+ * ケースは `<語幹>.cases.yaml`。拡張子は、ヒントは `.md`、教材は `.txt`、初期コードと解答例は既にある初期コード / 解答例に合わせ、
  * 無ければ `.c`。
  */
 
@@ -49,7 +49,7 @@ export function defaultPartName(input: DefaultPartNameInput): string {
     for (let n = 2; !isFree(name); n++) name = `${stem}-${n}.cases.yaml`;
     return name;
   }
-  const ext = role === 'hint' ? '.md' : codeExtension(parts);
+  const ext = role === 'hint' ? '.md' : role === 'material' ? '.txt' : codeExtension(parts);
   const word = words[role];
   let n = parts.filter((part) => part.role === role).length + 1;
   const nameFor = (k: number): string => `${stem}-${word}${k > 1 ? k : ''}${ext}`;

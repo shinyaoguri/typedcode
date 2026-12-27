@@ -3,7 +3,7 @@ import type { ProblemPart } from '../../workspace/authorWorkspace.js';
 import { dottedExtension, isMarkdownPath, monacoLanguageFor, runLanguageFor } from '../fileKinds.js';
 import { defaultPartName } from '../partNames.js';
 
-const WORDS = { starter: '初期', hint: 'ヒント', solution: '解答' };
+const WORDS = { starter: '初期', hint: 'ヒント', solution: '解答', material: '教材' };
 
 function part(role: ProblemPart['role'], path: string): ProblemPart {
   return { role, reference: path, path, exists: true };

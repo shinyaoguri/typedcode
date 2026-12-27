@@ -7,7 +7,7 @@
 
 import type { WorkspaceIndex } from './authorWorkspace.js';
 import type { ExamDefinition, ExamDefinitionPatch, ProblemDefinition, ProblemDefinitionPatch } from './definitions.js';
-import { relativeWorkspaceReference, resolveWorkspaceReference, workspaceBasename } from './paths.js';
+import { parentPath, relativeWorkspaceReference, resolveWorkspaceReference, workspaceBasename } from './paths.js';
 
 /** パスを付け替える (動かないパスは undefined)。渡るのは参照を解決したパスで、綴りは NFC とは限らない */
 export type Relocate = (path: string) => string | undefined;
@@ -21,10 +21,6 @@ export interface FileUser {
   readonly name: string;
 }
 
-function parentOf(path: string): string {
-  return path.slice(0, path.lastIndexOf('/') + 1);
-}
-
 function samePath(a: string, b: string): boolean {
   return a.normalize('NFC') === b.normalize('NFC');
 }
@@ -33,7 +29,7 @@ function moveReference(from: string, to: string, reference: string, relocate: Re
   const resolved = resolveWorkspaceReference(from, reference);
   if (!resolved.ok) return reference;
   const target = relocate(resolved.path);
-  if (target === undefined && parentOf(from) === parentOf(to)) return reference;
+  if (target === undefined && parentPath(from) === parentPath(to)) return reference;
   return relativeWorkspaceReference(to, target ?? resolved.path);
 }
 
@@ -93,4 +89,22 @@ export function usersOf(index: WorkspaceIndex, path: string): FileUser[] {
     if (uses) users.push({ kind: 'exam', path: exam.path, name: workspaceBasename(exam.path) });
   }
   return users;
+}
+
+/**
+ * 一覧の 1 行として一緒に動かす・複製するファイル (#1509)。問題定義なら、同じフォルダにあってその問題だけが使っている要素の
+ * ファイルが付いてくる (ほかの問題も使うファイルと、別のフォルダのファイルは残し、参照だけを直す)。それ以外はそのファイルだけ
+ */
+export function entryFiles(index: WorkspaceIndex, path: string): string[] {
+  const problem = index.problems.find((entry) => samePath(entry.path, path));
+  if (problem?.status !== 'ok') return [path];
+  const own = problem.parts.flatMap((part) =>
+    part.exists &&
+    part.path !== null &&
+    parentPath(part.path) === parentPath(problem.path) &&
+    usersOf(index, part.path).every((user) => user.path === problem.path)
+      ? [part.path]
+      : []
+  );
+  return [...new Set([problem.path, ...own])];
 }

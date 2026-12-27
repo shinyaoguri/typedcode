@@ -68,6 +68,12 @@ export function describeOpError(error: WorkspaceOpError): string {
       });
     case 'delete-failed':
       return t('author.notices.deleteFailed', { path: error.path, message: causeMessage(error.cause) });
+    case 'folder-remains':
+      return t('author.notices.folderRemains', { path: error.path });
+    case 'create-folder-failed':
+      return t('author.notices.writeFailed', { path: error.path, message: causeMessage(error.cause) });
+    case 'move-into-itself':
+      return t('author.notices.moveIntoItself', { path: error.path });
     case 'nothing-to-undo':
       return t('author.notices.nothingToUndo');
     case 'undo-reference':
