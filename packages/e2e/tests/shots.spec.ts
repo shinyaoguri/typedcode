@@ -32,7 +32,7 @@ import {
   openProgramSourcesDialog,
   saveProgramSources,
 } from './helpers/programSources.js';
-import { openStatusPage, statusResponses } from './helpers/statusPage.js';
+import { BETA_BEHIND, openStatusPage, statusResponses } from './helpers/statusPage.js';
 import { MIXED_SUBMISSIONS, writeSubmissionZips } from './helpers/submissionSet.js';
 import { VerifyWebApp, type PanelViewName } from './helpers/verifyWeb.js';
 import {
@@ -629,7 +629,7 @@ const SHOTS = [
   {
     file: '84-verify-status-page.png',
     caption:
-      '検証 Web: 開発者向けの状況ページ (#1506。応答はモック)。staging と beta が同じコミット、beta の author は取得できない、production は配信の記録 (取得時刻は隠している)',
+      '検証 Web: 開発者向けの状況ページ (#1506。応答はモック)。上の図は production → beta → staging と main の先頭。beta の author は取得できない、production は配信の記録 (取得時刻は隠している)',
   },
 ] as const;
 
@@ -2052,7 +2052,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
   // 84 (#1506): 開発者向けの状況ページ。base (ページの無い版) では検証画面が写る
   test('検証 Web の状況ページを撮る @shots', async ({ page }) => {
-    const responses = statusResponses();
+    const responses = statusResponses({ betaBehind: BETA_BEHIND });
     delete responses['https://author-beta.typedcode.dev/version.json'];
     await openStatusPage(page, responses);
     if ((await page.locator('#status-page').count()) > 0) {

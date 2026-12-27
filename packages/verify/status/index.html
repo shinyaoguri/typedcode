@@ -17,6 +17,14 @@
       <p id="status-fetched-at" class="status-fetched-at" role="status"></p>
       <button type="button" id="status-reload" class="status-reload">再読み込み</button>
     </header>
+    <section id="status-timeline" aria-labelledby="status-timeline-title" data-state="loading">
+      <h2 id="status-timeline-title">main の履歴での位置</h2>
+      <p class="status-note">横に並ぶときは左、縦に並ぶときは下が古い配信です。点の間隔は、コミットの数に比例しません。</p>
+      <p id="timeline-message" class="status-detail"></p>
+      <ol id="timeline-points" class="timeline"></ol>
+      <ul id="timeline-unplaced" class="timeline-unplaced"></ul>
+      <div id="timeline-gaps"></div>
+    </section>
     <section aria-labelledby="status-commits-title">
       <h2 id="status-commits-title">コミットごとのまとめ</h2>
       <p class="status-note">同じ印 (A・B…) の欄は、同じコミットから配信しています。</p>

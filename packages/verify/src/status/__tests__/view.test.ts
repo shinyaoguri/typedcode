@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { openMainHistory } from '../history.js';
 import type { StatusSnapshot } from '../model.js';
+import { jsonReader } from '../request.js';
 import { loadStatus } from '../sources.js';
 import { renderProgress, renderStatus } from '../view.js';
 import { type Answer, answers, serve, TARGETS } from './statusServer.js';
@@ -13,7 +15,8 @@ const HTML = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../.
 
 async function show(overrides: Record<string, Answer> = {}): Promise<void> {
   const { fetch } = serve({ ...answers(), ...overrides });
-  await loadStatus({ targets: TARGETS, fetch, onUpdate: renderStatus });
+  const read = jsonReader({ fetch });
+  await loadStatus({ targets: TARGETS, read, history: openMainHistory(read), onUpdate: renderStatus });
 }
 
 const cell = (environment: string, app: string): HTMLElement =>
@@ -89,7 +92,7 @@ describe('status page view', () => {
         distance: null,
       }))
     );
-    renderStatus({ cells });
+    renderStatus({ cells, main: { kind: 'loading' } });
     expect(document.querySelectorAll('.status-cell[data-state="loading"]')).toHaveLength(12);
   });
 });

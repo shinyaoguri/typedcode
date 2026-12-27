@@ -16,9 +16,10 @@ export type AppId = (typeof APP_IDS)[number];
 
 /**
  * 取得できなかった理由。`network` = 応答が無い (別の origin から読めない応答も、ブラウザからは同じに見える)、`http` = 失敗の
- * ステータス、`format` = 形が合わない、`no-address` = Worker の URL が分からない (editor の version.json から決めるため)
+ * ステータス、`format` = 形が合わない、`no-address` = Worker の URL が分からない (editor の version.json から決めるため)、
+ * `mismatch` = main のコミットの一覧が、compare の数と合わない
  */
-export type FailureReason = 'network' | 'timeout' | 'http' | 'format' | 'no-address';
+export type FailureReason = 'network' | 'timeout' | 'http' | 'format' | 'no-address' | 'mismatch';
 
 export interface Failure {
   readonly kind: 'unavailable';
@@ -41,13 +42,30 @@ export interface RecordedCell {
   readonly kind: 'recorded';
   readonly version: string;
   readonly commit: string;
+  /** 配信に成功した日時 */
+  readonly deployedAt: string;
 }
 
 export type Cell = { readonly kind: 'loading' } | LiveCell | RecordedCell | Failure;
 
-/** main との差 (`compare/<コミット>...main`) */
+/** main との差 (`compare/<コミット>...<main の先頭>`) */
 export type MainDistance =
-  { readonly kind: 'loading' } | { readonly kind: 'known'; readonly behind: number; readonly ahead: number } | Failure;
+  | { readonly kind: 'loading' }
+  | {
+      readonly kind: 'known';
+      readonly behind: number;
+      readonly ahead: number;
+      /** main から分かれたコミット (main の上のコミットなら、そのコミット自身) */
+      readonly mergeBase: string;
+    }
+  | Failure;
+
+/** main の先頭 */
+export interface MainHead {
+  readonly kind: 'known';
+  readonly commit: string;
+  readonly date: string;
+}
 
 export interface StatusCell {
   readonly environment: EnvironmentId;
@@ -60,9 +78,11 @@ export interface StatusCell {
 
 export interface StatusSnapshot {
   readonly cells: readonly StatusCell[];
+  readonly main: { readonly kind: 'loading' } | MainHead | Failure;
 }
 
 const COMMIT = /^[0-9a-f]{7,40}$/;
+const FULL_COMMIT = /^[0-9a-f]{40}$/;
 const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/;
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -74,6 +94,10 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 /** コミットの 16 進か。URL に入れる前に必ず通す */
 export function isCommit(value: unknown): value is string {
   return typeof value === 'string' && COMMIT.test(value);
+}
+
+function isFullCommit(value: unknown): value is string {
+  return typeof value === 'string' && FULL_COMMIT.test(value);
 }
 
 function isVersion(value: unknown): value is string {
@@ -127,12 +151,36 @@ export function parseHealth(raw: unknown): LiveCell | null {
   };
 }
 
-/** `compare/<コミット>...main` を読む。`ahead_by` は main にあってそのコミットに無い数なので、画面では「N コミット前」になる */
+/** `compare/<コミット>...<main の先頭>` を読む。`ahead_by` は main にあってそのコミットに無い数なので、画面では「N コミット前」になる */
 export function parseCompare(raw: unknown): MainDistance | null {
   const compare = asRecord(raw);
   const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
   if (!compare || !isCount(compare.ahead_by) || !isCount(compare.behind_by)) return null;
-  return { kind: 'known', behind: compare.ahead_by, ahead: compare.behind_by };
+  const mergeBase = asRecord(compare.merge_base_commit)?.sha;
+  if (!isFullCommit(mergeBase)) return null;
+  return { kind: 'known', behind: compare.ahead_by, ahead: compare.behind_by, mergeBase };
+}
+
+export interface HistoryCommit {
+  readonly sha: string;
+  readonly date: string;
+  /** コミットメッセージの 1 行目 */
+  readonly subject: string;
+}
+
+/** GitHub のコミットの一覧 (新しい順) を読む */
+export function parseCommits(raw: unknown): HistoryCommit[] | null {
+  if (!Array.isArray(raw)) return null;
+  const commits: HistoryCommit[] = [];
+  for (const item of raw) {
+    const entry = asRecord(item);
+    const commit = asRecord(entry?.commit);
+    const date = asRecord(commit?.committer)?.date;
+    if (!isFullCommit(entry?.sha) || typeof commit?.message !== 'string') return null;
+    if (typeof date !== 'string' || formatJst(date) === null) return null;
+    commits.push({ sha: entry.sha, date, subject: (commit.message.split('\n')[0] ?? '').trim() });
+  }
+  return commits;
 }
 
 export interface Deployment {
@@ -154,24 +202,27 @@ export function parseDeployments(raw: unknown): Deployment[] | null {
   return deployments;
 }
 
-/** 1 つの Deployment の statuses から、いちばん新しい状態を読む。記録が無ければ `''` */
-export function parseLatestState(raw: unknown): string | null {
+/** 1 つの Deployment の statuses から、いちばん新しい状態とその日時を読む。記録が無ければ `state` は `''` */
+export function parseLatestState(raw: unknown): { readonly state: string; readonly at: string } | null {
   if (!Array.isArray(raw)) return null;
-  let latest = { at: Number.NEGATIVE_INFINITY, state: '' };
+  let latest = { state: '', at: '' };
+  let latestTime = Number.NEGATIVE_INFINITY;
   for (const item of raw) {
     const status = asRecord(item);
-    const at = typeof status?.created_at === 'string' ? Date.parse(status.created_at) : Number.NaN;
-    if (typeof status?.state !== 'string' || Number.isNaN(at)) return null;
+    const at = status?.created_at;
+    if (typeof status?.state !== 'string' || typeof at !== 'string' || formatJst(at) === null) return null;
     // 同じ時刻なら、先に並ぶ方 (GitHub は新しい順に返す) を採る
-    if (at > latest.at) latest = { at, state: status.state };
+    if (Date.parse(at) <= latestTime) continue;
+    latest = { state: status.state, at };
+    latestTime = Date.parse(at);
   }
-  return latest.state;
+  return latest;
 }
 
 /** 記録で補ってよい配信か。`version.json` を持たないのは v1.x だけなので、それより後の版の失敗は記録で隠さない */
-export function recordedCell({ ref, sha }: Deployment): RecordedCell | null {
+export function recordedCell({ ref, sha }: Deployment, deployedAt: string): RecordedCell | null {
   const version = /^v(1\.\d+\.\d+)$/.exec(ref)?.[1];
-  return version ? { kind: 'recorded', version, commit: sha } : null;
+  return version ? { kind: 'recorded', version, commit: sha, deployedAt } : null;
 }
 
 /** 同じコミットか。短縮形の長さはビルドした場所で変わるので、短い方が前方一致すれば同じとみなす */
@@ -244,6 +295,8 @@ export function describeFailure({ reason, httpStatus }: Failure): string {
       return '応答の形が違う';
     case 'no-address':
       return 'Worker の URL が分からない';
+    case 'mismatch':
+      return 'main の履歴と合わない';
   }
 }
 

@@ -56,6 +56,230 @@ body {
   margin: 4px 0 8px;
 }
 
+/*
+ * main の履歴での位置。古い点から順に並ぶ `ol` を、狭い画面 (と、点が多いとき) は下から上へ、広い画面では左から右へ並べる。
+ * 線は、点と間のそれぞれが自分の幅 (縦なら高さ) の分を `::before` で引く
+ */
+.timeline {
+  --timeline-line: var(--text-secondary);
+  /* 線から点の中身までと、main に無いコミットを持つ点を線から離す距離 */
+  --timeline-inset: 36px;
+  --timeline-branch: 16px;
+
+  display: flex;
+  flex-direction: column-reverse;
+  margin-top: 12px;
+  list-style: none;
+}
+
+.timeline > li {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.timeline-point,
+.timeline-gap {
+  position: relative;
+  padding-left: var(--timeline-inset);
+}
+
+.timeline-gap {
+  padding-top: 14px;
+  padding-bottom: 14px;
+  color: var(--text-secondary);
+}
+
+.timeline-point::before,
+.timeline-gap::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 6px;
+  width: 2px;
+  background-color: var(--timeline-line);
+}
+
+/* いちばん古い点より下 (左) と、いちばん新しい点より上 (右) には線を引かない */
+.timeline > li:first-child .timeline-point::before {
+  bottom: auto;
+  height: 9px;
+}
+
+.timeline > li:last-child .timeline-point::before {
+  top: 9px;
+}
+
+.timeline > li:only-child .timeline-point::before {
+  display: none;
+}
+
+/* 点 */
+.timeline-point::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 3px;
+  left: 1px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--accent-primary);
+  border-radius: 50%;
+  background-color: var(--accent-primary);
+}
+
+/* main に無いコミットを持つ点は、main の線から枝を出して中を空ける */
+.timeline > li:not([data-ahead="0"]) .timeline-point::after {
+  left: calc(1px + var(--timeline-branch));
+  background-color: var(--bg-primary);
+}
+
+.timeline > li:not([data-ahead="0"]) .status-commit-line::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: 6px;
+  width: var(--timeline-branch);
+  height: 2px;
+  background-color: var(--timeline-line);
+}
+
+.timeline-environment {
+  margin-bottom: 6px;
+}
+
+.timeline-environment .status-detail,
+.timeline-gap {
+  white-space: nowrap;
+}
+
+.timeline-ahead {
+  color: var(--badge-warning-text);
+}
+
+@media (min-width: 1000px) {
+  .timeline:not(.is-long) {
+    --timeline-inset: 44px;
+
+    flex-direction: row;
+  }
+
+  .timeline:not(.is-long) > li {
+    flex: 1 1 auto;
+    flex-direction: row;
+  }
+
+  .timeline:not(.is-long) > li:first-child {
+    flex-grow: 0;
+  }
+
+  .timeline:not(.is-long) .timeline-point {
+    padding: var(--timeline-inset) 6px 0;
+    text-align: center;
+  }
+
+  .timeline:not(.is-long) .timeline-gap {
+    flex: 1 0 auto;
+    padding: 6px 8px 0;
+    text-align: center;
+  }
+
+  .timeline:not(.is-long) .timeline-point::before,
+  .timeline:not(.is-long) .timeline-gap::before {
+    top: 28px;
+    right: 0;
+    bottom: auto;
+    left: 0;
+    width: auto;
+    height: 2px;
+  }
+
+  .timeline:not(.is-long) > li:first-child .timeline-point::before {
+    top: 28px;
+    left: 50%;
+    height: 2px;
+  }
+
+  .timeline:not(.is-long) > li:last-child .timeline-point::before {
+    top: 28px;
+    right: 50%;
+    height: 2px;
+  }
+
+  .timeline:not(.is-long) .timeline-point::after {
+    top: 23px;
+    left: calc(50% - 6px);
+  }
+
+  .timeline:not(.is-long) > li:not([data-ahead="0"]) .timeline-point::after {
+    top: calc(23px - var(--timeline-branch));
+    left: calc(50% - 6px);
+  }
+
+  .timeline:not(.is-long) > li:not([data-ahead="0"]) .status-commit-line::before {
+    top: calc(29px - var(--timeline-branch));
+    left: calc(50% - 1px);
+    width: 2px;
+    height: var(--timeline-branch);
+  }
+
+  .timeline:not(.is-long) .status-commit-line {
+    justify-content: center;
+  }
+}
+
+.timeline-unplaced {
+  margin-top: 8px;
+  color: var(--accent-danger);
+  list-style: none;
+}
+
+.timeline-gap-details {
+  margin-top: 8px;
+  border: 1px solid var(--border-color);
+}
+
+.timeline-gap-details summary {
+  padding: 6px 8px;
+  cursor: pointer;
+}
+
+.timeline-gap-details > summary {
+  background-color: var(--bg-secondary);
+}
+
+.timeline-gap-details > :not(summary) {
+  padding: 6px 12px;
+}
+
+.timeline-gap-details h3 {
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.timeline-changes {
+  margin: 4px 0;
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+
+.timeline-changes > li + li {
+  margin-top: 2px;
+}
+
+.timeline-changes a {
+  text-decoration: underline;
+}
+
+.timeline-other {
+  margin-top: 10px;
+}
+
+.timeline-other > summary {
+  padding-left: 0;
+  font-weight: 600;
+}
+
 .status-commits {
   list-style: none;
   border-top: 1px solid var(--border-color);

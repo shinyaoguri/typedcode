@@ -1,19 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import type { AppId, EnvironmentId, StatusCell, StatusSnapshot } from '../model.js';
+import { openMainHistory } from '../history.js';
+import { jsonReader } from '../request.js';
 import { loadStatus } from '../sources.js';
-import { type Answer, answers, GITHUB, serve, TARGETS, V1_COMMIT, versionFile } from './statusServer.js';
+import {
+  type Answer,
+  answers,
+  compare,
+  GITHUB,
+  HEAD,
+  serve,
+  TARGETS,
+  V1_COMMIT,
+  V1_MERGE_BASE,
+  versionFile,
+} from './statusServer.js';
 
 async function load(overrides: Record<string, Answer> = {}, timeoutMs?: number) {
   const { fetch, requested } = serve({ ...answers(), ...overrides });
   const updates: StatusSnapshot[] = [];
-  await loadStatus({ targets: TARGETS, fetch, timeoutMs, onUpdate: (snapshot) => updates.push(snapshot) });
-  const { cells } = updates.at(-1)!;
+  const read = jsonReader({ fetch, timeoutMs });
+  const onUpdate = (snapshot: StatusSnapshot) => updates.push(snapshot);
+  await loadStatus({ targets: TARGETS, read, history: openMainHistory(read), onUpdate });
+  const { cells, main } = updates.at(-1)!;
   const at = (environment: EnvironmentId, app: AppId): StatusCell =>
     cells.find((cell) => cell.environment === environment && cell.app === app)!;
-  return { at, cells, requested, updates };
+  return { at, cells, main, requested, updates };
 }
 
-const RECORDED = { kind: 'recorded', version: '1.5.1', commit: V1_COMMIT };
+const RECORDED = { kind: 'recorded', version: '1.5.1', commit: V1_COMMIT, deployedAt: '2026-11-20T06:23:43Z' };
 
 describe('loadStatus', () => {
   it('fills every app of every environment and starts from a table without any earlier value', async () => {
@@ -68,8 +83,30 @@ describe('loadStatus', () => {
     });
   });
 
+  it('compares with the head it read first, so that main moving meanwhile does not shift the counts', async () => {
+    const { at, main, requested } = await load();
+    expect(main).toEqual({ kind: 'known', commit: HEAD, date: '2026-12-27T04:45:42Z' });
+    expect(at('production', 'editor').distance).toEqual({
+      kind: 'known',
+      behind: 312,
+      ahead: 1,
+      mergeBase: V1_MERGE_BASE,
+    });
+    // 奥のページは、間を開くまで読まない
+    expect(requested.filter((url) => url.startsWith(`${GITHUB}/commits`))).toEqual([`${GITHUB}/commits?page=1`]);
+  });
+
+  it('still shows the distance from the branch when the head of main cannot be read', async () => {
+    const { at, main } = await load({
+      [`${GITHUB}/commits?page=1`]: { status: 403, body: {} },
+      [`${GITHUB}/compare/${V1_COMMIT}...main`]: compare(312, 1),
+    });
+    expect(main).toEqual({ kind: 'unavailable', reason: 'http', httpStatus: 403 });
+    expect(at('production', 'editor').distance).toMatchObject({ kind: 'known', behind: 312 });
+  });
+
   it('keeps the version when only the distance from main cannot be read', async () => {
-    const { at } = await load({ [`${GITHUB}/compare/${V1_COMMIT}...main`]: { status: 403, body: {} } });
+    const { at } = await load({ [`${GITHUB}/compare/${V1_COMMIT}...${HEAD}`]: { status: 403, body: {} } });
     expect(at('production', 'editor')).toMatchObject({
       cell: RECORDED,
       distance: { kind: 'unavailable', reason: 'http', httpStatus: 403 },

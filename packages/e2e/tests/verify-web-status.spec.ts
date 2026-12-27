@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openStatusPage, statusResponses, V1_COMMIT } from './helpers/statusPage.js';
+import { BETA_BEHIND, openStatusPage, statusResponses, V1_COMMIT } from './helpers/statusPage.js';
 
 /**
  * 開発者向けの状況ページ (`/status/`。#1506)。dev サーバで開き、各環境と GitHub の応答はすべてモックする。
@@ -76,10 +76,87 @@ test('読めなかったアプリだけが「取得できない」になり、�
   expect(states.filter((state) => state === 'live')).toHaveLength(7);
 });
 
-test('幅 390px でも状況ページが横にはみ出さない (#1506)', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openStatusPage(page, statusResponses());
+test('図に production・beta・staging と main の先頭が古い順に左から並び、間のコミット数が出る (#1506)', async ({
+  page,
+}) => {
+  await openStatusPage(page, statusResponses({ betaBehind: BETA_BEHIND }));
   await waitReady(page);
+
+  await expect(page.locator('#status-timeline')).toHaveAttribute('data-state', 'ready');
+  const points = await page
+    .locator('#timeline-points > li')
+    .evaluateAll((els) =>
+      els.map((el) => ({ ...(el as HTMLElement).dataset, left: Math.round(el.getBoundingClientRect().left) }))
+    );
+  expect(points).toMatchObject([
+    { environments: 'production', main: 'false', behind: '312', ahead: '1' },
+    { environments: 'beta', main: 'false', behind: '4', ahead: '0', gap: '308' },
+    { environments: 'staging', main: 'true', behind: '0', ahead: '0', gap: '4' },
+  ]);
+  const lefts = points.map(({ left }) => left);
+  expect(lefts).toEqual([...new Set(lefts)].sort((a, b) => a - b));
+  await expect(page.locator('#timeline-points > li').first()).toContainText('配信 2026-11-20');
+});
+
+test('図の間を開くと変更の種類別の件数と件名が出て、奥の一覧は開くまで読まない (#1506)', async ({ page }) => {
+  const pages: (string | null)[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/commits')) pages.push(url.searchParams.get('page'));
+  });
+  await openStatusPage(page, statusResponses({ betaBehind: BETA_BEHIND }));
+  await waitReady(page);
+
+  const [toBeta, toMain] = [
+    page.locator('.timeline-gap-details[data-count="308"]'),
+    page.locator('.timeline-gap-details[data-count="4"]'),
+  ];
+  await toMain.locator('> summary').click();
+  await expect(toMain).toHaveAttribute('data-state', 'ready');
+  await expect(toMain.locator('ul[data-kind="feat"]')).toHaveAttribute('data-count', '2');
+  await expect(toMain.locator('ul[data-kind="fix"]')).toHaveAttribute('data-count', '1');
+  await expect(toMain.locator('ul[data-kind="feat"] > li')).toHaveText([/試験の設定/, /提出物 1 件/]);
+  await expect(toMain.locator('ul[data-kind="other"]')).toBeHidden();
+  await expect(toMain.locator('a[href="https://github.com/shinyaoguri/typedcode/pull/1504"]')).toBeVisible();
+  expect(pages).toEqual(['1']);
+
+  await toBeta.locator('> summary').click();
+  await expect(toBeta).toHaveAttribute('data-state', 'ready');
+  const counts = await toBeta
+    .locator('ul[data-kind]')
+    .evaluateAll((els) => els.map((el) => Number((el as HTMLElement).dataset.count)));
+  expect(counts.reduce((sum, count) => sum + count, 0)).toBe(308);
+  expect([...pages].sort()).toEqual(['1', '2', '3', '4']);
+});
+
+test('位置の分からない環境は、図に置かず「位置が分からない」と出す (#1506)', async ({ page }) => {
+  const responses = statusResponses({ betaBehind: BETA_BEHIND });
+  for (const origin of ['beta', 'verify-beta', 'author-beta']) {
+    delete responses[`https://${origin}.typedcode.dev/version.json`];
+  }
+  await openStatusPage(page, responses);
+  await waitReady(page);
+
+  const placed = await page
+    .locator('#timeline-points > li')
+    .evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.environments));
+  expect(placed).toEqual(['production', 'staging']);
+  await expect(page.locator('#timeline-unplaced > li[data-environment="beta"]')).toHaveText('beta: 位置が分からない');
+});
+
+test('幅 390px では図が縦に並び (上が新しい)、間を開いても横にはみ出さない (#1506)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openStatusPage(page, statusResponses({ betaBehind: BETA_BEHIND }));
+  await waitReady(page);
+  const details = page.locator('.timeline-gap-details[data-count="4"]');
+  await details.locator('> summary').click();
+  await expect(details).toHaveAttribute('data-state', 'ready');
+
+  const tops = await page
+    .locator('#timeline-points > li')
+    .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+  expect(tops).toHaveLength(3);
+  expect(tops).toEqual([...new Set(tops)].sort((a, b) => b - a));
 
   const { scrollWidth, clientWidth } = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,

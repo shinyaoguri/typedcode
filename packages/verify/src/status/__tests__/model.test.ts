@@ -5,6 +5,7 @@ import {
   describeMembers,
   formatJst,
   groupByCommit,
+  parseCommits,
   parseCompare,
   parseHealth,
   parseLatestState,
@@ -21,6 +22,8 @@ const VERSION_FILE = {
   buildDate: '2026-12-27T08:31:08.000Z',
   apiOrigin: 'https://api.example.workers.dev',
 };
+
+const SHA = '5ccd31ad73b30edc4a1322111024e1f8f43300c1';
 
 function cell(environment: StatusCell['environment'], app: StatusCell['app'], commit: string | null): StatusCell {
   const value: Cell = { kind: 'live', version: '1.0.0', commit, buildDate: null };
@@ -87,19 +90,45 @@ describe('parseHealth', () => {
 
 describe('distance from main', () => {
   it.each([
-    [{ ahead_by: 0, behind_by: 0 }, 'main と同じ'],
-    [{ ahead_by: 12, behind_by: 0 }, 'main より 12 コミット前'],
-    [{ ahead_by: 312, behind_by: 1 }, 'main より 312 コミット前 (main に無いコミットが 1 個)'],
-    [{ ahead_by: 0, behind_by: 2 }, 'main に無いコミットが 2 個'],
-  ])('describes %j without calling a diverged commit the same as main', (raw, text) => {
+    [0, 0, 'main と同じ'],
+    [12, 0, 'main より 12 コミット前'],
+    [312, 1, 'main より 312 コミット前 (main に無いコミットが 1 個)'],
+    [0, 2, 'main に無いコミットが 2 個'],
+  ])('describes %i behind and %i ahead without calling a diverged commit the same as main', (behind, ahead, text) => {
+    const raw = { ahead_by: behind, behind_by: ahead, merge_base_commit: { sha: SHA } };
     expect(describeDistance(parseCompare(raw)!)).toBe(text);
   });
 
-  it('refuses a comparison without both counts', () => {
-    expect(parseCompare({ ahead_by: 3 })).toBeNull();
-    expect(parseCompare({ ahead_by: '3', behind_by: 0 })).toBeNull();
+  it('refuses a comparison without both counts and the commit it was made from', () => {
+    const merge_base_commit = { sha: SHA };
+    expect(parseCompare({ ahead_by: 3, merge_base_commit })).toBeNull();
+    expect(parseCompare({ ahead_by: '3', behind_by: 0, merge_base_commit })).toBeNull();
+    expect(parseCompare({ ahead_by: 3, behind_by: 0 })).toBeNull();
+    expect(parseCompare({ ahead_by: 3, behind_by: 0, merge_base_commit: { sha: '53593f6' } })).toBeNull();
     expect(parseCompare({ message: 'API rate limit exceeded' })).toBeNull();
   });
+});
+
+describe('parseCommits', () => {
+  const entry = {
+    sha: SHA,
+    commit: { message: 'fix: 直す (#1)\n\n本文', committer: { date: '2026-11-20T00:41:41Z' } },
+  };
+
+  it('keeps only the first line of the message', () => {
+    expect(parseCommits([entry])).toEqual([{ sha: SHA, date: '2026-11-20T00:41:41Z', subject: 'fix: 直す (#1)' }]);
+  });
+
+  it.each([
+    ['an abbreviated commit', { ...entry, sha: '5ccd31a' }],
+    ['no message', { ...entry, commit: { ...entry.commit, message: undefined } }],
+    ['a date that is not a date', { ...entry, commit: { ...entry.commit, committer: { date: '<b>' } } }],
+  ])(
+    'refuses the whole list when one commit has %s, since a gap in it would shift every position',
+    (_label, broken) => {
+      expect(parseCommits([entry, broken])).toBeNull();
+    }
+  );
 });
 
 describe('groupByCommit', () => {
@@ -127,10 +156,11 @@ describe('groupByCommit', () => {
 
 describe('deployment records', () => {
   it('stands in only for v1 releases, so that a later release that cannot be read is not hidden', () => {
-    const sha = '5ccd31ad73b30edc4a1322111024e1f8f43300c1';
-    expect(recordedCell({ id: 1, ref: 'v1.5.1', sha })).toEqual({ kind: 'recorded', version: '1.5.1', commit: sha });
+    const deployedAt = '2026-11-20T06:23:43Z';
+    const recorded = { kind: 'recorded', version: '1.5.1', commit: SHA, deployedAt };
+    expect(recordedCell({ id: 1, ref: 'v1.5.1', sha: SHA }, deployedAt)).toEqual(recorded);
     for (const ref of ['v2027.2.0', 'v10.0.0', 'main', 'v1.5.1/<b>']) {
-      expect(recordedCell({ id: 1, ref, sha }), ref).toBeNull();
+      expect(recordedCell({ id: 1, ref, sha: SHA }, deployedAt), ref).toBeNull();
     }
   });
 
@@ -140,8 +170,8 @@ describe('deployment records', () => {
       { state: 'inactive', created_at: '2026-11-21T00:00:00Z' },
       { state: 'waiting', created_at: '2026-11-20T06:22:02Z' },
     ];
-    expect(parseLatestState(statuses)).toBe('inactive');
-    expect(parseLatestState([])).toBe('');
+    expect(parseLatestState(statuses)).toEqual({ state: 'inactive', at: '2026-11-21T00:00:00Z' });
+    expect(parseLatestState([])).toEqual({ state: '', at: '' });
     expect(parseLatestState([{ state: 'success' }])).toBeNull();
   });
 });

@@ -2,7 +2,11 @@
 
 import { ThemeManager } from '../ui/ThemeManager.js';
 import { environmentTargets } from './environments.js';
+import { openMainHistory } from './history.js';
+import { jsonReader } from './request.js';
 import { loadStatus } from './sources.js';
+import { buildTimeline } from './timeline.js';
+import { renderTimeline } from './timelineView.js';
 import { renderProgress, renderStatus } from './view.js';
 
 const targets = environmentTargets({
@@ -13,7 +17,18 @@ const targets = environmentTargets({
 
 async function reload(): Promise<void> {
   renderProgress({ state: 'loading' });
-  await loadStatus({ targets, onUpdate: renderStatus });
+  const read = jsonReader();
+  // 読み込み直すたびに開き直す (main の先頭が変わりうる)
+  const history = openMainHistory(read);
+  await loadStatus({
+    targets,
+    read,
+    history,
+    onUpdate: (snapshot) => {
+      renderStatus(snapshot);
+      renderTimeline(buildTimeline(snapshot), history.readGap);
+    },
+  });
   renderProgress({ state: 'ready', fetchedAt: new Date() });
 }
 

@@ -3,9 +3,11 @@
  * `onUpdate` へ渡す。1 つの失敗はその欄だけの「取得できない」になり、ほかの欄を止めない。
  *
  * GitHub の公開 API は匿名では 1 時間に 60 回までなので、main との差は同じコミットに 1 回だけ、配信の記録は要るときだけ読む。
+ * main のコミットの一覧は `history.ts` が読む。
  */
 
 import type { EnvironmentTarget } from './environments.js';
+import type { MainHistory } from './history.js';
 import {
   APP_IDS,
   type AppId,
@@ -25,65 +27,28 @@ import {
   sameCommit,
   type StatusSnapshot,
 } from './model.js';
-
-const GITHUB_API = 'https://api.github.com/repos/shinyaoguri/typedcode';
-
-export const TIMEOUT_MS = 10_000;
+import { failure, GITHUB_API, type ReadJson } from './request.js';
 
 /** 配信の記録をさかのぼる件数。失敗した配信が続いても、匿名の回数の上限を使い切らないように抑える */
 const MAX_DEPLOYMENTS = 10;
 
-export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
-
-type JsonResult = { readonly ok: true; readonly body: unknown } | { readonly ok: false; readonly failure: Failure };
-
-const failure = (reason: Failure['reason'], httpStatus?: number): Failure => ({
-  kind: 'unavailable',
-  reason,
-  ...(httpStatus === undefined ? {} : { httpStatus }),
-});
-
-/** JSON を読む。`accept` は、成功のほかに本文を読んでよいステータス */
-async function readJson(fetchImpl: Fetch, url: string, timeoutMs: number, accept?: number): Promise<JsonResult> {
-  const signal = AbortSignal.timeout(timeoutMs);
-  let text: string;
-  try {
-    const response = await fetchImpl(url, { cache: 'no-store', credentials: 'omit', signal });
-    if (!response.ok && response.status !== accept) {
-      return { ok: false, failure: failure('http', response.status) };
-    }
-    text = await response.text();
-  } catch {
-    return { ok: false, failure: failure(signal.aborted ? 'timeout' : 'network') };
-  }
-  try {
-    return { ok: true, body: JSON.parse(text) };
-  } catch {
-    return { ok: false, failure: failure('format') };
-  }
-}
-
 export interface LoadStatusOptions {
   readonly targets: readonly EnvironmentTarget[];
   readonly onUpdate: (snapshot: StatusSnapshot) => void;
-  readonly fetch?: Fetch;
-  readonly timeoutMs?: number;
+  readonly read: ReadJson;
+  /** main の先頭を決める一覧 */
+  readonly history: MainHistory;
 }
 
 /** 全部の欄を読む。欄が 1 つ決まるたびに、その時点の全体を `onUpdate` に渡す */
-export async function loadStatus({
-  targets,
-  onUpdate,
-  fetch: fetchImpl = (url, init) => fetch(url, init),
-  timeoutMs = TIMEOUT_MS,
-}: LoadStatusOptions): Promise<void> {
-  const read = (url: string, accept?: number) => readJson(fetchImpl, url, timeoutMs, accept);
-
+export async function loadStatus({ targets, onUpdate, read, history }: LoadStatusOptions): Promise<void> {
+  let main: StatusSnapshot['main'] = { kind: 'loading' };
   const cells = new Map<string, { url: string | null; cell: Cell }>();
   const distances: { commit: string; distance: MainDistance; done: Promise<void> }[] = [];
   const keyOf = (environment: EnvironmentId, app: AppId) => `${environment}/${app}`;
 
   const snapshot = (): StatusSnapshot => ({
+    main,
     cells: targets.flatMap(({ id }) =>
       APP_IDS.map((app) => {
         const { url, cell } = cells.get(keyOf(id, app)) ?? { url: null, cell: { kind: 'loading' } as const };
@@ -95,8 +60,11 @@ export async function loadStatus({
   });
 
   const readDistance = async (commit: string): Promise<MainDistance> => {
+    // 途中で main が進んでも数がずれないよう、先に決めた先頭と比べる。先頭が分からないときだけ、枝の名前で比べる
+    const head = await history.head;
+    const target = head.kind === 'known' ? head.commit : 'main';
     // 2 ページ目を頼むと、使わない差分の本文 (1 MB を超えうる) が付かない
-    const result = await read(`${GITHUB_API}/compare/${commit}...main?per_page=1&page=2`);
+    const result = await read(`${GITHUB_API}/compare/${commit}...${target}?per_page=1&page=2`);
     return result.ok ? (parseCompare(result.body) ?? failure('format')) : result.failure;
   };
 
@@ -123,10 +91,10 @@ export async function loadStatus({
     const deployments = list.ok ? parseDeployments(list.body) : null;
     for (const deployment of deployments ?? []) {
       const statuses = await read(`${GITHUB_API}/deployments/${deployment.id}/statuses?per_page=100`);
-      const state = statuses.ok ? parseLatestState(statuses.body) : null;
+      const latest = statuses.ok ? parseLatestState(statuses.body) : null;
       // 状態を読めない配信を飛ばすと、それより古い配信を最新と言うことになる
-      if (state === null) return null;
-      if (state === 'success') return recordedCell(deployment);
+      if (latest === null) return null;
+      if (latest.state === 'success') return recordedCell(deployment, latest.at);
     }
     return null;
   };
@@ -174,5 +142,9 @@ export async function loadStatus({
   };
 
   onUpdate(snapshot());
-  await Promise.all(targets.map(loadEnvironment));
+  const readHead = async (): Promise<void> => {
+    main = await history.head;
+    onUpdate(snapshot());
+  };
+  await Promise.all([readHead(), ...targets.map(loadEnvironment)]);
 }
