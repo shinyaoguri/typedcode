@@ -1,0 +1,65 @@
+name: Redirect staging to dev
+
+# 開発版の以前の URL (staging.<project>.pages.dev) を開くと、同じパスの dev.<project>.pages.dev へ移るようにする (#1532)。
+# editor・verify・author の 3 つのプロジェクトの branch `staging` へ、転送だけの配信を送る。手で 1 度だけ起こす:
+#   gh workflow run redirect-staging.yml
+# Environment `staging` を消すときに、このファイルも消す (#1538)。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  redirect:
+    name: redirect ${{ matrix.app }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # dev のトークンを使うためだけに参照し、dev へ配信したという記録は作らない
+    environment:
+      name: dev
+      deployment: false
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [editor, verify, author]
+    env:
+      # editor のプロジェクト名は secret、verify と author は variable (publish-app.yml と同じ)
+      PROJECT: ${{ matrix.app == 'editor' && secrets.CLOUDFLARE_PROJECT_NAME || matrix.app == 'verify' && vars.CLOUDFLARE_VERIFY_PROJECT_NAME || vars.CLOUDFLARE_AUTHOR_PROJECT_NAME }}
+      EXPECTED: ${{ matrix.app == 'editor' && 'typedcode' || matrix.app == 'verify' && vars.CLOUDFLARE_VERIFY_PROJECT_NAME || vars.CLOUDFLARE_AUTHOR_PROJECT_NAME }}
+    steps:
+      # 転送先のホストと送り先のプロジェクトを照らす (editor の secret が空だと、式が author の名前へ落ちる)
+      - name: Write the redirect
+        run: |
+          set -euo pipefail
+          if [[ ! "$PROJECT" =~ ^[a-z0-9][a-z0-9-]*$ ]] || [ "$PROJECT" != "$EXPECTED" ]; then
+            echo "::error::Pages のプロジェクト名が空か、想定と違う"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/redirect"
+          printf '/* https://dev.%s.pages.dev/:splat 302\n' "$EXPECTED" > "$RUNNER_TEMP/redirect/_redirects"
+          printf '<!doctype html><title>moved</title><a href="https://dev.%s.pages.dev/">moved</a>\n' "$EXPECTED" > "$RUNNER_TEMP/redirect/index.html"
+
+      - name: Deploy the redirect to the staging alias
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4.152.0'
+          command: pages deploy ${{ runner.temp }}/redirect --project-name=${{ env.PROJECT }} --branch=staging --commit-dirty=true
+
+      # alias の切り替わりには少し掛かるので、待ちながら確かめる
+      - name: Check the redirect
+        run: |
+          set -euo pipefail
+          for _ in $(seq 12); do
+            location="$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "https://staging.$EXPECTED.pages.dev/some/path?x=1")"
+            if [ "$location" = "302 https://dev.$EXPECTED.pages.dev/some/path?x=1" ]; then
+              echo "$location"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::staging の alias が dev へ転送していない: $location"
+          exit 1

@@ -89,16 +89,13 @@ describe('wiring of the staging and beta key trust into the verify build', () =>
     assert.doesNotMatch(readWorkflow('deploy.yml'), /- name: Build \(production API\)/);
   });
 
-  it('passes only the staging variable to every build that talks to the staging API (staging publish and PR preview)', () => {
+  it('passes only the staging variable to every build that talks to the staging API (dev publish and PR preview)', () => {
     const publish = stepBodies(readWorkflow('publish-app.yml'), 'Build (staging API)');
     const preview = stepBodies(readWorkflow('deploy.yml'), 'Build (staging API)');
 
-    assert.equal(publish.length, 1, 'staging への公開のビルドは publish-app.yml の 1 つ');
+    assert.equal(publish.length, 1, '開発版への公開のビルドは publish-app.yml の 1 つ');
     assert.equal(preview.length, 1, 'PR プレビューのビルドは deploy.yml の build-preview の 1 つ');
-    assert.match(
-      publish[0],
-      /^ {8}if: inputs\.app != 'workers' && \(inputs\.environment == 'dev' \|\| inputs\.environment == 'staging'\)$/m
-    );
+    assert.match(publish[0], /^ {8}if: inputs\.app != 'workers' && inputs\.environment == 'dev'$/m);
     for (const body of [...publish, ...preview]) {
       assert.match(body, /TYPEDCODE_TRUST_STAGING_KEYS: 'true'/);
       assert.doesNotMatch(body, /TYPEDCODE_TRUST_BETA_KEYS/);

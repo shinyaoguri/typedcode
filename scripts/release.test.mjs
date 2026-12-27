@@ -1397,7 +1397,6 @@ describe('deploy.yml publishes each app to the one environment that the ref name
     )
     .map((job) => ({ job, ...jobWith(deploy, job) }));
   const productionJobs = publishJobs.filter((p) => p.environment === 'production');
-  const stagingJobs = publishJobs.filter((p) => p.environment === 'staging');
   const devJobs = publishJobs.filter((p) => p.environment === 'dev');
   const betaJobs = publishJobs.filter((p) => p.environment === 'beta');
 
@@ -1410,7 +1409,7 @@ describe('deploy.yml publishes each app to the one environment that the ref name
     ]);
     assert.equal(
       publishJobs.length,
-      productionJobs.length + stagingJobs.length + devJobs.length + betaJobs.length,
+      productionJobs.length + devJobs.length + betaJobs.length,
       JSON.stringify(publishJobs)
     );
   });
@@ -1433,31 +1432,18 @@ describe('deploy.yml publishes each app to the one environment that the ref name
   };
   const allAppsOf = (environment) =>
     ['author', 'editor', 'verify', 'workers'].map((app) => `publish-${environment}-${app}`);
-  /** main の公開先。dev の全アプリと、staging の Pages のアプリ (Worker は 1 つで、dev の job が出す。#1532) */
-  const mainJobs = [...allAppsOf('dev'), ...['author', 'editor', 'verify'].map((app) => `publish-staging-${app}`)];
-
   for (const { eventName, ref, environment } of [
     { eventName: 'workflow_dispatch', ref: 'refs/tags/v2027.2.0-beta.3', environment: 'beta' },
     { eventName: 'workflow_dispatch', ref: 'refs/tags/v2027.2.1-beta.12', environment: 'beta' },
     { eventName: 'workflow_dispatch', ref: 'refs/tags/v2027.2.0', environment: 'production' },
     { eventName: 'workflow_dispatch', ref: 'refs/tags/v2027.2.3', environment: 'production' },
+    { eventName: 'workflow_dispatch', ref: 'refs/heads/main', environment: 'dev' },
+    { eventName: 'push', ref: 'refs/heads/main', environment: 'dev' },
   ]) {
     it(`publishes every app to ${environment} and to no other environment for ${eventName} on ${ref}`, () => {
       assert.deepEqual(publishedEnvironments(eventName, ref).sort(), allAppsOf(environment));
     });
   }
-
-  for (const eventName of ['push', 'workflow_dispatch']) {
-    it(`publishes every app to dev, the Pages apps to staging, and nothing else for ${eventName} on main`, () => {
-      assert.deepEqual(publishedEnvironments(eventName, 'refs/heads/main').sort(), mainJobs);
-    });
-  }
-
-  it('publishes to dev and staging from separate jobs that name their own app', () => {
-    for (const { job, app, environment } of [...devJobs, ...stagingJobs]) {
-      assert.equal(job, `publish-${environment}-${app}`);
-    }
-  });
 
   it('opens the dev deployments of the same run in the browser after publishing them', () => {
     const needs = ['publish-dev-editor', 'publish-dev-verify', 'publish-dev-author'];
@@ -1538,7 +1524,7 @@ describe('deploy.yml publishes each app to the one environment that the ref name
     });
   }
 
-  for (const { job } of [...stagingJobs, ...devJobs]) {
+  for (const { job } of devJobs) {
     it(`runs ${job} only on the main ref`, () => {
       const condition = jobIf(deploy, job);
       assert.ok(condition.includes("github.ref == 'refs/heads/main'"), condition);
@@ -1553,11 +1539,6 @@ describe('deploy.yml publishes each app to the one environment that the ref name
       assert.ok(jobIf(deploy, job).includes(`needs.publish-${environment}-workers.result == 'skipped'`), job);
     });
   }
-
-  it('publishes the editor to staging after the dev Worker that it also calls', () => {
-    assert.ok(jobNeeds(deploy, 'publish-staging-editor').includes('publish-dev-workers'));
-    assert.ok(jobIf(deploy, 'publish-staging-editor').includes("needs.publish-dev-workers.result == 'skipped'"));
-  });
 
   it('deploys PR previews with the token of the dev environment, without recording a dev deployment', () => {
     const job = jobLines(readWorkflow('deploy-preview.yml'), 'deploy-preview').join('\n');
@@ -1586,28 +1567,24 @@ describe('deploy.yml publishes each app to the one environment that the ref name
 describe('publish-app.yml gives every environment its own values', () => {
   const publishApp = readWorkflow('publish-app.yml');
   const publishSteps = jobSteps(publishApp, 'publish');
-  /** 開発版の 2 つの alias (#1532)。同じ Worker を使うので、Worker の検査は両方の editor の origin を見る */
-  const developmentPages = (name) => ({
-    url: `https://${name}.typedcode.pages.dev`,
-    branch: name,
-    VERIFY_ORIGIN: `https://${name}.verify-project.pages.dev`,
-    AUTHOR_ORIGIN: `https://${name}.author-project.pages.dev`,
-    CHECK_ORIGINS: 'https://dev.typedcode.pages.dev,https://staging.typedcode.pages.dev',
-    CHECK_DENIED_ORIGINS: '',
-    build: 'Build (staging API)',
-    retention: '30',
-  });
   const EXPECTED = {
-    dev: developmentPages('dev'),
-    staging: developmentPages('staging'),
+    dev: {
+      url: 'https://dev.typedcode.pages.dev',
+      branch: 'dev',
+      VERIFY_ORIGIN: 'https://dev.verify-project.pages.dev',
+      AUTHOR_ORIGIN: 'https://dev.author-project.pages.dev',
+      CHECK_ORIGINS: 'https://dev.typedcode.pages.dev',
+      CHECK_DENIED_ORIGINS: '',
+      build: 'Build (staging API)',
+      retention: '30',
+    },
     beta: {
       url: 'https://beta.typedcode.dev',
       branch: 'beta',
       VERIFY_ORIGIN: 'https://verify-beta.typedcode.dev',
       AUTHOR_ORIGIN: 'https://author-beta.typedcode.dev',
       CHECK_ORIGINS: 'https://beta.typedcode.dev',
-      CHECK_DENIED_ORIGINS:
-        'https://dev.typedcode.pages.dev,https://staging.typedcode.pages.dev,https://typedcode.dev,https://typedcode.pages.dev',
+      CHECK_DENIED_ORIGINS: 'https://dev.typedcode.pages.dev,https://typedcode.dev,https://typedcode.pages.dev',
       build: 'Build (beta API)',
       retention: '30',
     },
@@ -1675,20 +1652,18 @@ describe('publish-app.yml gives every environment its own values', () => {
     });
   }
 
-  for (const environment of ['dev', 'staging']) {
-    it(`points the ${environment} build at the ${environment} origins of the other apps`, () => {
-      const { text } = publishSteps.find((step) => step.text.includes('- name: Build (staging API)'));
-      const origins = [...text.matchAll(/^ +(VITE_\w+_URL): (https:.*)$/gm)].map(([, key, value]) => [
-        key,
-        expandExpressions(value, contextFor(environment, 'editor')),
-      ]);
-      assert.deepEqual(Object.fromEntries(origins), {
-        VITE_VERIFY_URL: `https://${environment}.verify-project.pages.dev`,
-        VITE_EDITOR_URL: `https://${environment}.typedcode.pages.dev`,
-        VITE_AUTHOR_URL: `https://${environment}.author-project.pages.dev`,
-      });
+  it('points the dev build at the dev origins of the other apps', () => {
+    const { text } = publishSteps.find((step) => step.text.includes('- name: Build (staging API)'));
+    const origins = [...text.matchAll(/^ +(VITE_\w+_URL): (https:.*)$/gm)].map(([, key, value]) => [
+      key,
+      expandExpressions(value, contextFor('dev', 'editor')),
+    ]);
+    assert.deepEqual(Object.fromEntries(origins), {
+      VITE_VERIFY_URL: 'https://dev.verify-project.pages.dev',
+      VITE_EDITOR_URL: 'https://dev.typedcode.pages.dev',
+      VITE_AUTHOR_URL: 'https://dev.author-project.pages.dev',
     });
-  }
+  });
 
   it('deploys the dev Worker from wrangler.staging.toml, and the others from the config of their own name (#1532)', () => {
     const configOf = (environment) =>
@@ -1698,20 +1673,6 @@ describe('publish-app.yml gives every environment its own values', () => {
       'wrangler.beta.toml',
       'wrangler.production.toml',
     ]);
-  });
-
-  it('refuses to publish the workers to staging, which shares the Worker of dev', () => {
-    const { text } = publishSteps.find((step) => step.text.includes('case "$TARGET_ENV" in'));
-    const script = text
-      .split('run: |\n')[1]
-      .split('\n')
-      .map((line) => line.slice(10))
-      .join('\n');
-    const statusOf = (APP, TARGET_ENV) =>
-      spawnSync('bash', ['-c', script], { env: { ...process.env, APP, TARGET_ENV } }).status;
-    assert.equal(statusOf('workers', 'staging'), 1);
-    assert.equal(statusOf('workers', 'dev'), 0);
-    assert.equal(statusOf('editor', 'staging'), 0);
   });
 
   it('points the beta build at the beta origins and names the beta tag as its version', () => {

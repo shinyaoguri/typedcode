@@ -343,8 +343,8 @@ gh variable set VITE_TURNSTILE_SITE_KEY --env preview --body '1x0000000000000000
 
 - **Deployment branches and tags** → **Selected branches and tags** で `main` だけを許す。使うのは main の ref の `publish-dev-*` (publish-app.yml) と `restore.yml` (保存済みの成果物への復旧。#1105)、default branch (main) の ref で動く `deploy-preview.yml` だけ。絞らないと、任意のブランチに workflow を足して push すれば `environment: dev` 経由でトークンを取り出せる (#582)
 
-#### Environment `staging` (移行中だけ。#1532)
-- 開発版の内部の名前を `dev` に変える前の環境。Secrets と **Deployment branches and tags** は `dev` と同じ。使うのは `publish-staging-{editor,verify,author}` と `restore.yml` だけで、`staging` への配信を止めたら消す。新しく立てるときは作らない
+#### Environment `staging` (使っていない。#1532)
+- 開発版の内部の名前を `dev` に変える前の環境。Secrets と **Deployment branches and tags** は `dev` と同じ。`staging` への配信を止めたので、もう使っていない。最後の成果物の保存期間 (30 日) が過ぎたら消す。新しく立てるときは作らない
 
 #### Environment `beta` (承認不要、beta 形のタグ `v*-beta.N` の ref の `workflow_dispatch` でのみ動作。#845)
 - Secrets:
@@ -554,7 +554,7 @@ GitHub Actions タブで:
 
 すべて green なら、本番リリースは正式版の昇格 (`gh workflow run release.yml -f action=promote -f beta_tag=<beta タグ>`) か patch (`-f action=patch -f branch=release/A.B`) で、タグの ref の Deploy の run が承認待ちになります (手順は [CONTRIBUTING.md](../CONTRIBUTING.md)「リリース」「本番緊急修正」)。
 
-beta は、次の beta 版 (`gh workflow run release.yml`。既定の `action` が `beta`) が起こす Deploy の run で確かめます。`publish-beta-workers` / `publish-beta-editor` / `publish-beta-verify` / `publish-beta-author` が緑になり、`publish-staging-*`・`publish-dev-*`・`publish-production-*` が skipped なら設定できています。
+beta は、次の beta 版 (`gh workflow run release.yml`。既定の `action` が `beta`) が起こす Deploy の run で確かめます。`publish-beta-workers` / `publish-beta-editor` / `publish-beta-verify` / `publish-beta-author` が緑になり、`publish-dev-*` と `publish-production-*` が skipped なら設定できています。
 
 ## トラブルシューティング (CI)
 

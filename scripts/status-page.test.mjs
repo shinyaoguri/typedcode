@@ -5,7 +5,7 @@
  * 状況ページが開発版の配信にだけ含まれることは、次の 3 つがそろって成り立つ:
  * 1. 値の解釈 (未指定は false) — resolveStatusPage
  * 2. verify の vite.config.ts が環境変数をこの関数に通す (含めないビルドの dist に無いことは e2e の production-build.spec.ts)
- * 3. ワークフローが開発版 (dev と staging) への公開のビルドにだけ環境変数を渡す
+ * 3. ワークフローが開発版 (dev) への公開のビルドにだけ環境変数を渡す
  */
 
 import assert from 'node:assert/strict';
@@ -46,7 +46,7 @@ describe('wiring of the status page into the builds', () => {
     assert.match(source, /resolveStatusPage\(process\.env\.TYPEDCODE_STATUS_PAGE\)/);
   });
 
-  it('passes the variable only to the publish build of dev and staging, not to beta, production or PR previews', () => {
+  it('passes the variable only to the publish build of dev, not to beta, production or PR previews', () => {
     const publish = readWorkflow('publish-app.yml');
     assert.match(stepBody(publish, 'Build (staging API)'), /TYPEDCODE_STATUS_PAGE: 'true'/);
     for (const name of ['Build (beta API)', 'Build (production API)']) {

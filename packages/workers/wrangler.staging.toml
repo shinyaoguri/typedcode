@@ -30,7 +30,7 @@ invocation_logs = false
 
 [vars]
 ENVIRONMENT = "staging"
-# CORS 許可オリジン。staging Worker は 開発版 (dev.typedcode.pages.dev。止めるまでは staging. も)
+# CORS 許可オリジン。この Worker は開発版 (dev.typedcode.pages.dev)
 # だけでなく PR プレビュー (<branch>.typedcode.pages.dev) からも叩かれる。
 # サブドメイン wildcard で自プロジェクト配下の pages.dev を許可する
 # (*.pages.dev のように広げないこと: 自プロジェクトの branch alias に限定される)。
