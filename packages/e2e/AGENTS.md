@@ -63,6 +63,7 @@ npm run test:headed -w @typedcode/e2e        # 失敗調査 (ブラウザ表示)
 - verify Web の完了待ちはサイドバーの全行で見る
 - `vite preview` は `server.proxy` を引き継ぐ
 - headless では本物の window blur が出ない
+- headless shell は、wasm の範囲外のアクセスでページごと落ちる (#1501)
 - 画面共有は fake-media フラグで動く
 - 画面共有の停止は `track.stop()` では再現できない
 - API の障害は 1 つずつ塞ぐ

@@ -15,6 +15,7 @@
 - **verify Web の完了待ちはサイドバーの全行で見る**: `#vp-step-*` は表示中のタブの進捗表示 (状態契約の外) なので待ちに使わない。`waitSettled` は全 `.file-item` の `data-status` が pending / verifying でなく、それが 2 回続けて同じになるまで待つ
 - **`vite preview` は `server.proxy` を引き継ぐ**: editor の dev は `/verify` を転送せず verify の dev サーバへリダイレクトする (#829) ので、いまは引き継ぐ proxy が無い。editor の `server.proxy` に `/verify` を足すときは `preview.proxy: {}` で打ち消す (しないと本番ビルドのスモークで `/verify` が dev の verify サーバへ転送され 502 になる)
 - **headless では本物の window blur が出ない**: `window.dispatchEvent(new Event('blur'))` で発火させる (handleBlur は isTrusted 非依存)
+- **headless shell は、wasm の範囲外のアクセスでページごと落ちる (#1501)**: `playwright install chromium` の既定の headless shell は、メモリの外を読み書きした wasm を `RuntimeError` にできず、`Target crashed` になる。空のページで 8 行ほどの wasm を動かすだけで起きるので、製品の不具合ではない。Chrome と同じ作りの Chromium では `memory access out of bounds` の例外になる。C の範囲外のアクセスを動かす spec は、ファイルの先頭で `test.use({ channel: 'chromium' })` を付ける (`code-execution-c-limits.spec.ts`)
 - **画面共有は fake-media フラグで動く**: `playwright.config.ts` の chromium 引数で `getDisplayMedia` が monitor の fake stream を返す
 - **画面共有の停止は `track.stop()` では再現できない**: ページ自身が止めたトラックには `ended` が発火しない。`faults.ts` の `captureDisplayStreams` で stream を退避し、`endLastScreenShare` でトラックに `ended` を直接投げる
 - **API の障害は 1 つずつ塞ぐ**: `**/api/**` をまとめて塞ぐと casual の export 前認証 (`/api/verify-captcha`) まで落ち、export が設計どおり中止される。`injectApiFault` でエンドポイントを選び、返る `calls()` で注入が空振りしていないことを assert する。hang は 1 回あたり fetch 上限 (10 秒) かかるので、`addTab` (expect の既定 15 秒) では足りないことがある
