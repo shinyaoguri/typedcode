@@ -91,7 +91,6 @@ export async function showUnprovenContentDialog(
   const closed = showModal({
     title: t('unprovenContent.title'),
     icon: 'codicon codicon-warning',
-    variant: 'info',
     className: 'unproven-content-dialog',
     dialogName: 'unproven-content',
     // 読んで閉じる知らせなので Escape では閉じてよい。差分を見る前の誤クリックで消えないよう overlay では閉じない

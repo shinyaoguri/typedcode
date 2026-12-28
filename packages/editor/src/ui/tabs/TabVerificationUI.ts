@@ -86,7 +86,7 @@ export async function performVerificationWithUI(
 
   // 初期状態にリセット
   loadingModal?.classList.remove('hidden');
-  modalDialog?.classList.remove('verification-warning');
+  modalDialog?.classList.remove('modal-warning');
   retryInfo?.classList.add('hidden');
   updateStepStatus('prepare', 'pending');
   updateStepStatus('challenge', 'pending');
@@ -110,7 +110,7 @@ export async function performVerificationWithUI(
     if (!uiActive) return;
     if (status.isRetrying) {
       // リトライ中の表示
-      modalDialog?.classList.add('verification-warning');
+      modalDialog?.classList.add('modal-warning');
       retryInfo?.classList.remove('hidden');
       if (retryAttempt) {
         retryAttempt.textContent = t('verification.retryAttempt', {
@@ -153,7 +153,7 @@ export async function performVerificationWithUI(
         countdownInterval = null;
       }
       retryInfo?.classList.add('hidden');
-      modalDialog?.classList.remove('verification-warning');
+      modalDialog?.classList.remove('modal-warning');
     }
   });
 
@@ -237,7 +237,7 @@ export async function performVerificationWithUI(
     // ローディングモーダルを非表示
     loadingModal?.classList.add('hidden');
     // モーダルの状態をリセット
-    modalDialog?.classList.remove('verification-warning');
+    modalDialog?.classList.remove('modal-warning');
     retryInfo?.classList.add('hidden');
   }
 

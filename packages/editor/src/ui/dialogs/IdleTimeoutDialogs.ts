@@ -38,7 +38,6 @@ export function showIdleSuspendedOverlay(onResume: () => void): void {
     hint: t('idleTimeout.suspendedHint'),
     buttonText: t('idleTimeout.resumeButton') ?? 'Resume',
     icon: 'codicon codicon-debug-pause',
-    className: 'idle-suspended-overlay',
     dialogName: 'idle-suspended',
     onResume,
   });

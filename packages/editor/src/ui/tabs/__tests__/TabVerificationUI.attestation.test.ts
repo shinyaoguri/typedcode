@@ -186,7 +186,7 @@ describe('performVerificationWithUI progress display', () => {
 
     onRetry({ attempt: 1, maxRetries: 3, nextDelayMs: 2000, isRetrying: true });
 
-    expect(el('verification-dialog').classList.contains('verification-warning')).toBe(true);
+    expect(el('verification-dialog').classList.contains('modal-warning')).toBe(true);
     expect(el('verification-retry-info').classList.contains('hidden')).toBe(false);
     expect(el('verification-retry-attempt').textContent).toBe('verification.retryAttempt:1/3');
     expect(el('verification-retry-countdown').textContent).toBe('verification.retryCountdown:2');
@@ -198,7 +198,7 @@ describe('performVerificationWithUI progress display', () => {
     onRetry({ attempt: 1, maxRetries: 3, nextDelayMs: 0, isRetrying: false });
 
     expect(el('verification-retry-info').classList.contains('hidden')).toBe(true);
-    expect(el('verification-dialog').classList.contains('verification-warning')).toBe(false);
+    expect(el('verification-dialog').classList.contains('modal-warning')).toBe(false);
 
     resolve({ success: true });
     await pending;

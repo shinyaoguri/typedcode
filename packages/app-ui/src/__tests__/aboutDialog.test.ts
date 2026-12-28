@@ -80,19 +80,11 @@ describe('openAboutDialog', () => {
     expect(document.activeElement).toBe(closeBtn());
   });
 
-  it('fades out by adding hidden, or by dropping the open class when the app gives one, and then leaves the DOM', () => {
+  it('hides at once by adding hidden, and then leaves the DOM', () => {
     openAboutDialog(CONTENT);
-    const byHidden = overlay()!;
+    const opened = overlay()!;
     closeBtn().click();
-    expect(byHidden.className).toBe('modal-overlay hidden');
-    vi.advanceTimersByTime(200);
-    expect(overlay()).toBeNull();
-
-    openAboutDialog(CONTENT, { openClassName: 'visible' });
-    const byOpenClass = overlay()!;
-    expect(byOpenClass.className).toBe('modal-overlay visible');
-    byOpenClass.click();
-    expect(byOpenClass.className).toBe('modal-overlay');
+    expect(opened.className).toBe('modal-overlay hidden');
     vi.advanceTimersByTime(200);
     expect(overlay()).toBeNull();
   });

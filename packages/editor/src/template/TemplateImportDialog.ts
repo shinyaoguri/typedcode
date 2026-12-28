@@ -44,66 +44,39 @@ export class TemplateImportDialog {
       overlay.className = 'modal-overlay';
       // 状態契約 (packages/editor/AGENTS.md「状態契約」)。閉じると DOM から外れる。
       overlay.dataset.dialog = 'template-import';
-      overlay.style.cssText = `
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background: rgba(0, 0, 0, 0.5);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 10000;
-      `;
 
       const modal = document.createElement('div');
-      modal.className = 'template-import-modal';
-      modal.style.cssText = `
-        background: var(--vscode-editor-background, #1e1e1e);
-        border: 1px solid var(--vscode-panel-border, #3c3c3c);
-        border-radius: 6px;
-        padding: 20px;
-        max-width: 500px;
-        width: 90%;
-        color: var(--vscode-foreground, #cccccc);
-      `;
+      modal.className = 'modal-dialog template-import-modal';
 
       const templateName = template.metadata.name ?? t('template.unnamedTemplate');
-      const fileCount = template.files.length;
 
       // ファイルリストを生成
-      const fileList = template.files
-        .map((f) => `<li style="margin: 4px 0; font-family: monospace;">${escapeHtml(f.filename)} (${f.language})</li>`)
-        .join('');
+      const fileList = template.files.map((f) => `<li>${escapeHtml(f.filename)} (${f.language})</li>`).join('');
+
+      const row = (label: string, value: string): string => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`;
+      const { author, description } = template.metadata;
 
       modal.innerHTML = `
-        <h3 style="margin: 0 0 16px 0; font-size: 16px;">${t('template.confirmTitle')}</h3>
-        <div style="margin-bottom: 16px;">
-          <p style="margin: 0 0 8px 0;"><strong>${t('template.templateName')}:</strong> ${escapeHtml(templateName)}</p>
-          <p style="margin: 0 0 8px 0;"><strong>${t('template.fileCount')}:</strong> ${fileCount}</p>
-          ${template.metadata.author ? `<p style="margin: 0 0 8px 0;"><strong>${t('template.author')}:</strong> ${escapeHtml(template.metadata.author)}</p>` : ''}
-          ${template.metadata.description ? `<p style="margin: 0 0 8px 0;"><strong>${t('template.description')}:</strong> ${escapeHtml(template.metadata.description)}</p>` : ''}
+        <div class="modal-header">
+          <i class="codicon codicon-go-to-file" aria-hidden="true"></i>
+          <h3>${t('template.confirmTitle')}</h3>
         </div>
-        <div style="margin-bottom: 16px;">
-          <p style="margin: 0 0 8px 0; font-weight: bold;">${t('template.filesToCreate')}:</p>
-          <ul style="margin: 0; padding-left: 20px; max-height: 150px; overflow-y: auto;">
-            ${fileList}
-          </ul>
+        <div class="modal-body">
+          <dl class="template-meta">
+            ${row(t('template.templateName'), templateName)}
+            ${row(t('template.fileCount'), String(template.files.length))}
+            ${author ? row(t('template.author'), author) : ''}
+            ${description ? row(t('template.description'), description) : ''}
+          </dl>
+          <p class="template-files-label" id="template-files-label">${t('template.filesToCreate')}</p>
+          <ul class="template-files" aria-labelledby="template-files-label">${fileList}</ul>
+          ${
+            hasExistingTabs
+              ? `<p class="modal-note modal-note-warning"><i class="codicon codicon-warning" aria-hidden="true"></i><span>${t('template.warningExistingTabs')}</span></p>`
+              : ''
+          }
         </div>
-        ${
-          hasExistingTabs
-            ? `
-          <div style="background: var(--vscode-inputValidation-warningBackground, #352a05); border: 1px solid var(--vscode-inputValidation-warningBorder, #9d8c00); padding: 10px; border-radius: 4px; margin-bottom: 16px;">
-            <p style="margin: 0; color: var(--vscode-inputValidation-warningForeground, #cca700);">
-              <i class="codicon codicon-warning" style="margin-right: 8px;"></i>
-              ${t('template.warningExistingTabs')}
-            </p>
-          </div>
-        `
-            : ''
-        }
-        <div style="display: flex; justify-content: flex-end; gap: 10px;">
+        <div class="modal-footer">
           <button id="template-cancel-btn" class="btn btn-secondary">${t('common.cancel')}</button>
           <button id="template-confirm-btn" class="btn btn-primary">${t('template.import')}</button>
         </div>
@@ -153,40 +126,23 @@ export class TemplateImportDialog {
     overlay.className = 'modal-overlay';
     // 状態契約 (packages/editor/AGENTS.md「状態契約」)。close で DOM から外れる。
     overlay.dataset.dialog = 'template-progress';
-    overlay.style.cssText = `
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      background: rgba(0, 0, 0, 0.5);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 10000;
-    `;
 
     const modal = document.createElement('div');
-    modal.className = 'template-progress-modal';
-    modal.style.cssText = `
-      background: var(--vscode-editor-background, #1e1e1e);
-      border: 1px solid var(--vscode-panel-border, #3c3c3c);
-      border-radius: 6px;
-      padding: 20px;
-      max-width: 400px;
-      width: 90%;
-      color: var(--vscode-foreground, #cccccc);
-      text-align: center;
-    `;
+    modal.className = 'modal-dialog template-progress-modal';
 
     modal.innerHTML = `
-      <h3 style="margin: 0 0 16px 0; font-size: 16px;">${t('template.importing')}</h3>
-      <div id="template-progress-info" style="margin-bottom: 12px;">
-        <span id="template-progress-current">0</span> / <span id="template-progress-total">0</span>
+      <div class="modal-header">
+        <i class="codicon codicon-loading codicon-modifier-spin" aria-hidden="true"></i>
+        <h3>${t('template.importing')}</h3>
       </div>
-      <div id="template-progress-filename" style="font-family: monospace; margin-bottom: 12px;"></div>
-      <div style="background: var(--vscode-progressBar-background, #3c3c3c); height: 4px; border-radius: 2px; overflow: hidden;">
-        <div id="template-progress-bar" style="background: var(--vscode-progressBar-foreground, #0e639c); height: 100%; width: 0%; transition: width 0.2s;"></div>
+      <div class="modal-body">
+        <p>
+          <span id="template-progress-current">0</span> / <span id="template-progress-total">0</span>
+          <span class="template-progress-filename" id="template-progress-filename"></span>
+        </p>
+        <div class="modal-progress">
+          <div class="modal-progress-bar" id="template-progress-bar"></div>
+        </div>
       </div>
     `;
 

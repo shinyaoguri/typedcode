@@ -236,7 +236,7 @@ export class ExamStartGate {
 
   private mount(step: ExamGateStep): HTMLElement {
     const overlay = document.createElement('div');
-    overlay.className = 'exam-gate-overlay';
+    overlay.className = 'modal-overlay modal-blocking exam-gate-overlay';
     overlay.dataset.dialog = 'exam-gate';
     overlay.dataset.step = step;
     overlay.id = 'exam-start-gate';
@@ -444,9 +444,12 @@ export class ExamStartGate {
   private render(step: ExamGateStep): string {
     const isFileStep = step === 'file';
     return `
-      <div class="exam-gate-content">
-        <i class="codicon codicon-lock exam-gate-icon"></i>
-        <h2 id="exam-gate-title">${escapeHtml(t(isFileStep ? 'exam.gate.fileStepTitle' : 'exam.gate.title'))}</h2>
+      <div class="modal-dialog exam-gate-content">
+        <div class="modal-header">
+          <i class="codicon codicon-lock" aria-hidden="true"></i>
+          <h2 id="exam-gate-title">${escapeHtml(t(isFileStep ? 'exam.gate.fileStepTitle' : 'exam.gate.title'))}</h2>
+        </div>
+        <div class="modal-body">
         <p class="exam-gate-desc">${escapeHtml(t(isFileStep ? 'exam.gate.fileStepDescription' : 'exam.gate.description'))}</p>
 
         <div class="exam-gate-field">
@@ -459,12 +462,15 @@ export class ExamStartGate {
           </div>
         </div>
 
-        ${isFileStep ? '<p class="exam-gate-error" id="exam-gate-error" hidden></p>' : this.renderUnlockFields()}
+        ${isFileStep ? '' : this.renderUnlockFields()}
+        <p class="exam-gate-error" id="exam-gate-error" hidden></p>
+        </div>
+        ${isFileStep ? '' : this.renderStart()}
       </div>
     `;
   }
 
-  /** 解錠の段だけの欄: 監督コード・人間確認・開始 */
+  /** 解錠の段だけの欄: 監督コード・人間確認 */
   private renderUnlockFields(): string {
     return `
         <ul class="input-conditions" id="exam-gate-conditions" hidden></ul>
@@ -483,12 +489,16 @@ export class ExamStartGate {
             <div id="exam-gate-turnstile-widget"></div>
           </div>
         </div>
+    `;
+  }
 
-        <p class="exam-gate-error" id="exam-gate-error" hidden></p>
-
-        <button class="btn btn-primary btn-block" id="exam-gate-start" disabled>
-          <i class="codicon codicon-play"></i> ${escapeHtml(t('exam.gate.startButton'))}
-        </button>
+  private renderStart(): string {
+    return `
+        <div class="modal-footer">
+          <button class="btn btn-primary" id="exam-gate-start" disabled>
+            <i class="codicon codicon-play" aria-hidden="true"></i> ${escapeHtml(t('exam.gate.startButton'))}
+          </button>
+        </div>
     `;
   }
 }

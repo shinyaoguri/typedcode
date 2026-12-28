@@ -32,8 +32,9 @@
 @import "./components/_terminal.css";
 @import "./components/_log-viewer.css";
 @import "@typedcode/app-ui/styles/components/_problem-panel.css";
-@import "@typedcode/app-ui/styles/components/_modals.css";
-@import "./components/_self-review.css";
+@import "@typedcode/app-ui/styles/components/_dialog.css";
+@import "@typedcode/app-ui/styles/components/_about.css";
+@import "./components/_dialogs.css";
 @import "./components/_notifications.css";
 @import "./components/_welcome.css";
 @import "./components/_not-found.css";

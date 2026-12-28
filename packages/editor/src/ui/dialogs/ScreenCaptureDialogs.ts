@@ -99,7 +99,7 @@ export async function showScreenShareOptOutConfirmDialog(): Promise<boolean> {
     overlay.dataset.dialog = 'screen-share-optout-confirm';
 
     const dialog = document.createElement('div');
-    dialog.className = 'modal-dialog modal-default screen-share-optout-confirm-dialog';
+    dialog.className = 'modal-dialog modal-warning';
 
     dialog.innerHTML = `
       <div class="modal-header">
@@ -108,10 +108,10 @@ export async function showScreenShareOptOutConfirmDialog(): Promise<boolean> {
       </div>
       <div class="modal-body">
         <p>${t('screenCapture.optOutConfirmDescription') ?? 'Using without screen sharing means:'}</p>
-        <ul class="optout-warnings">
-          <li><i class="codicon codicon-warning"></i> ${t('screenCapture.optOutWarning1') ?? 'Proof trust level will be reduced'}</li>
-          <li><i class="codicon codicon-link"></i> ${t('screenCapture.optOutWarning2') ?? 'The opt-out will be recorded in the hash chain'}</li>
-          <li><i class="codicon codicon-pass"></i> ${t('screenCapture.optOutWarning3') ?? 'You can enable screen sharing later'}</li>
+        <ul class="modal-list">
+          <li><i class="codicon codicon-warning"></i> <span>${t('screenCapture.optOutWarning1') ?? 'Proof trust level will be reduced'}</span></li>
+          <li><i class="codicon codicon-link"></i> <span>${t('screenCapture.optOutWarning2') ?? 'The opt-out will be recorded in the hash chain'}</span></li>
+          <li><i class="codicon codicon-pass"></i> <span>${t('screenCapture.optOutWarning3') ?? 'You can enable screen sharing later'}</span></li>
         </ul>
       </div>
       <div class="modal-footer">
@@ -259,7 +259,6 @@ export function showScreenCaptureLockOverlay(
     description: t('screenCapture.lockDescription') ?? 'TypedCodeを使用するには画面全体の共有が必要です。',
     buttonText: t('screenCapture.resumeButton') ?? '画面共有を再開',
     icon: 'codicon codicon-device-desktop',
-    className: 'screen-capture-lock-overlay',
     dialogName: 'screen-capture-lock',
     onResume: async () => {
       const result = await onResume();

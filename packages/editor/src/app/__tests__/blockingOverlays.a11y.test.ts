@@ -13,7 +13,7 @@ import { showDuplicateInstanceOverlay, showUnsupportedBrowserOverlay } from '../
 const HTML = `
   <button id="background">background</button>
   <div id="duplicate-instance-overlay" class="modal-overlay hidden" data-dialog="duplicate-instance">
-    <div class="modal-dialog modal-info">
+    <div class="modal-dialog">
       <div class="modal-header"><h3>Already running</h3></div>
       <div class="modal-footer"><button id="duplicate-instance-close-btn">close this tab</button></div>
     </div>

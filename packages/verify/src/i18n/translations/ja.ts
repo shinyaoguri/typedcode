@@ -37,6 +37,7 @@ export const ja: VerifyTranslationKeys = {
     emptyMessage: 'ファイルを読み込むと\nここに表示されます',
     removeFile: '削除',
     removeFolder: 'フォルダを削除',
+    removeTitle: 'リストから削除',
     removeConfirm: '「${filename}」をリストから削除しますか？',
   },
 
@@ -962,11 +963,6 @@ export const ja: VerifyTranslationKeys = {
 
   plaintext: {
     readOnly: '読み取り専用',
-  },
-
-  dialog: {
-    loadingData: 'データを読み込み中...',
-    pleaseWait: 'しばらくお待ちください',
   },
 
   about: {

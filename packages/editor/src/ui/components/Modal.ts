@@ -78,7 +78,7 @@ export function showCountdownDialog(options: CountdownDialogOptions): Promise<bo
     overlay.className = 'modal-overlay';
     if (dialogName) overlay.dataset.dialog = dialogName;
     overlay.innerHTML = `
-      <div class="modal-dialog modal-info countdown-dialog">
+      <div class="modal-dialog modal-warning countdown-dialog">
         <div class="modal-header">
           <i class="${icon}" aria-hidden="true"></i>
           <h3>${title}</h3>
@@ -175,13 +175,19 @@ export interface LockOverlayOptions {
   /** Callback when button is clicked */
   // biome-ignore lint/suspicious/noConfusingVoidType: コールバックの戻り値として「何も返さない関数」(`() => void`) も受けるため。undefined に置き換えると、呼び出し側の `() => void` 型のハンドラを渡せなくなる
   onResume: () => void | Promise<boolean | undefined>;
-  /** Custom class name */
-  className?: string;
+  /** 状態契約の `data-action` に出す値と、ボタンの印。省略時は `resume` と再生の印 */
+  buttonAction?: string;
+  buttonIcon?: string;
   /** Secondary button text (optional) */
   secondaryButtonText?: string;
   /** Callback when secondary button is clicked */
   // biome-ignore lint/suspicious/noConfusingVoidType: コールバックの戻り値として「何も返さない関数」(`() => void`) も受けるため。undefined に置き換えると、呼び出し側の `() => void` 型のハンドラを渡せなくなる
   onSecondaryAction?: () => void | Promise<boolean | undefined>;
+  /** 省略時は `continue` と、隠す印 */
+  secondaryButtonAction?: string;
+  secondaryButtonIcon?: string;
+  /** どの画面よりも前に出す (試験の開始や記録の停止の画面にも重ねる) */
+  topmost?: boolean;
   /**
    * 状態契約の `data-dialog` に出す名前 (packages/editor/AGENTS.md「状態契約」)。
    * overlay (開閉で `.hidden` が付く・DOM から外れる要素) に付ける。
@@ -203,9 +209,13 @@ export function showLockOverlay(options: LockOverlayOptions): { hide: () => void
     buttonText,
     icon = 'codicon codicon-debug-pause',
     onResume,
-    className = 'lock-overlay',
+    buttonAction = 'resume',
+    buttonIcon = 'codicon codicon-play',
     secondaryButtonText,
     onSecondaryAction,
+    secondaryButtonAction = 'continue',
+    secondaryButtonIcon = 'codicon codicon-eye-closed',
+    topmost = false,
     dialogName,
   } = options;
 
@@ -215,44 +225,39 @@ export function showLockOverlay(options: LockOverlayOptions): { hide: () => void
 
   const overlay = document.createElement('div');
   overlay.id = overlayId;
-  overlay.className = className;
+  overlay.className = `modal-overlay modal-blocking${topmost ? ' modal-topmost' : ''}`;
   if (dialogName) overlay.dataset.dialog = dialogName;
-  // Use content class based on overlay class (e.g., screen-capture-lock-overlay -> screen-capture-lock-content)
-  const contentClass = className.replace('-overlay', '-content');
 
-  // Build buttons HTML
-  let buttonsHtml = `
-    <button class="btn btn-primary ${contentClass}-btn">
-      <i class="codicon codicon-play"></i>
-      ${buttonText}
-    </button>
-  `;
-
-  if (secondaryButtonText && onSecondaryAction) {
-    buttonsHtml += `
-      <button class="btn btn-secondary ${contentClass}-btn-secondary">
-        <i class="codicon codicon-eye-closed"></i>
-        ${secondaryButtonText}
-      </button>
-    `;
-  }
+  const secondaryButton =
+    secondaryButtonText && onSecondaryAction
+      ? `<button class="btn btn-secondary" data-action="${secondaryButtonAction}">
+          <i class="${secondaryButtonIcon}" aria-hidden="true"></i> ${secondaryButtonText}
+        </button>`
+      : '';
 
   overlay.innerHTML = `
-    <div class="${contentClass}">
-      <i class="${icon}" aria-hidden="true"></i>
-      <h2>${title}</h2>
-      <p>${description}</p>
-      ${hint ? `<p class="${contentClass}-hint">${hint}</p>` : ''}
-      <div class="${contentClass}-buttons">
-        ${buttonsHtml}
+    <div class="modal-dialog modal-warning">
+      <div class="modal-header">
+        <i class="${icon}" aria-hidden="true"></i>
+        <h2>${title}</h2>
+      </div>
+      <div class="modal-body">
+        <p>${description}</p>
+        ${hint ? `<p class="modal-hint">${hint}</p>` : ''}
+      </div>
+      <div class="modal-footer">
+        ${secondaryButton}
+        <button class="btn btn-primary" data-action="${buttonAction}">
+          <i class="${buttonIcon}" aria-hidden="true"></i> ${buttonText}
+        </button>
       </div>
     </div>
   `;
 
   document.body.appendChild(overlay);
 
-  const content = overlay.querySelector<HTMLElement>(`.${contentClass}`)!;
-  const resumeBtn = overlay.querySelector<HTMLElement>(`.${contentClass}-btn`);
+  const content = overlay.querySelector<HTMLElement>('.modal-dialog')!;
+  const resumeBtn = overlay.querySelector<HTMLElement>('.btn-primary');
 
   // a11y (#305): 名前付きの modal dialog、再開ボタンへの初期フォーカス、Tab の閉じ込め。
   // 閉じる手段はボタン (と呼び出し側の hide / hideLockOverlay) だけ (Escape では閉じない = 従来どおり)
@@ -295,7 +300,7 @@ export function showLockOverlay(options: LockOverlayOptions): { hide: () => void
 
   // Secondary button handler
   if (secondaryButtonText && onSecondaryAction) {
-    const secondaryBtn = overlay.querySelector(`.${contentClass}-btn-secondary`);
+    const secondaryBtn = overlay.querySelector('.btn-secondary');
     secondaryBtn?.addEventListener('click', () => runAction(onSecondaryAction));
   }
 

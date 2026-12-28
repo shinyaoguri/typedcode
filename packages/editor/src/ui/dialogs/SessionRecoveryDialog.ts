@@ -148,14 +148,14 @@ export function showSessionRecoveryDialog(
     overlay.dataset.dialog = 'session-recovery';
     overlay.dataset.step = 'choose';
     overlay.innerHTML = `
-      <div class="modal-dialog modal-info session-recovery-dialog">
+      <div class="modal-dialog session-recovery-dialog">
         <div class="modal-header">
           <i class="codicon codicon-history"></i>
           <h3>${t('sessionRecovery.title')}</h3>
         </div>
         <div class="modal-body">
           <div class="session-choose-step">
-            <p class="session-recovery-message">${t('sessionRecovery.message')}</p>
+            <p>${t('sessionRecovery.message')}</p>
 
             <div class="session-recovery-details">
               <div class="session-info-row">
@@ -176,7 +176,7 @@ export function showSessionRecoveryDialog(
               </div>
             </div>
 
-            <div class="session-recovery-warning">
+            <div class="modal-note modal-note-warning">
               <i class="codicon codicon-warning"></i>
               <span>${t(offerKeep ? 'sessionRecovery.warningKeep' : 'sessionRecovery.warning')}</span>
             </div>

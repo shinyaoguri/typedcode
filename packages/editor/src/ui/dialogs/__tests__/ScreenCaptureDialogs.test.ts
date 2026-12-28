@@ -89,7 +89,8 @@ describe('screen capture dialogs accessibility', () => {
   });
 
   describe('showScreenShareOptOutConfirmDialog', () => {
-    const dialogEl = (): HTMLElement => document.querySelector<HTMLElement>('.screen-share-optout-confirm-dialog')!;
+    const dialogEl = (): HTMLElement =>
+      document.querySelector<HTMLElement>('[data-dialog="screen-share-optout-confirm"] .modal-dialog')!;
     const actionBtn = (action: string): HTMLElement =>
       document.querySelector<HTMLElement>(`[data-action="${action}"]`)!;
 

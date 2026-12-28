@@ -35,7 +35,8 @@
 @import "./components/_charts.css";
 @import "./components/_chart-selector.css";
 @import "./components/_seekbar.css";
-@import "./components/_modals.css";
+@import "@typedcode/app-ui/styles/components/_dialog.css";
+@import "@typedcode/app-ui/styles/components/_about.css";
 @import "./components/_syntax-highlight.css";
 @import "./components/_verification-progress.css";
 @import "./components/_lightbox.css";

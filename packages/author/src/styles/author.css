@@ -18,7 +18,7 @@
 @import "@typedcode/app-ui/styles/components/_pane.css";
 @import "@typedcode/app-ui/styles/components/_tabs.css";
 @import "@typedcode/app-ui/styles/components/_markdown.css";
-@import "@typedcode/app-ui/styles/components/_modals.css";
+@import "@typedcode/app-ui/styles/components/_dialog.css";
 @import "@typedcode/app-ui/styles/components/_problem-panel.css";
 @import "@typedcode/app-ui/styles/components/_external-text-drop.css";
 @import "@typedcode/app-ui/styles/components/_file-tree.css";
@@ -850,9 +850,6 @@ body {
 }
 
 /* 作問画面のダイアログ (Modal の中身) */
-.author-dialog {
-  max-width: 520px;
-}
 .author-dialog-form .author-field {
   display: flex;
   flex-direction: column;
@@ -862,13 +859,10 @@ body {
 .author-dialog-form .author-field span {
   font-weight: 500;
 }
-.author-dialog .author-dialog-form .author-dialog-error {
+.author-dialog-form .author-dialog-error {
   margin: 0;
   color: var(--accent-danger);
   font-size: 13px;
-}
-.author-dialog .modal-body p {
-  line-height: 1.6;
 }
 /* 問題のコピーの結果 (#800) */
 .author-copy-result-label {
@@ -1070,44 +1064,8 @@ body {
 }
 
 /* ===== 結果モーダル ===== */
-.author-result-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 10002;
-  padding: var(--spacing-lg);
-}
-.author-result-overlay[hidden] {
-  display: none;
-}
-.author-result {
-  width: 560px;
-  max-width: 100%;
-  max-height: 85vh;
-  overflow-y: auto;
-  background: var(--bg-primary);
-  border: 1px solid var(--accent-success);
-  border-radius: var(--radius-lg);
-}
-.author-result-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--spacing-md) var(--spacing-lg);
-  border-bottom: 1px solid var(--border-color);
-}
-.author-result-head h3 {
-  margin: 0;
-  font-size: 16px;
-}
-.author-result-head h3 i {
+.author-result > .modal-header > i {
   color: var(--accent-success);
-}
-#author-result-body {
-  padding: var(--spacing-lg);
 }
 .author-result-file {
   display: flex;

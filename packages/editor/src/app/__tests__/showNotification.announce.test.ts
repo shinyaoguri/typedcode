@@ -23,7 +23,7 @@ const read = (path: string): string => readFileSync(resolve(here, path), 'utf8')
 const body = /<body[^>]*>([\s\S]*)<\/body>/
   .exec(read('../../../index.html'))![1]!
   .replace(/<script[\s\S]*?<\/script>/g, '');
-const css = ['../../../../app-ui/styles/components/_modals.css', '../../styles/components/_notifications.css']
+const css = ['../../../../app-ui/styles/utilities/_visually-hidden.css', '../../styles/components/_notifications.css']
   .map(read)
   .join('\n');
 

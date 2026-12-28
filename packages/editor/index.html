@@ -78,7 +78,7 @@
     <div id="block-notification" class="hidden" aria-hidden="true">
       <span id="block-message"></span>
     </div>
-    <p class="clang-announce" id="notification-announce" role="status" aria-live="polite"></p>
+    <p class="visually-hidden" id="notification-announce" role="status" aria-live="polite"></p>
 
     <!-- Main Layout: Activity Bar + Workbench -->
     <div class="main-layout">
@@ -395,7 +395,7 @@
           <h3 data-i18n="resetDialog.title">このモードのデータをリセット</h3>
         </div>
         <div class="modal-body">
-          <p class="modal-warning" data-i18n="resetDialog.warning">この操作は取り消せません！</p>
+          <p class="modal-note modal-note-danger"><i class="codicon codicon-warning" aria-hidden="true"></i><span data-i18n="resetDialog.warning">この操作は取り消せません！</span></p>
           <!-- 消えるモード名とタブ数は開くときに差し込む (StaticEventListeners の openResetDialog)。data-mode / data-tab-count は状態契約 -->
           <p id="reset-scope" data-mode="" data-tab-count=""></p>
           <ul class="modal-list">
@@ -416,17 +416,17 @@
 
     <!-- Processing Wait Dialog -->
     <div id="processing-dialog" class="modal-overlay hidden" data-dialog="processing">
-      <div class="modal-dialog modal-info">
+      <div class="modal-dialog">
         <div class="modal-header">
           <i class="codicon codicon-loading codicon-modifier-spin"></i>
           <h3 data-i18n="processingDialog.title">ハッシュチェーン生成中...</h3>
         </div>
         <div class="modal-body">
           <p data-i18n="processingDialog.description">PoSW（Proof of Sequential Work）の計算が完了するまでお待ちください。</p>
-          <div class="processing-progress">
-            <div class="processing-progress-bar" id="processing-progress-bar"></div>
+          <div class="modal-progress">
+            <div class="modal-progress-bar" id="processing-progress-bar"></div>
           </div>
-          <p class="processing-status" id="processing-status" data-i18n="processingDialog.status" data-i18n-params='{"count": 0}'>処理中: 0 件待機中</p>
+          <p class="modal-hint" id="processing-status" data-i18n="processingDialog.status" data-i18n-params='{"count": 0}'>処理中: 0 件待機中</p>
         </div>
         <div class="modal-footer">
           <button class="btn btn-secondary" id="processing-cancel-btn" data-i18n="common.cancel">キャンセル</button>
@@ -440,7 +440,7 @@
     <!-- C Compiler Loading Overlay (#1069: 取得の進み具合と、取得に失敗したときの再試行 / 編集に戻る。中身は ui/components/ClangLoadingOverlay.ts)。
          読み上げは段階が変わったときだけ (#clang-announce)。overlay 全体を live region にすると、取得の量の更新ごとに読み上げる -->
     <div id="clang-loading-overlay" class="modal-overlay hidden" data-dialog="clang-loading">
-      <div class="modal-dialog modal-info clang-loading-dialog">
+      <div class="modal-dialog clang-loading-dialog">
         <div class="modal-header">
           <i class="codicon codicon-loading codicon-modifier-spin clang-icon-busy" aria-hidden="true"></i>
           <i class="codicon codicon-warning clang-icon-failed" aria-hidden="true"></i>
@@ -453,16 +453,16 @@
             <li data-step="load"><i class="codicon codicon-circle-large-outline" aria-hidden="true"></i><span data-i18n="clangDialog.stepLoad">読み込み</span></li>
             <li data-step="check"><i class="codicon codicon-circle-large-outline" aria-hidden="true"></i><span data-i18n="clangDialog.stepCheck">動作確認</span></li>
           </ol>
-          <div class="processing-progress clang-progress-track" id="clang-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="clang-status">
-            <div class="processing-progress-bar clang-progress" id="clang-progress-bar" data-indeterminate="true"></div>
+          <div class="modal-progress clang-progress-track" id="clang-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="clang-status">
+            <div class="modal-progress-bar clang-progress" id="clang-progress-bar" data-indeterminate="true"></div>
           </div>
-          <p class="processing-status" id="clang-status" data-i18n="clangDialog.preparing">実行環境を起動しています...</p>
-          <p class="processing-status clang-bytes" id="clang-bytes"></p>
+          <p class="modal-hint" id="clang-status" data-i18n="clangDialog.preparing">実行環境を起動しています...</p>
+          <p class="modal-hint clang-bytes" id="clang-bytes"></p>
           <div class="clang-failure" id="clang-failure" hidden>
             <p id="clang-failure-reason"></p>
             <p data-i18n="clangDialog.failedHint">入力したコードと記録はそのまま残っています。再試行するか、編集に戻って後で「実行」を押し直してください。</p>
           </div>
-          <p class="clang-announce" id="clang-announce" role="status" aria-live="polite"></p>
+          <p class="visually-hidden" id="clang-announce" role="status" aria-live="polite"></p>
         </div>
         <div class="modal-footer" id="clang-actions" hidden>
           <button type="button" class="btn btn-secondary" data-action="back" data-i18n="clangDialog.back">編集に戻る</button>
@@ -473,43 +473,31 @@
 
     <!-- Human Verification Loading Modal -->
     <div id="verification-loading-modal" class="modal-overlay hidden">
-      <div class="modal-dialog modal-info" id="verification-dialog">
+      <div class="modal-dialog" id="verification-dialog">
         <div class="modal-header">
           <i class="codicon codicon-shield" id="verification-icon"></i>
           <h3 id="verification-title" data-i18n="verification.title">人間検証</h3>
         </div>
         <div class="modal-body">
           <!-- Phase Steps -->
-          <div class="verification-steps">
-            <div class="verification-step" id="step-prepare" data-status="pending">
-              <div class="step-indicator">
-                <i class="codicon codicon-loading codicon-modifier-spin step-icon-loading"></i>
-                <i class="codicon codicon-check step-icon-done"></i>
-                <i class="codicon codicon-circle-large-outline step-icon-pending"></i>
-              </div>
-              <div class="step-content">
-                <span class="step-label" data-i18n="verification.stepPrepare">認証システムの準備</span>
-              </div>
+          <div class="modal-steps">
+            <div class="modal-step" id="step-prepare" data-status="pending">
+              <i class="codicon codicon-loading codicon-modifier-spin step-icon-loading"></i>
+              <i class="codicon codicon-check step-icon-done"></i>
+              <i class="codicon codicon-circle-large-outline step-icon-pending"></i>
+              <span data-i18n="verification.stepPrepare">認証システムの準備</span>
             </div>
-            <div class="verification-step" id="step-challenge" data-status="pending">
-              <div class="step-indicator">
-                <i class="codicon codicon-loading codicon-modifier-spin step-icon-loading"></i>
-                <i class="codicon codicon-check step-icon-done"></i>
-                <i class="codicon codicon-circle-large-outline step-icon-pending"></i>
-              </div>
-              <div class="step-content">
-                <span class="step-label" data-i18n="verification.stepChallenge">人間であることを確認</span>
-              </div>
+            <div class="modal-step" id="step-challenge" data-status="pending">
+              <i class="codicon codicon-loading codicon-modifier-spin step-icon-loading"></i>
+              <i class="codicon codicon-check step-icon-done"></i>
+              <i class="codicon codicon-circle-large-outline step-icon-pending"></i>
+              <span data-i18n="verification.stepChallenge">人間であることを確認</span>
             </div>
-            <div class="verification-step" id="step-verify" data-status="pending">
-              <div class="step-indicator">
-                <i class="codicon codicon-loading codicon-modifier-spin step-icon-loading"></i>
-                <i class="codicon codicon-check step-icon-done"></i>
-                <i class="codicon codicon-circle-large-outline step-icon-pending"></i>
-              </div>
-              <div class="step-content">
-                <span class="step-label" data-i18n="verification.stepVerify">サーバーで検証</span>
-              </div>
+            <div class="modal-step" id="step-verify" data-status="pending">
+              <i class="codicon codicon-loading codicon-modifier-spin step-icon-loading"></i>
+              <i class="codicon codicon-check step-icon-done"></i>
+              <i class="codicon codicon-circle-large-outline step-icon-pending"></i>
+              <span data-i18n="verification.stepVerify">サーバーで検証</span>
             </div>
           </div>
 
@@ -537,12 +525,12 @@
 
     <!-- Terms of Service Modal -->
     <div id="terms-modal" class="modal-overlay hidden" data-dialog="terms">
-      <div class="modal-dialog modal-terms">
+      <div class="modal-dialog modal-wide">
         <div class="modal-header">
           <i class="codicon codicon-law"></i>
           <h3 data-i18n="terms.title">利用規約</h3>
         </div>
-        <div class="modal-body terms-body-scrollable">
+        <div class="modal-body">
           <p class="terms-intro" data-i18n="terms.intro">TypedCodeをご利用いただく前に、以下の内容をご確認ください。</p>
           <p class="terms-scope-note" data-note="scope" data-i18n="scopeNote.text">手元の画面からの書き写しや外部の支援の有無は証明しません。</p>
 
@@ -707,8 +695,8 @@
   </div>
 
   <!-- Duplicate Instance Overlay (shown when app is already running in another tab) -->
-  <div id="duplicate-instance-overlay" class="modal-overlay hidden" data-dialog="duplicate-instance" style="z-index: 100000;">
-    <div class="modal-dialog modal-info">
+  <div id="duplicate-instance-overlay" class="modal-overlay modal-topmost hidden" data-dialog="duplicate-instance">
+    <div class="modal-dialog">
       <div class="modal-header">
         <i class="codicon codicon-multiple-windows"></i>
         <h3 data-i18n="duplicateInstance.title">TypedCode は既に起動中です</h3>
@@ -726,7 +714,7 @@
   </div>
 
   <!-- Boot Failure Overlay (#325): 起動中の例外 (IndexedDB の open 失敗など) で止まったときに出す。データを消す操作は置かない -->
-  <div id="boot-failure-overlay" class="modal-overlay hidden" data-dialog="boot-failure" style="z-index: 100000;">
+  <div id="boot-failure-overlay" class="modal-overlay modal-topmost hidden" data-dialog="boot-failure">
     <div class="modal-dialog modal-danger">
       <div class="modal-header">
         <i class="codicon codicon-warning"></i>
@@ -735,7 +723,7 @@
       <div class="modal-body">
         <p data-i18n="bootFailure.description">起動中にエラーが発生しました。保存済みのデータは消えていません。ページを再読み込みしてください。</p>
         <p class="modal-hint" id="boot-failure-blocked-hint" data-i18n="bootFailure.blockedHint" hidden>別のタブで TypedCode の古いバージョンが開いています。他の TypedCode のタブを閉じてから再読み込みしてください。</p>
-        <details class="boot-failure-detail">
+        <details class="error-details">
           <summary data-i18n="bootFailure.detail">エラーの詳細</summary>
           <pre id="boot-failure-detail-text"></pre>
         </details>
@@ -749,8 +737,8 @@
   </div>
 
   <!-- Storage Low Overlay (#626): 起動時の空き容量の試験で書けなかったときの警告。続行できる (起動は止めない)。説明文は試験の書き込み量を差し込むので main.ts が埋める -->
-  <div id="storage-low-overlay" class="modal-overlay hidden" data-dialog="storage-low" style="z-index: 100000;">
-    <div class="modal-dialog">
+  <div id="storage-low-overlay" class="modal-overlay modal-topmost hidden" data-dialog="storage-low">
+    <div class="modal-dialog modal-warning">
       <div class="modal-header">
         <i class="codicon codicon-server"></i>
         <h3 data-i18n="storageLow.title">ディスクの空き容量が不足している可能性があります</h3>
@@ -771,7 +759,7 @@
   </div>
 
   <!-- Unsupported Browser Overlay (shown for non-Chromium browsers such as Safari and Firefox. #596) -->
-  <div id="unsupported-browser-overlay" class="modal-overlay hidden" data-dialog="unsupported-browser" style="z-index: 100000;">
+  <div id="unsupported-browser-overlay" class="modal-overlay modal-topmost hidden" data-dialog="unsupported-browser">
     <div class="modal-dialog modal-warning">
       <div class="modal-header">
         <i class="codicon codicon-globe"></i>

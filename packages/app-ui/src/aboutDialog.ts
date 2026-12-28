@@ -30,11 +30,6 @@ export interface AboutDialogContent {
 }
 
 export interface AboutDialogBehavior {
-  /**
-   * 開いている間だけ overlay に付けるクラス (検証 Web の `visible`)。渡さなければ、閉じるときに `hidden` を付ける (editor)。
-   * どちらも各アプリの `.modal-overlay` の CSS がフェードに使う
-   */
-  openClassName?: string;
   /** 別のページへ移るだけの項目 (作者・GitHub・ライセンスの一覧) に `data-page-exit` を付ける (editor。SEB の中では CSS が隠す。#1054) */
   markPageExits?: boolean;
   /** 閉じた後に戻すフォーカス先 (`attachDialogA11y` の同名の引数) */
@@ -91,7 +86,7 @@ function valueNodes(value: AboutRow['value']): (Node | string)[] {
 
 /** ダイアログを開く。 */
 export function openAboutDialog(content: AboutDialogContent, behavior: AboutDialogBehavior = {}): void {
-  const { openClassName, markPageExits = false, returnFocusTo } = behavior;
+  const { markPageExits = false, returnFocusTo } = behavior;
 
   const closeBtn = element('button', 'icon-btn modal-close-btn', icon(sharedIcon('close')));
   closeBtn.setAttribute('aria-label', content.closeLabel);
@@ -134,7 +129,6 @@ export function openAboutDialog(content: AboutDialogContent, behavior: AboutDial
     element('div', 'about-dialog-content', header, author, element('div', 'about-info-grid', ...rows), links)
   );
   const overlay = element('div', 'modal-overlay', dialog);
-  if (openClassName) overlay.classList.add(openClassName);
   document.body.appendChild(overlay);
 
   // 閉じる (冪等: どの経路から何度呼ばれても片付けは 1 回)。document の keydown リスナーはここで解放する
@@ -143,8 +137,7 @@ export function openAboutDialog(content: AboutDialogContent, behavior: AboutDial
     if (closed) return;
     closed = true;
     a11y.close();
-    if (openClassName) overlay.classList.remove(openClassName);
-    else overlay.classList.add('hidden');
+    overlay.classList.add('hidden');
     setTimeout(() => overlay.remove(), 200);
   };
   const a11y = attachDialogA11y(dialog, {

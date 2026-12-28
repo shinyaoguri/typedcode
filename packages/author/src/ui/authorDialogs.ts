@@ -53,6 +53,7 @@ async function formDialog(options: FormDialogOptions): Promise<boolean> {
     errorEl.hidden = error === null;
   };
   const buttons: ModalButton[] = [
+    { text: escapeHtml(t('author.dialogs.cancel')), type: 'cancel', action: 'cancel' },
     {
       text: escapeHtml(t('author.dialogs.ok')),
       type: 'primary',
@@ -68,7 +69,6 @@ async function formDialog(options: FormDialogOptions): Promise<boolean> {
         return accepted;
       },
     },
-    { text: escapeHtml(t('author.dialogs.cancel')), type: 'cancel', action: 'cancel' },
   ];
   const closed = showModal({
     title: escapeHtml(options.title),
@@ -277,6 +277,7 @@ export async function confirmDelete(files: readonly DeletableFile[]): Promise<st
     dialogName: 'delete-files',
     className: 'author-dialog',
     buttons: [
+      { text: escapeHtml(t('author.dialogs.cancel')), type: 'cancel', action: 'cancel' },
       {
         text: escapeHtml(t('author.deleteDialog.confirm')),
         type: 'danger',
@@ -290,7 +291,6 @@ export async function confirmDelete(files: readonly DeletableFile[]): Promise<st
           return true;
         },
       },
-      { text: escapeHtml(t('author.dialogs.cancel')), type: 'cancel', action: 'cancel' },
     ],
   });
   // showModal は overlay を同期で body に足す
@@ -325,9 +325,9 @@ export async function chooseImportConflict(paths: readonly string[]): Promise<Im
     dialogName: 'import-conflict',
     className: 'author-dialog',
     buttons: [
+      button('cancel', t('author.dialogs.cancel'), 'cancel'),
       button('replace', t('author.importDialog.replace'), 'danger'),
       button('keep', t('author.importDialog.keep'), 'primary'),
-      button('cancel', t('author.dialogs.cancel'), 'cancel'),
     ],
   });
   return choice;
@@ -352,15 +352,7 @@ export async function chooseConflict(path: string, reason: FolderConflictReason)
     dialogName: 'conflict',
     className: 'author-dialog',
     buttons: [
-      {
-        text: escapeHtml(t('author.dialogs.reload')),
-        type: 'primary',
-        action: 'reload',
-        onClick: () => {
-          choice = 'reload';
-          return true;
-        },
-      },
+      { text: escapeHtml(t('author.dialogs.cancel')), type: 'cancel', action: 'cancel' },
       {
         text: escapeHtml(t('author.dialogs.overwrite')),
         type: 'danger',
@@ -370,7 +362,15 @@ export async function chooseConflict(path: string, reason: FolderConflictReason)
           return true;
         },
       },
-      { text: escapeHtml(t('author.dialogs.cancel')), type: 'cancel', action: 'cancel' },
+      {
+        text: escapeHtml(t('author.dialogs.reload')),
+        type: 'primary',
+        action: 'reload',
+        onClick: () => {
+          choice = 'reload';
+          return true;
+        },
+      },
     ],
   });
   return choice;
@@ -384,7 +384,7 @@ export async function showCopyResult(view: CopyResultView): Promise<void> {
   const closed = showModal({
     title: escapeHtml(t('author.copyProblem.title')),
     icon: view.status === 'copied' ? 'codicon codicon-pass' : 'codicon codicon-warning',
-    variant: view.status === 'copied' ? 'info' : 'danger',
+    variant: view.status === 'copied' ? 'default' : 'danger',
     content: '<div class="author-copy-result"></div>',
     dialogName: 'copy-result',
     className: 'author-dialog',
@@ -436,6 +436,7 @@ export async function confirmDiscard(body: string, confirmText = t('author.dialo
     dialogName: 'unsaved',
     className: 'author-dialog',
     buttons: [
+      { text: escapeHtml(t('author.dialogs.cancel')), type: 'cancel', action: 'cancel' },
       {
         text: escapeHtml(confirmText),
         type: 'danger',
@@ -445,7 +446,6 @@ export async function confirmDiscard(body: string, confirmText = t('author.dialo
           return true;
         },
       },
-      { text: escapeHtml(t('author.dialogs.cancel')), type: 'cancel', action: 'cancel' },
     ],
   });
   return confirmed;

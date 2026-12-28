@@ -221,15 +221,11 @@ export async function showScreenShareErrorDialog(
 
   // HTMLコンテンツを構築
   let content = `
-    <div class="screen-share-error-dialog">
-      <p class="error-description">${description}</p>
-
-      <div class="solutions-section">
-        <h4 aria-level="3">${solutionTitle}</h4>
-        <ul class="solutions-list">
-          ${solutions.map((s) => `<li><i class="codicon codicon-check"></i> ${s}</li>`).join('')}
-        </ul>
-      </div>
+      <p>${description}</p>
+      <p id="screen-share-solutions">${solutionTitle}</p>
+      <ul class="modal-list" aria-labelledby="screen-share-solutions">
+        ${solutions.map((s) => `<li><i class="codicon codicon-check" aria-hidden="true"></i> <span>${s}</span></li>`).join('')}
+      </ul>
   `;
 
   // デバッグ情報（開発者向け）
@@ -241,8 +237,6 @@ export async function showScreenShareErrorDialog(
       </details>
     `;
   }
-
-  content += '</div>';
 
   // 再試行フラグ
   let shouldRetry = false;
@@ -278,7 +272,6 @@ export async function showScreenShareErrorDialog(
     variant: 'danger',
     icon: errorInfo.icon,
     closeOnOverlayClick: !showRetry, // 再試行モードでは外側クリックで閉じない
-    className: 'screen-share-error-modal',
     dialogName: 'screen-share-error',
     buttons,
   });

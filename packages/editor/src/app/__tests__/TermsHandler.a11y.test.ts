@@ -12,7 +12,7 @@ import { showTermsModal } from '../TermsHandler.js';
 
 const HTML = `
   <div id="terms-modal" class="modal-overlay hidden" data-dialog="terms">
-    <div class="modal-dialog modal-terms">
+    <div class="modal-dialog modal-wide">
       <div class="modal-header"><h3>Terms of Service</h3></div>
       <div class="modal-body">
         <details><summary id="first-summary">Logs</summary><p>...</p></details>

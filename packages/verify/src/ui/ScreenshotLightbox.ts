@@ -86,28 +86,29 @@ export class ScreenshotLightbox {
    */
   private createDOM(): HTMLElement {
     const overlay = document.createElement('div');
-    overlay.className = 'lightbox-overlay';
+    overlay.className = 'modal-overlay lightbox-overlay hidden';
     overlay.innerHTML = `
-      <div class="lightbox-container">
-        <h2 class="lightbox-title visually-hidden">${t('lightbox.title')}</h2>
-        <button class="lightbox-close" title="${t('lightbox.close')}" aria-label="${t('lightbox.close')}">
-          <i class="codicon codicon-close" aria-hidden="true"></i>
-        </button>
+      <div class="modal-dialog lightbox-container">
+        <div class="modal-header">
+          <h2 class="lightbox-title">${t('lightbox.title')}</h2>
+          <span class="lightbox-counter" id="lb-counter">1 / 1</span>
+          <button class="icon-btn lightbox-prev" title="${t('lightbox.prev')}" aria-label="${t('lightbox.prev')}">
+            <i class="codicon codicon-chevron-left" aria-hidden="true"></i>
+          </button>
+          <button class="icon-btn lightbox-next" title="${t('lightbox.next')}" aria-label="${t('lightbox.next')}">
+            <i class="codicon codicon-chevron-right" aria-hidden="true"></i>
+          </button>
+          <button class="icon-btn lightbox-close" title="${t('lightbox.close')}" aria-label="${t('lightbox.close')}">
+            <i class="codicon codicon-close" aria-hidden="true"></i>
+          </button>
+        </div>
 
-        <button class="lightbox-nav lightbox-prev" title="${t('lightbox.prev')}" aria-label="${t('lightbox.prev')}">
-          <i class="codicon codicon-chevron-left" aria-hidden="true"></i>
-        </button>
-
-        <div class="lightbox-image-wrapper">
+        <div class="modal-body lightbox-image-wrapper">
           <img class="lightbox-image" src="" alt="${t('lightbox.alt')}">
           <div class="lightbox-loading">
             <i class="codicon codicon-loading codicon-modifier-spin" aria-hidden="true"></i>
           </div>
         </div>
-
-        <button class="lightbox-nav lightbox-next" title="${t('lightbox.next')}" aria-label="${t('lightbox.next')}">
-          <i class="codicon codicon-chevron-right" aria-hidden="true"></i>
-        </button>
 
         <div class="lightbox-info">
           <div class="lightbox-info-row">
@@ -125,9 +126,6 @@ export class ScreenshotLightbox {
           <div class="lightbox-info-row">
             <span class="lightbox-info-label">${t('lightbox.hashVerification')}:</span>
             <span class="lightbox-info-value" id="lb-verified"></span>
-          </div>
-          <div class="lightbox-counter">
-            <span id="lb-counter">1 / 1</span>
           </div>
         </div>
       </div>
@@ -205,7 +203,7 @@ export class ScreenshotLightbox {
     }
 
     this.currentIndex = index;
-    this.overlay.classList.add('active');
+    this.overlay.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
 
     // キーボードイベントを登録
@@ -229,7 +227,7 @@ export class ScreenshotLightbox {
    */
   close(): void {
     if (!this.a11y) return;
-    this.overlay.classList.remove('active');
+    this.overlay.classList.add('hidden');
     document.body.style.overflow = '';
 
     // キーボードイベントを解除

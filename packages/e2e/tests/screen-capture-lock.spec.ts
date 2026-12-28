@@ -33,7 +33,7 @@ test('casual: 画面共有のトラックが止まると screen-capture-lock が
   // 「画面共有なしで継続」(ロック画面の secondary ボタン) → opt-out の確認で抜ける。
   await page.locator('[data-dialog="screen-capture-lock"] .btn-secondary').click();
   await expect.poll(() => app.openDialogs()).toContain('screen-share-optout-confirm');
-  await page.locator('.screen-share-optout-confirm-dialog [data-action="confirm"]').click();
+  await page.locator('[data-dialog="screen-share-optout-confirm"] [data-action="confirm"]').click();
   await expect.poll(() => app.openDialogs()).toEqual([]);
 
   await app.waitForSynced();

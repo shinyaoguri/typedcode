@@ -45,7 +45,6 @@ export async function showProgramSourcesDialog(deps: ProgramSourcesDialogDeps): 
   const closed = showModal({
     title: t('programSources.dialogTitle'),
     icon: 'codicon codicon-layers',
-    variant: 'info',
     className: 'program-sources-dialog',
     dialogName: 'program-sources',
     closeOnOverlayClick: false,

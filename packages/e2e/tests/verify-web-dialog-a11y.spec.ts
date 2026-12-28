@@ -1,9 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
+import { writeFrozenProof } from './helpers/frozenProofs.js';
 import { openScreenshotLightbox, writeScreenshotSubmission } from './helpers/screenshotSubmission.js';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 
 /**
- * 検証 Web の 2 つのダイアログ (スクリーンショットの拡大表示と About) を、実ブラウザでキーボードから使えること (#1340)。
+ * 検証 Web のダイアログ (スクリーンショットの拡大表示・About・一覧から外す確認・フォルダを開けない案内) を、実ブラウザで
+ * キーボードから使えること (#1340・#1563)。
  *
  * 名前付きの dialog として開いてフォーカスが中に入り、Tab / Shift+Tab を繰り返しても背後へ出ず、閉じると開いた所へ戻る。
  * 拡大表示の画像を送るキーも見る。翻訳テキストは読まず、role / aria / フォーカスの位置と、件数の表示だけを読む
@@ -11,7 +13,9 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  */
 
 const ABOUT = '.modal-about[role="dialog"]';
-const LIGHTBOX = '.lightbox-overlay.active [role="dialog"]';
+const LIGHTBOX = '.lightbox-overlay:not(.hidden) [role="dialog"]';
+const UNSUPPORTED = '[data-dialog="folder-unsupported"]:not(.hidden) [role="dialog"]';
+const REMOVE = '[data-dialog="remove-file"]:not(.hidden) [role="dialog"]';
 
 const focusInside = (page: Page, dialog: string): Promise<boolean> =>
   page.evaluate((selector) => document.querySelector(selector)?.contains(document.activeElement) ?? false, dialog);
@@ -76,4 +80,42 @@ test('the enlarged screenshot is a named modal that traps Tab, moves with the ke
   await page.keyboard.press('Escape');
   await expect(page.locator('.lightbox-overlay')).toBeHidden();
   await expect(page.locator('#integrated-chart')).toBeFocused();
+});
+
+test('a browser without the folder API gets a visible notice from the open-folder button (#1563)', async ({ page }) => {
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(window, 'showDirectoryPicker');
+  });
+  await new VerifyWebApp(page).open('fast');
+  await page.locator('#add-folder-btn').click();
+  await expect(page.locator(UNSUPPORTED)).toBeVisible();
+  await expectNamedModalWithFocus(page, UNSUPPORTED);
+  await expectTabTrapped(page, UNSUPPORTED);
+  await page.keyboard.press('Escape');
+  await expect(page.locator(UNSUPPORTED)).toHaveCount(0);
+  await expect(page.locator('#add-folder-btn')).toBeFocused();
+});
+
+test('removing a file asks in a named modal: Escape keeps the file, the delete button removes it (#1563)', async ({
+  page,
+}, testInfo) => {
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  await web.load([writeFrozenProof('casual', testInfo.outputPath('frozen'), 'v2_proof.json')]);
+  await web.readVerdict('v2_proof.json');
+  const remove = page.locator('.file-item-remove').first();
+
+  await page.locator('.file-item').first().hover();
+  await remove.click();
+  await expectNamedModalWithFocus(page, REMOVE);
+  await expect(page.locator(REMOVE)).toContainText('v2_proof.json');
+  await expectTabTrapped(page, REMOVE);
+  await page.keyboard.press('Escape');
+  await expect(page.locator(REMOVE)).toHaveCount(0);
+  await expect(page.locator('.file-item')).toHaveCount(1);
+
+  await page.locator('.file-item').first().hover();
+  await remove.click();
+  await page.locator(`${REMOVE} .btn-danger`).click();
+  await expect(page.locator('.file-item')).toHaveCount(0);
 });
