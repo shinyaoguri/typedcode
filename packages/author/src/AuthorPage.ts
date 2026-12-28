@@ -24,6 +24,7 @@
  */
 
 import * as monaco from 'monaco-editor';
+import { DropdownMenu } from '@typedcode/app-ui/dropdown-menu';
 import { DARK_MONACO_THEME } from '@typedcode/app-ui/monaco-themes';
 import { THIRD_PARTY_LICENSES_URL } from '@typedcode/app-ui/third-party-licenses-path';
 import { escapeHtml } from '@typedcode/shared';
@@ -99,6 +100,7 @@ export type WorkspaceState = 'welcome' | 'opening' | 'open';
 
 export class AuthorPage {
   private readonly root: HTMLElement;
+  private readonly settings = new DropdownMenu('AuthorSettings');
   private readonly store = new FolderHandleStore();
   private workspace: AuthorWorkspace | null = null;
   private unsubscribeWorkspace: (() => void) | null = null;
@@ -871,8 +873,15 @@ export class AuthorPage {
     }
 
     // アプリ設定: テーマ / 言語。
-    this.el('author-theme-toggle').addEventListener('click', () => this.toggleTheme());
-    this.el('author-lang-toggle').addEventListener('click', () => void this.toggleLocale());
+    this.settings.initialize({ buttonId: 'settings-btn', dropdownId: 'settings-dropdown' });
+    this.el('author-theme-toggle').addEventListener('click', () => {
+      this.settings.close();
+      this.toggleTheme();
+    });
+    this.el('author-lang-toggle').addEventListener('click', () => {
+      this.settings.close();
+      void this.toggleLocale();
+    });
   }
 
   private runCommand(command: CommandId): void {
@@ -1088,6 +1097,8 @@ export class AuthorPage {
       const text = escapeHtml(label);
       return `<button type="button" class="activitybar-item" id="${id}" data-action="${action}" aria-pressed="false" ${tip(label, key)} aria-label="${text}"><i class="${icon}" aria-hidden="true"></i></button>`;
     };
+    const menuLink = (href: string, icon: string, label: string): string =>
+      `<a class="dropdown-item" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer"><i class="${icon}" aria-hidden="true"></i> <span>${escapeHtml(label)}</span><i class="codicon codicon-link-external dropdown-external-icon" aria-hidden="true"></i></a>`;
     const layoutButton = (id: string, action: CommandId, icon: string, label: string): string =>
       `<button type="button" class="titlebar-panel-toggle author-layout-toggle" id="${id}" data-action="${action}" aria-pressed="false" ${tip(label, action)} aria-label="${escapeHtml(label)}"><i class="${icon}" aria-hidden="true"></i></button>`;
     return `
@@ -1112,10 +1123,18 @@ export class AuthorPage {
               ${sideButton('author-view-export', 'view-export', 'codicon codicon-package', t('author.export.heading'))}
             </div>
             <div class="activitybar-bottom">
-              <a class="activitybar-item" href="${escapeHtml(`${import.meta.env.VITE_VERIFY_URL}/`)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(t('settings.verifyProof'))}" aria-label="${escapeHtml(t('settings.verifyProof'))}"><i class="codicon codicon-shield" aria-hidden="true"></i></a>
-              <a class="activitybar-item" href="${THIRD_PARTY_LICENSES_URL}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(t('settings.licenses'))}" aria-label="${escapeHtml(t('settings.licenses'))}"><i class="codicon codicon-law" aria-hidden="true"></i></a>
-              <button class="activitybar-item" id="author-lang-toggle" title="${escapeHtml(t('settings.language'))}" aria-label="${escapeHtml(t('settings.language'))}"><i class="codicon codicon-globe" aria-hidden="true"></i></button>
-              <button class="activitybar-item" id="author-theme-toggle" title="${escapeHtml(t('settings.toggleTheme'))}" aria-label="${escapeHtml(t('settings.toggleTheme'))}"><i class="codicon codicon-color-mode" aria-hidden="true"></i></button>
+              <div class="activitybar-menu-container">
+                <button type="button" class="activitybar-item" id="settings-btn" aria-controls="settings-dropdown" title="${escapeHtml(t('settings.title'))}" aria-label="${escapeHtml(t('settings.title'))}"><i class="codicon codicon-settings-gear" aria-hidden="true"></i></button>
+                <!-- 並びは 3 つのアプリで同じ: 設定 / アプリだけの操作 / 外へのリンク / バージョン情報 (#1551) -->
+                <div class="activitybar-dropdown" id="settings-dropdown">
+                  <button type="button" class="dropdown-item" id="author-lang-toggle"><i class="codicon codicon-globe" aria-hidden="true"></i> <span>${escapeHtml(t('settings.language'))}</span> <span class="dropdown-item-value">${escapeHtml(getI18n().getLocaleDisplayName(getI18n().getLocale()))}</span></button>
+                  <button type="button" class="dropdown-item" id="author-theme-toggle"><i class="codicon codicon-color-mode" aria-hidden="true"></i> <span>${escapeHtml(t('settings.toggleTheme'))}</span></button>
+                  <div class="dropdown-divider"></div>
+                  ${menuLink(`${import.meta.env.VITE_VERIFY_URL}/`, 'codicon codicon-shield', t('settings.verifyProof'))}
+                  <div class="dropdown-divider"></div>
+                  ${menuLink(THIRD_PARTY_LICENSES_URL, 'codicon codicon-law', t('settings.licenses'))}
+                </div>
+              </div>
             </div>
           </nav>
 

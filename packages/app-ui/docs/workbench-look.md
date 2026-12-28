@@ -1,6 +1,6 @@
 # packages/app-ui — 画面の見た目の決まり (VS Code に合わせる)
 
-作問画面 (`/author`) と検証 Web の見た目を、**拡張機能を入れた VS Code for the Web** にそろえるための決まり (#1432)。色・枠・寸法を変えるとき、画面に部品を足すときに読む。独自の飾りを足さず、VS Code に同じ役の部品があれば、その場所・色・寸法に合わせる。
+エディタ・作問画面 (`/author`)・検証 Web の見た目を、**拡張機能を入れた VS Code for the Web** にそろえるための決まり (#1432)。エディタは段階を分けて移している途中で、残りは #1550 にある。色・枠・寸法を変えるとき、画面に部品を足すときに読む。独自の飾りを足さず、VS Code に同じ役の部品があれば、その場所・色・寸法に合わせる。
 
 ## 枠の並び
 
@@ -17,6 +17,37 @@
 どのアプリかは、ステータスバーの左端の青い項目 (`.status-remote`) が示す。VS Code がリモートの接続先を出す所で、文言は「TypedCode 作問」「TypedCode 検証」。押せる部品ではない。
 
 VS Code の「問題」パネルに当たる一覧 (教材の誤り・警告) を作問画面に置くときは、**「指摘」と呼ぶ**。作問画面で「問題」は試験の問題を指すので、同じ言葉を使わない。
+
+## 部品
+
+**同じ役の部品は、CSS と振る舞いを `packages/app-ui` に 1 つだけ置き、3 つのアプリが使う** (#1550)。アプリの CSS に同じクラスの見た目を書き直さない。写しを持つと、片方だけが直って見た目がずれる (#1551 の前の検証 Web のバー)。足りない見た目があれば、共通の側に足す。使う画面の無い部品は作らない。
+
+部品を足す・移すときは、CSS、振る舞い、この文書の決まり、アプリどうしを同じ値と比べる E2E (`workbench-look.spec.ts`) を同じ PR で入れる。
+
+### 左端のバーと設定メニュー (#1551)
+
+CSS は [`styles/components/_activitybar.css`](../styles/components/_activitybar.css)、メニューの開閉は [`src/dropdownMenu.ts`](../src/dropdownMenu.ts)。
+
+```html
+<div class="activitybar">
+  <div class="activitybar-top"><!-- ビューのボタン。今出しているものに active -->
+    <button class="activitybar-item active" title="エクスプローラー"><i class="codicon codicon-files" aria-hidden="true"></i></button>
+  </div>
+  <div class="activitybar-bottom"><!-- 歯車だけ -->
+    <div class="activitybar-menu-container">
+      <button class="activitybar-item" id="settings-btn" aria-controls="settings-dropdown" title="設定"><i class="codicon codicon-settings-gear" aria-hidden="true"></i></button>
+      <div class="activitybar-dropdown" id="settings-dropdown"><!-- button か a の .dropdown-item と .dropdown-divider --></div>
+    </div>
+  </div>
+</div>
+```
+
+- **上はビュー、下は歯車 1 つ**。表示言語・テーマ・外へのリンクは、バーに並べずに歯車のメニューへ入れる。項目の間に区切り線は置かない
+- エディタの「証明をダウンロード」と「問題を読み込む」はビューではないが、学生が最後に押す提出の入口なので、バーに残している
+- **`title` を付ける**: ポインタを載せたときの名前の札と、支援技術に伝える名前になる
+- **メニューの並びは 3 つのアプリで同じ**: 設定 (表示言語・テーマ)、アプリだけの操作、外へのリンク、バージョン情報・ライセンス。組の間に `.dropdown-divider` を置く
+- 右端には、選んでいる値 (`.dropdown-item-value`) か、別のタブで開く印 (`.dropdown-external-icon`) だけを置く
+- メニューの寸法と色は、右クリックのメニュー (`_context-menu.css`) と同じ。VS Code のメニューにアイコンは無いが、日本語と英語のどちらの画面でも表示言語の項目を見つけられるように、このメニューには付ける
 
 ## 色
 
@@ -54,11 +85,12 @@ VS Code の「問題」パネルに当たる一覧 (教材の誤り・警告) �
 | 一覧の行 | 高さ 22px。選ばれた行は地の色だけで示す (左の色の線は付けない) |
 | ステータスバー | 高さ 22px、12px |
 | ボタン・入力欄 | 高さ 26px 前後、角丸 4px |
-| 右クリックのメニュー | 項目の高さ 24px。選んでいる項目は `--accent-primary` の地に白い文字 |
+| 左端のバーの項目 | 48px 角。選ばれた項目の左端に 2px の線。フォーカスは内側に 1px の枠 |
+| 右クリックのメニュー・設定メニュー | 項目の高さ 24px。選んでいる項目は `--accent-primary` の地に白い文字 |
 
 ## アイコン
 
-作問画面と検証 Web は、VS Code と同じ [Codicons](https://github.com/microsoft/vscode-codicons) を使う (#1446)。CSS は [`styles/icons/_codicons.css`](../styles/icons/_codicons.css)、一覧は [Codicons の一覧](https://microsoft.github.io/vscode-codicons/dist/codicon.html)。エディタは Font Awesome のまま。
+作問画面と検証 Web、エディタの左端のバーとメニューは、VS Code と同じ [Codicons](https://github.com/microsoft/vscode-codicons) を使う (#1446)。CSS は [`styles/icons/_codicons.css`](../styles/icons/_codicons.css)、一覧は [Codicons の一覧](https://microsoft.github.io/vscode-codicons/dist/codicon.html)。エディタのほかの所は、まだ Font Awesome (#1550 の 2 段目で替える)。
 
 - **大きさは 16px、アクティビティバーとダイアログの見出しは 24px**。違う大きさにする所は、親に `--codicon-size` を付ける (`.親 i { font-size }` は Codicons の指定に負けて効かない)
 - **名前は `codicon codicon-save` のように完全な文字列で書く**。分けて組み立てると、`src/__tests__/codicons.test.ts` が実物の一覧と照合できない
@@ -72,6 +104,7 @@ VS Code の「問題」パネルに当たる一覧 (教材の誤り・警告) �
 | エクスプローラー / 確認・テスト結果 / 書き出し・配布物 | `files` / `beaker` / `package` |
 | アプリの設定 / 試験の設定を開く | `settings-gear` / `settings` |
 | 作問のアプリの印 / 検証のアプリの印・証明のファイル | `edit` / `shield` |
+| 証明のダウンロード / 問題を読み込む / コードの救出 / データのリセット | `download` / `go-to-file` / `save-as` / `discard` |
 | 保存 / すべて保存 / 分割 / ターミナル | `save` / `save-all` / `split-horizontal` / `terminal` |
 | 実行・再生 / 一時停止 / 停止 | `play` / `debug-pause` / `debug-stop` |
 | 足す / 消す / 閉じる・外す / やり直す・再検証 / 元に戻す | `add` / `trash` / `close` / `refresh` / `discard` |
@@ -107,4 +140,4 @@ VS Code の「問題」パネルに当たる一覧 (教材の誤り・警告) �
 
 ## 確かめ方
 
-色・タブの線・左端の項目・アイコンの大きさは `packages/e2e/tests/workbench-look.spec.ts` が明暗の両方で見る (値はテストに書き写してある)。アイコンの名前は `src/__tests__/codicons.test.ts` が見る。見た目は `npm run shots -w @typedcode/e2e` で撮って目で見る。
+色・タブの線・左端の項目・アイコンの大きさは `packages/e2e/tests/workbench-look.spec.ts` が明暗の両方で見る (値はテストに書き写してある)。左端のバーと設定メニューは、3 つのアプリを同じ値と比べる。アイコンの名前は `src/__tests__/codicons.test.ts` が見る。見た目は `npm run shots -w @typedcode/e2e` で撮って目で見る。

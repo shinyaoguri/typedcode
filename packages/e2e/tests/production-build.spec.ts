@@ -77,7 +77,7 @@ import { loadClassPackage, waitDialogOpen } from './helpers/scenario.js';
  * 配布物の作業スペースの深い URL (`/w/class/…`) で記録と TS の実行が動くこと (#646)、試験の作業スペースの URL
  * (`/w/exam/…`) で解錠のゲートまで起動すること (#889)。
  *
- * アイコン (#1413 / #1446): 3 つのアプリとも自分の origin の font で描き、CDN へ要求しないこと。editor は Font Awesome (配信する CSS に
+ * アイコン (#1413 / #1446): 3 つのアプリとも自分の origin の font で描き、CDN へ要求しないこと。editor は Font Awesome と、左端のバーの Codicons (#1551) (配信する CSS に
  * ライセンスのコメントが残る)、検証 Web と作問画面は Codicons で、Font Awesome を配らないこと。
  *
  * 配信中の版 (#1506): 3 つのアプリとも `/version.json` が、画面に埋め込んだ版とコミットを、別の origin から読めてキャッシュされない形で
@@ -384,7 +384,8 @@ for (const { app, dist, kept } of [
 }
 
 /**
- * アイコンは 3 つのアプリとも自分の配信物から読む (#1413)。editor は Font Awesome、検証 Web と作問画面は Codicons (#1446)。
+ * アイコンは 3 つのアプリとも自分の配信物から読む (#1413)。editor は Font Awesome と Codicons (左端のバーとメニュー。#1551)、
+ * 検証 Web と作問画面は Codicons (#1446)。
  * CDN を止めるネットワークでアイコンだけのボタンが空にならないことと、画面を開いたことが CDN に伝わらないことの検査。font は使う
  * 文字が画面にあるときだけ読まれるので、`document.fonts` で loaded になれば、最初の画面のアイコンが自分の origin の font で描けている。
  * CSP の違反 0 件は afterEach が見る。
@@ -418,6 +419,15 @@ test('production build: editor のアイコンは自分の配信物の Font Awes
   expect(urls.filter((url) => url.hostname === 'cdnjs.cloudflare.com').map(String)).toEqual([]);
   const solidOrigins = urls.filter((url) => /fa-solid-900.*\.woff2$/.test(url.pathname)).map((url) => url.origin);
   expect(solidOrigins, urls.join('\n')).toEqual([EDITOR_ORIGIN]);
+});
+
+test('production build: editor の左端のバーのアイコンは自分の配信物の Codicons で描かれる (#1551)', async ({
+  page,
+}) => {
+  const urls = await openAndWaitForIcons(page, `${EDITOR_ORIGIN}/casual`, 'codicon', 'normal');
+  const fonts = urls.filter((url) => /\/codicon[^/]*\.ttf$/.test(url.pathname));
+  expect([...new Set(fonts.map((url) => url.origin))], urls.join('\n')).toEqual([EDITOR_ORIGIN]);
+  await expect(page.locator('#toggle-explorer-btn i')).toHaveCSS('font-family', 'codicon');
 });
 
 test('production build: editor の配信する CSS に Font Awesome Free のライセンスのコメントが残る (#1413)', () => {
@@ -489,8 +499,8 @@ for (const { app, url, openMenu, listed, notListed } of [
     app: 'editor',
     url: '/casual',
     openMenu: openAbout,
-    listed: { ...CODE_RUNNING_APP_LICENSES, '@fortawesome/fontawesome-free': 'SIL OPEN FONT LICENSE' },
-    notListed: ['chart.js', 'vite', 'vitest', '@vscode/codicons'],
+    listed: { ...CODE_RUNNING_APP_LICENSES, ...CODICONS, '@fortawesome/fontawesome-free': 'SIL OPEN FONT LICENSE' },
+    notListed: ['chart.js', 'vite', 'vitest'],
   },
   {
     app: 'verify',
@@ -514,8 +524,8 @@ for (const { app, url, openMenu, listed, notListed } of [
   {
     app: 'author',
     url: `${AUTHOR_ORIGIN}/`,
-    // 作問画面に About は無く、左の縦の列にいつも出ている
-    openMenu: async () => {},
+    // 作問画面に About は無く、設定メニューに出ている
+    openMenu: (page: Page) => page.locator('#settings-btn').click(),
     listed: { ...CODE_RUNNING_APP_LICENSES, ...CODICONS },
     notListed: ['chart.js', 'vite', 'vitest', '@fortawesome/fontawesome-free'],
   },

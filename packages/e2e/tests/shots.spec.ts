@@ -670,6 +670,14 @@ const SHOTS = [
     file: '94-c-compiler-download.png',
     caption: 'エディタ: C の初回実行で、コンパイラの取得が 40% まで進んだところ (#1527。配信はモック)',
   },
+  {
+    file: '95-author-settings-menu.png',
+    caption: '作問画面: 左端のバーの歯車から開く設定メニュー。base には無い (#1551)',
+  },
+  {
+    file: '96-verify-settings-menu.png',
+    caption: '検証 Web: 左端のバーの歯車から開く設定メニュー (#1551)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -1756,6 +1764,20 @@ test.describe('見た目・動きの証跡 @shots', () => {
   // 20 (#796): /author の作業画面。OPFS の教材フォルダを dev フックで開き、本文を左で編集・右でプレビューする
   test('/author の作業画面を撮る @shots', async ({ page }) => {
     await shootAuthorWorkspace(page, '20-author-workspace.png');
+  });
+
+  // 95 / 96 (#1551): 作問画面と検証 Web の設定メニュー (editor は 26)。base の作問画面には歯車が無いので撮らない
+  test('作問画面と検証 Web の設定メニューを撮る @shots', async ({ page }) => {
+    await new VerifyWebApp(page).open('fast');
+    await page.locator('#settings-btn').click();
+    await page.locator('#settings-dropdown').waitFor({ state: 'visible' });
+    await shoot(page, '96-verify-settings-menu.png');
+
+    await openAuthorFolder(page, 'settings-menu', CHECK_PROBLEMS);
+    if ((await page.locator('#settings-btn').count()) === 0) return;
+    await page.locator('#settings-btn').click();
+    await page.locator('#settings-dropdown').waitFor({ state: 'visible' });
+    await shoot(page, '95-author-settings-menu.png');
   });
 
   // 28 / 29 (#797): /author の試験定義のフォームと学生プレビュー

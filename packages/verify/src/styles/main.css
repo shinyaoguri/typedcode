@@ -15,11 +15,11 @@
 
 /* Layout */
 @import "./layout/_app.css";
-@import "./layout/_activitybar.css";
 @import "./layout/_sidebar.css";
 @import "./layout/_workbench.css";
 
 /* Components */
+@import "@typedcode/app-ui/styles/components/_activitybar.css";
 @import "./components/_tabs.css";
 @import "@typedcode/app-ui/styles/components/_statusbar.css";
 @import "./components/_statusbar.css";

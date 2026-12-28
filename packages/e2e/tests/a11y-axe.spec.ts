@@ -10,7 +10,7 @@ import {
   writeFrozenLegacyCasual,
   writeFrozenProof,
 } from './helpers/frozenProofs.js';
-import { waitDialogOpen } from './helpers/scenario.js';
+import { clickSettingsItem, waitDialogOpen } from './helpers/scenario.js';
 import { writeScreenshotSubmission } from './helpers/screenshotSubmission.js';
 import { statusbarStates } from './helpers/statusbarStates.js';
 import { FLOW_SCREENS, TOUR_FLOWS, blockExternalRequests, settle, walkTour } from './helpers/uiTour.js';
@@ -400,8 +400,8 @@ for (const theme of ['light', 'dark'] as const) {
           await expectReadable(page, state, '#author-groups', ['.view-line [class^="mtk"]']);
         };
         await expectComment('opened');
-        await page.locator('#author-theme-toggle').click();
-        await page.locator('#author-theme-toggle').click();
+        await clickSettingsItem(page, 'author-theme-toggle');
+        await clickSettingsItem(page, 'author-theme-toggle');
         await expectComment('switched back');
       });
 

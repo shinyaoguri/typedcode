@@ -17,13 +17,14 @@ editor・`/author`・検証 Web (verify) が共有する、画面まわりの内
 | `src/aboutDialog.ts` | `openAboutDialog` (About の骨組みと閉じ方)・`formatAboutDate`。文言・項目・リンク先はアプリが渡し、見た目はアプリの `.modal-about` の CSS (editor と検証 Web) |
 | `src/tabDragReorder.ts` | `TabDragReorder` (タブのドラッグでの並べ替えとクリックの見分け。並び・選択・描き直しはアプリが関数で渡す。editor と検証 Web) |
 | `src/fileTree.ts` | `FileTree` (ファイルのツリー。role=tree・矢印キーでの移動・フォルダの開閉・描き直しでのフォーカスの保持。項目と選んだときの動作はアプリが渡す。見た目は `styles/components/_file-tree.css`。editor のエクスプローラーと、`/author` の解答例の確認) |
+| `src/dropdownMenu.ts` | `DropdownMenu` (ボタンで開くメニューの開閉・Escape・`aria-expanded`。項目の HTML はアプリが書き、見た目は `styles/components/_activitybar.css`。3 つのアプリの設定メニューと、editor のエクスプローラーの「…」。#1551) |
 | `src/findWidget.ts` | `isInFindWidget` (要素が Monaco の検索・置換の窓の中にあるか)、`isInEditorOverlay` (要素が、コードに重なって出る部品の中にあるか) など |
 | `styles/variables/_colors.css` | 3 つのアプリの色の正本 (VS Code の標準テーマの値。決まりは [docs/workbench-look.md](docs/workbench-look.md)) |
 | `src/icons.ts` | 共有する部品が自分で出すアイコンの組。既定は Font Awesome で、`/author` と検証 Web が起動時に `useCodicons()` を呼んで Codicons に替える |
 | `styles/icons/_font-awesome.css` | editor のアイコン (Font Awesome Free)。CSS の先頭で読み、自分の配信物に含める (CDN からは読まない) |
-| `styles/icons/_codicons.css` | `/author` と検証 Web のアイコン (VS Code の Codicons。#1446)。読み方は同じ。どの意味にどのアイコンを使うかは [docs/workbench-look.md](docs/workbench-look.md#アイコン) |
+| `styles/icons/_codicons.css` | 3 つのアプリのアイコン (VS Code の Codicons。#1446。editor は左端のバーとメニューだけ。#1551)。読み方は同じ。どの意味にどのアイコンを使うかは [docs/workbench-look.md](docs/workbench-look.md#アイコン) |
 | `vite.ts` | `fontAwesomeLicense` (Font Awesome を取り込む editor の Vite 設定が使う。CSS の圧縮で消えるライセンスのコメントを付け直す)、`thirdPartyLicenses` (配信物に入る外部のソフトウェアのライセンスの一覧 `third-party-licenses.txt` を出す。#1415) |
-| `styles/` のほか | editor と `/author` が共有する CSS 部品 (`_statusbar` は検証 Web も使う。`layout/_titlebar`・`layout/_main`・`components/_activitybar`・`_statusbar`・`_tabs`・`_markdown`・`_modals`・`_problem-panel`・`_external-text-drop`・`_beta-notice`・`_file-tree`) |
+| `styles/` のほか | editor と `/author` が共有する CSS 部品 (`_activitybar` と `_statusbar` は検証 Web も使う。`layout/_titlebar`・`layout/_main`・`components/_activitybar`・`_statusbar`・`_tabs`・`_markdown`・`_modals`・`_problem-panel`・`_external-text-drop`・`_beta-notice`・`_file-tree`) |
 
 ## 使い方
 

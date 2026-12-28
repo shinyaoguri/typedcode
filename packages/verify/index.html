@@ -37,27 +37,25 @@
         </div>
         <div class="activitybar-bottom">
           <div class="activitybar-menu-container">
-            <button class="activitybar-item" id="settings-btn" data-i18n-title="activityBar.settings">
+            <button class="activitybar-item" id="settings-btn" aria-controls="settings-dropdown" data-i18n-title="activityBar.settings">
               <i class="codicon codicon-settings-gear" aria-hidden="true"></i>
             </button>
+            <!-- 並びは 3 つのアプリで同じ: 設定 / アプリだけの操作 / 外へのリンク / バージョン情報 (#1551) -->
             <div class="activitybar-dropdown" id="settings-dropdown">
               <button class="dropdown-item" id="language-toggle-btn">
                 <i class="codicon codicon-globe" aria-hidden="true"></i>
                 <span data-i18n="settings.language">言語</span>
-                <span class="dropdown-language-label" id="current-language-label"></span>
+                <span class="dropdown-item-value" id="current-language-label"></span>
               </button>
               <button class="dropdown-item" id="theme-toggle-btn">
                 <i class="codicon codicon-color-mode" aria-hidden="true"></i>
-                <span data-i18n="activityBar.themeToggle">テーマ切替</span>
+                <span data-i18n="activityBar.themeToggle">テーマを切り替え</span>
               </button>
+              <div class="dropdown-divider"></div>
               <button class="dropdown-item" id="verify-mode-btn">
                 <i class="codicon codicon-dashboard" aria-hidden="true"></i>
                 <span data-i18n="settings.verifyMode">検証モード</span>
-                <span class="dropdown-language-label" id="current-verify-mode-label">full</span>
-              </button>
-              <button class="dropdown-item" id="about-btn">
-                <i class="codicon codicon-info" aria-hidden="true"></i>
-                <span data-i18n="settings.about">バージョン情報</span>
+                <span class="dropdown-item-value" id="current-verify-mode-label">full</span>
               </button>
               <div class="dropdown-divider"></div>
               <a class="dropdown-item" href="%VITE_EDITOR_URL%/" target="_blank">
@@ -70,6 +68,11 @@
                 <span data-i18n="activityBar.github">GitHub</span>
                 <i class="codicon codicon-link-external dropdown-external-icon" aria-hidden="true"></i>
               </a>
+              <div class="dropdown-divider"></div>
+              <button class="dropdown-item" id="about-btn">
+                <i class="codicon codicon-info" aria-hidden="true"></i>
+                <span data-i18n="settings.about">バージョン情報</span>
+              </button>
             </div>
           </div>
         </div>

@@ -49,3 +49,34 @@ describe('#verify-mode-btn data-verify-mode (#1074)', () => {
     expect(onVerifyModeChange.mock.calls.map(([mode]) => mode)).toEqual(exposed);
   });
 });
+
+describe('the parts shared with the other apps (#1551)', () => {
+  const settings = () => document.getElementById('settings-btn')!;
+  const press = (key: string) => settings().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+
+  it('reports the settings menu as open and closes it on Escape', () => {
+    mountActivityBar('fast');
+    expect(settings().getAttribute('aria-expanded')).toBe('false');
+
+    settings().click();
+    expect(settings().getAttribute('aria-expanded')).toBe('true');
+
+    press('Escape');
+    expect(settings().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('keeps the menu open while the mode is cycled', () => {
+    mountActivityBar('fast');
+    settings().click();
+    modeButton().click();
+    expect(settings().getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('reports whether the explorer is shown', () => {
+    mountActivityBar('fast');
+    const explorer = document.getElementById('explorer-toggle-btn')!;
+    expect(explorer.getAttribute('aria-expanded')).toBe('true');
+    explorer.click();
+    expect(explorer.getAttribute('aria-expanded')).toBe('false');
+  });
+});

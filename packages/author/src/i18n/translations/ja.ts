@@ -13,6 +13,7 @@ export const ja: TranslationKeys = {
   },
 
   settings: {
+    title: '設定',
     verifyProof: '証明を検証',
     licenses: 'オープンソースライセンス',
     toggleTheme: 'テーマを切り替え',

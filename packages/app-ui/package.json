@@ -17,6 +17,7 @@
     "./tab-drag-reorder": "./src/tabDragReorder.ts",
     "./file-tree": "./src/fileTree.ts",
     "./context-menu": "./src/contextMenu.ts",
+    "./dropdown-menu": "./src/dropdownMenu.ts",
     "./third-party-licenses-path": "./src/thirdPartyLicensesPath.ts",
     "./styles/*": "./styles/*"
   },

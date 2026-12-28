@@ -8,7 +8,7 @@
 
 import type { AppContext } from '../core/AppContext.js';
 import { t } from '../i18n/index.js';
-import { DropdownMenu } from '../ui/components/DropdownMenu.js';
+import { DropdownMenu } from '@typedcode/app-ui/dropdown-menu';
 import { handleTemplateImport } from './AppHelpers.js';
 import { type ClosedTabsButtonDeps, setupClosedTabsButton } from './closedTabs.js';
 import { createUntitledFile } from './newFile.js';

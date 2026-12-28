@@ -18,7 +18,7 @@ vi.mock('../../utils/StorageClearHelper.js', () => ({
 vi.mock('../AppHelpers.js', () => ({ showNotification: vi.fn() }));
 
 const { setupResetDialog } = await import('../resetDialog.js');
-const { DropdownMenu } = await import('../../ui/components/DropdownMenu.js');
+const { DropdownMenu } = await import('@typedcode/app-ui/dropdown-menu');
 
 const HTML = `
   <button id="settings-btn" aria-controls="settings-dropdown">settings</button>

@@ -1,6 +1,7 @@
 /**
  * DropdownMenu - ボタンで開閉するドロップダウンメニューの管理
- * Activity Bar の設定メニューと、エクスプローラーの「…」(#1513) が 1 つずつ使う
+ * 3 つのアプリの、左端のバーの設定メニュー (#1551) と、editor のエクスプローラーの「…」(#1513) が 1 つずつ使う。
+ * 見た目は `styles/components/_activitybar.css` の `.activitybar-dropdown`
  */
 
 export interface DropdownMenuOptions {

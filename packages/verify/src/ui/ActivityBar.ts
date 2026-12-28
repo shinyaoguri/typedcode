@@ -2,14 +2,14 @@
  * Activity Bar - Left icon bar with the settings menu
  */
 
+import { DropdownMenu } from '@typedcode/app-ui/dropdown-menu';
 import { getI18n } from '../i18n/index.js';
 import type { VerificationMode } from '../types';
 
 const VERIFY_MODE_CYCLE: VerificationMode[] = ['fast', 'audit', 'full'];
 
 export class ActivityBar {
-  private settingsBtn: HTMLElement;
-  private settingsDropdown: HTMLElement;
+  private readonly settings = new DropdownMenu('ActivityBar');
   private themeToggleBtn: HTMLElement;
   private languageToggleBtn: HTMLElement | null;
   private aboutBtn: HTMLElement | null;
@@ -41,8 +41,6 @@ export class ActivityBar {
     this.onVerifyModeChange = callbacks.onVerifyModeChange ?? (() => {});
     this.verifyMode = callbacks.initialVerifyMode ?? 'full';
 
-    this.settingsBtn = document.getElementById('settings-btn')!;
-    this.settingsDropdown = document.getElementById('settings-dropdown')!;
     this.themeToggleBtn = document.getElementById('theme-toggle-btn')!;
     this.languageToggleBtn = document.getElementById('language-toggle-btn');
     this.aboutBtn = document.getElementById('about-btn');
@@ -54,26 +52,23 @@ export class ActivityBar {
     // 現在の言語ラベルを更新
     this.updateLanguageLabel();
 
+    this.updateExplorerState();
     this.setupEventListeners();
   }
 
   private setupEventListeners(): void {
-    // Settings menu toggle
-    this.settingsBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.settingsDropdown.classList.toggle('visible');
-    });
+    this.settings.initialize({ buttonId: 'settings-btn', dropdownId: 'settings-dropdown' });
 
     // Theme toggle button
     this.themeToggleBtn.addEventListener('click', () => {
-      this.closeSettings();
+      this.settings.close();
       this.onThemeToggle();
     });
 
     // Language toggle button
     if (this.languageToggleBtn) {
       this.languageToggleBtn.addEventListener('click', () => {
-        this.closeSettings();
+        this.settings.close();
         this.onLanguageToggle();
       });
     }
@@ -81,21 +76,17 @@ export class ActivityBar {
     // About button
     if (this.aboutBtn) {
       this.aboutBtn.addEventListener('click', () => {
-        this.closeSettings();
+        this.settings.close();
         this.onAbout();
       });
     }
 
     // Explorer toggle button
-    this.explorerToggleBtn.addEventListener('click', () => {
-      this.closeSettings();
-      this.toggleExplorer();
-    });
+    this.explorerToggleBtn.addEventListener('click', () => this.toggleExplorer());
 
     // Verify mode toggle (rotate fast → audit → full → fast)
     if (this.verifyModeBtn) {
-      this.verifyModeBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
+      this.verifyModeBtn.addEventListener('click', () => {
         const currentIdx = VERIFY_MODE_CYCLE.indexOf(this.verifyMode);
         const nextIdx = (currentIdx + 1) % VERIFY_MODE_CYCLE.length;
         this.verifyMode = VERIFY_MODE_CYCLE[nextIdx]!;
@@ -103,18 +94,6 @@ export class ActivityBar {
         this.onVerifyModeChange(this.verifyMode);
       });
     }
-
-    // Close the menu when clicking outside
-    document.addEventListener('click', () => {
-      this.closeSettings();
-    });
-
-    // Prevent clicks in the menu from closing it
-    this.settingsDropdown.addEventListener('click', (e) => e.stopPropagation());
-  }
-
-  private closeSettings(): void {
-    this.settingsDropdown.classList.remove('visible');
   }
 
   /**
@@ -131,6 +110,7 @@ export class ActivityBar {
    */
   private updateExplorerState(): void {
     this.explorerToggleBtn.classList.toggle('active', this.explorerVisible);
+    this.explorerToggleBtn.setAttribute('aria-expanded', String(this.explorerVisible));
   }
 
   /**

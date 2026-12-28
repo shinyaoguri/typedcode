@@ -100,7 +100,7 @@ import { ProofStatusDisplay } from './ui/components/ProofStatusDisplay.js';
 import { CursorTracker } from './editor/CursorTracker.js';
 import { FindReplaceTracker } from './tracking/FindReplaceTracker.js';
 import { EditorController } from './editor/EditorController.js';
-import { DropdownMenu } from './ui/components/DropdownMenu.js';
+import { DropdownMenu } from '@typedcode/app-ui/dropdown-menu';
 import { TerminalPanel } from './ui/components/TerminalPanel.js';
 import { RunArgsButton } from './ui/components/RunArgsButton.js';
 import type { ClassProblems } from './services/classMaterials.js';
@@ -794,20 +794,10 @@ function initializeTerminal(): void {
 
   const themeToggleBtn = document.getElementById('theme-toggle-btn');
   if (themeToggleBtn) {
-    const updateThemeIcon = (): void => {
-      const icon = themeToggleBtn.querySelector('i');
-      if (icon) {
-        icon.className = ctx.themeManager.isLight() ? 'fas fa-sun' : 'fas fa-moon';
-      }
-    };
-
     themeToggleBtn.addEventListener('click', () => {
       ctx.themeManager.toggle();
-      updateThemeIcon();
       ctx.settingsDropdown.close();
     });
-
-    updateThemeIcon();
   }
 
   // 言語切り替えボタン

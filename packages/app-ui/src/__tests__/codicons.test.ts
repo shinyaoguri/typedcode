@@ -1,6 +1,6 @@
 /**
- * 作問画面と検証 Web のアイコンの名前 (#1446)。Codicons に無い名前や、読み込んでいない Font Awesome のクラスは、画面では
- * 空白になるだけで気づきにくいので、2 つのアプリと app-ui が書いている名前を、入れた版の実物と照合する。
+ * 3 つのアプリが書く Codicons の名前 (#1446 / #1551)。Codicons に無い名前や、読み込んでいない Font Awesome のクラスは、画面では
+ * 空白になるだけで気づきにくいので、3 つのアプリと app-ui が書いている名前を、入れた版の実物と照合する。
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -23,7 +23,7 @@ function sources(app: string): { file: string; text: string }[] {
 }
 
 const APPS = [...sources('author'), ...sources('verify')];
-const ALL = [...APPS, ...sources('app-ui')];
+const ALL = [...APPS, ...sources('editor'), ...sources('app-ui')];
 
 const find = (files: typeof ALL, pattern: RegExp): string[] =>
   files.flatMap(({ file, text }) => [...text.matchAll(pattern)].map((match) => `${file}: ${match[1] ?? match[0]}`));
@@ -39,7 +39,7 @@ const codicons = new Map(
 /** アイコンの名前ではないもの: 回す印のクラスと、CSS がその動きを指す名前 */
 const NOT_ICONS = new Set(['modifier-spin', 'spin']);
 
-it('every codicon name written in the author app, the verify app and the shared parts exists in the installed codicons', () => {
+it('every codicon name written in the three apps and the shared parts exists in the installed codicons', () => {
   const used = find(ALL, /(?<!--)codicon-([a-z0-9-]*)/g);
   expect(used.length).toBeGreaterThan(100);
   // 名前を継ぎ足して組み立てると、途中までの名前 (`codicon-` や `codicon-arrow-`) がここで落ちる
@@ -59,8 +59,8 @@ it('the author app and the verify app name no Font Awesome class', () => {
   expect(find(APPS, /(?<![\w-])(?:fas|fab|fa-[a-z][\w-]*)\b|font-?awesome/gi)).toEqual([]);
 });
 
-// /author では Monaco が同じ font-family 名 `codicon` で自分の font を宣言し、後に宣言した方が使われる
-it('every icon the author app and the shared parts use is the same character in the font that Monaco brings', () => {
+// /author と editor では Monaco が同じ font-family 名 `codicon` で自分の font を宣言し、後に宣言した方が使われる
+it('every icon the author app, the editor and the shared parts use is the same character in the font that Monaco brings', () => {
   const library = require.resolve('monaco-editor/base/common/codiconsLibrary');
   const monaco = new Map(
     [...readFileSync(library, 'utf8').matchAll(/register\(['"]([a-z0-9-]+)['"], (0x[0-9a-f]+|\d+)\)/g)].map((match) => [

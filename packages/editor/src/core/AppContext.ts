@@ -37,7 +37,7 @@ import type { IdleTimeoutManager } from '../tracking/IdleTimeoutManager.js';
 // UI Components
 import type { ProcessingDialog } from '../ui/components/ProcessingDialog.js';
 import type { ProofStatusDisplay } from '../ui/components/ProofStatusDisplay.js';
-import type { DropdownMenu } from '../ui/components/DropdownMenu.js';
+import type { DropdownMenu } from '@typedcode/app-ui/dropdown-menu';
 import type { TerminalPanel } from '../ui/components/TerminalPanel.js';
 import type { ClassRunFiles } from '../execution/ClassRunFiles.js';
 import type { ProgramSourcesButton } from '../ui/components/ProgramSourcesButton.js';
