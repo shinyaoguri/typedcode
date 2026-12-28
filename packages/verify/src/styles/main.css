@@ -14,6 +14,7 @@
 @import "./base/_reset.css";
 
 /* Layout */
+@import "@typedcode/app-ui/styles/layout/_main.css";
 @import "./layout/_app.css";
 @import "./layout/_sidebar.css";
 @import "./layout/_workbench.css";

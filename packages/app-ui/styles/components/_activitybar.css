@@ -175,3 +175,23 @@
   margin: 4px 0;
   border-top: 1px solid var(--border-input);
 }
+
+/* 狭い画面では、書く所と読む所に幅を譲る */
+@media (max-width: 768px) {
+  .activitybar {
+    width: 40px;
+  }
+
+  .activitybar-item {
+    --codicon-size: 20px;
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/* 指で使う幅では、名前の札が画面を覆う */
+@media (max-width: 480px) {
+  .activitybar-item::after {
+    display: none;
+  }
+}

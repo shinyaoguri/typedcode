@@ -5,16 +5,6 @@
     display: none;
   }
 
-  .activitybar {
-    width: 40px;
-  }
-
-  .activitybar-item {
-    --codicon-size: 20px;
-    width: 40px;
-    height: 40px;
-  }
-
   /* 狭い画面では、エディタの幅を取らずに重ねる。コピーのボタン (1000) より上、左のバーのメニューより下 */
   .main-layout {
     position: relative;
@@ -45,10 +35,6 @@
 }
 
 @media (max-width: 480px) {
-  .activitybar-item::after {
-    display: none;
-  }
-
   .statusbar .status-item span:not(#cursor-line):not(#cursor-col):not(#clock-time),
   .statusbar .status-remote:not(.mode-badge) > span {
     display: none;

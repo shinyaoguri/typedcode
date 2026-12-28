@@ -804,6 +804,46 @@ for (const mode of ['casual', 'class', 'assignment', 'exam'] as const) {
   });
 }
 
+test('editor, /author and verify: the activity bar takes the same width on a narrow screen (#1570)', async ({
+  page,
+}) => {
+  const widths = [1280, 768, 480];
+  const read = async () => {
+    const sizes = [];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 800 });
+      await settle(page);
+      sizes.push(
+        await page.locator('.activitybar').evaluate((bar) => {
+          const items = [...bar.querySelectorAll('.activitybar-item')].filter((el) => el.getClientRects().length > 0);
+          const each = (read: (el: Element) => string) => [...new Set(items.map(read))].join(' / ');
+          return {
+            bar: getComputedStyle(bar).width,
+            items: each((el) => `${el.getBoundingClientRect().width}x${el.getBoundingClientRect().height}`),
+            icons: each((el) => getComputedStyle(el.querySelector('i') as Element).fontSize),
+            labels: each((el) => (getComputedStyle(el, '::after').display === 'none' ? 'off' : 'on')),
+          };
+        })
+      );
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    return sizes;
+  };
+  const narrow = { bar: '40px', items: '40x40', icons: '20px' };
+  const expected = [
+    { bar: '48px', items: '48x48', icons: '24px', labels: 'on' },
+    { ...narrow, labels: 'on' },
+    { ...narrow, labels: 'off' },
+  ];
+
+  await new EditorApp(page).openCasualFresh();
+  expect.soft(await read(), 'editor').toEqual(expected);
+  await openAuthorFolder(page, 'narrow-bar', TWO_PROBLEMS);
+  expect.soft(await read(), '/author').toEqual(expected);
+  await new VerifyWebApp(page).open('fast');
+  expect.soft(await read(), 'verify').toEqual(expected);
+});
+
 test('editor: the clock keeps running and stays readable on a narrow screen (#1554)', async ({ page }) => {
   await new EditorApp(page).openCasualFresh();
   await expect(page.locator('#statusbar-clock')).toHaveText(/^\s*\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\s*$/);
