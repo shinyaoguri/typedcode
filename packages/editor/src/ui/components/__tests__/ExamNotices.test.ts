@@ -41,7 +41,7 @@ describe('which notices are shown', () => {
     shown.setDeviations([REFUSED, INSERTED, SEB]);
     shown.setSaved('failed');
     expect(banners()).toEqual(['save-failed', 'seb-outside', 'external-text-inserted', 'external-text-refused']);
-    expect(document.querySelector('#app > [data-banner="save-failed"]:first-child')).not.toBeNull();
+    expect(document.getElementById('notice-bar')!.dataset.top).toBe('save-failed');
   });
 
   it('removes a notice once its reason is gone', () => {
@@ -107,12 +107,15 @@ describe('what a notice offers', () => {
     shown.setSaved('failed');
     press('save-failed', 'rescue');
     expect(onRescue).toHaveBeenCalledOnce();
+    // 一覧を開かなくても、帯から始められる
+    document.getElementById('notice-bar-action')!.click();
+    expect(onRescue).toHaveBeenCalledTimes(2);
   });
 
   it('says that it is still going on after a recheck, and nothing when it is not', () => {
     const onRecheck = vi.fn(() => false);
     notices({ onRecheck }).setDeviations([REFUSED]);
-    const result = inBanner('external-text-refused', '.standing-notice-result')!;
+    const result = inBanner('external-text-refused', '.notice-result')!;
     press('external-text-refused', 'recheck');
     expect(onRecheck).toHaveBeenCalledWith('external-text-refused');
     expect(result.textContent).toBe('');

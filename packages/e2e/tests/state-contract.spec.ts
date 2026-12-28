@@ -208,51 +208,36 @@ test('casual: タブの切替と改名の後で、document.title がアクティ
 });
 
 /**
- * 通知はタブの並びに重なり、長い文なら数秒出る。出ている間も、その下のタブを押して切り替えられる (#1229)。
- * 通知とタブが重なる所を座標で押す (要素を指定した click は、通知が消えるまで待ってしまう)。
+ * 通知は右下に出て、長い文なら数秒残る。出ている間も、その下を押せばエディタに届く (#1229 / #1559)。
+ * 通知の真ん中を座標で押す (要素を指定した click は、通知が消えるまで待ってしまう)。
  */
-test('casual: 通知が出ている間も、その下にあるタブを押すと切り替わる (#1229)', async ({ page }) => {
+test('casual: 通知は帯・タブ・ステータスバーに重ならず、出ている間もその下のエディタを押せる (#1229 / #1559)', async ({
+  page,
+}) => {
   const app = new EditorApp(page);
   await app.openCasualFresh();
   const notification = page.locator('#block-notification');
-  /** 通知にいちばん広く隠れているタブと、重なりの真ん中の座標。重なるタブが無ければ null */
-  const tabUnderNotification = () =>
-    page.evaluate(() => {
-      const box = document.getElementById('block-notification')!.getBoundingClientRect();
-      const overlaps = [...document.querySelectorAll<HTMLElement>('#editor-tabs .editor-tab')].map((tab) => {
-        const rect = tab.getBoundingClientRect();
-        const [left, right] = [Math.max(box.left, rect.left), Math.min(box.right, rect.right)];
-        const [top, bottom] = [Math.max(box.top, rect.top), Math.min(box.bottom, rect.bottom)];
-        const area = Math.max(0, right - left) * Math.max(0, bottom - top);
-        return { id: tab.dataset.tabId!, area, x: (left + right) / 2, y: (top + bottom) / 2 };
-      });
-      const widest = overlaps.sort((a, b) => b.area - a.area)[0];
-      return widest && widest.area > 0 ? widest : null;
-    });
-
-  // 通知は画面の横の真ん中に出るので、タブの並びがそこを越えるまで足す
-  for (let i = 0; i < 5; i++) await app.addTab();
-  // タブを足した通知は、タブが増えた後に出る。次の通知を上書きしないよう、消えるまで待つ
+  // タブを作った通知が消えてから、新しく選べない言語を断る通知 (3 秒ほど出る) を出す
   await expect(notification).toHaveClass(/hidden/);
-  // 新しく選べない言語を断る通知 (3 秒ほど出る)
-  await page.locator('#language-selector').evaluate((el: HTMLSelectElement) => {
+  const selector = page.locator('#language-selector');
+  await selector.evaluate((el: HTMLSelectElement) => {
     el.value = 'html';
     el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.focus();
   });
   await expect(notification).toHaveAttribute('data-notice', 'language-not-allowed');
-  // 上から滑り込む間は位置が動く
+  // 滑り込む間は位置が動く
   await notification.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
-  const target = await tabUnderNotification();
-  expect(target, 'a tab lies under the notification').not.toBeNull();
-  const activeBefore = (await app.tabs()).find((tab) => tab.active)!.id;
-  expect(target!.id).not.toBe(activeBefore);
+  const box = (await notification.boundingBox())!;
+  for (const part of ['#notice-bar', '#editor-tabs', '.statusbar']) {
+    const other = (await page.locator(part).boundingBox())!;
+    const apart = box.y >= other.y + other.height || box.y + box.height <= other.y;
+    expect.soft(apart, `${part} is not under the notification`).toBe(true);
+  }
 
-  await page.mouse.click(target!.x, target!.y);
-
-  await expect(page.locator(`#editor-tabs .editor-tab[data-tab-id="${target!.id}"]`)).toHaveAttribute(
-    'data-active',
-    'true'
-  );
+  await expect(selector).toBeFocused();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest('.monaco-editor') !== null)).toBe(true);
   // 押したのは通知が消えた後ではない
   await expect(notification).toBeVisible();
 });

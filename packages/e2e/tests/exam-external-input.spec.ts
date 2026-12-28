@@ -8,6 +8,7 @@ import { centerOf, DROP_TARGET, externalTextDrag } from './helpers/externalTextD
 import { FindWidget } from './helpers/findWidget.js';
 import { dropFileOnWorkbench } from './helpers/scenario.js';
 import { loseSavedExamPackage, sealExam, START_TOKEN, type SealedExam } from './helpers/sealedExam.js';
+import { expectOnBar } from './helpers/noticeBar.js';
 import { runVerifyCliWithResult } from './helpers/verifyCli.js';
 
 /**
@@ -309,7 +310,7 @@ test('保存した問題パッケージを読めずに再開しても、編集�
 
   await reloadExam(app);
   await expect(page.locator('html')).toHaveAttribute('data-external-text', 'unknown');
-  await expect(unknownNotice(page)).toBeVisible();
+  await expectOnBar(page, 'input-conditions-unknown');
   await expect(unknownNotice(page).locator('button, a')).toHaveCount(0);
 
   // 拒まずに受け付けて、記録に残す
@@ -325,5 +326,5 @@ test('保存した問題パッケージを読めずに再開しても、編集�
 
   const { events } = await exportExam(app, exam);
   expect(events.filter((e) => e.type === 'externalInput').map((e) => e.data)).toEqual([OUTSIDE]);
-  await expect(unknownNotice(page)).toBeVisible();
+  await expectOnBar(page, 'input-conditions-unknown');
 });

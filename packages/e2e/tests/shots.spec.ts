@@ -1268,6 +1268,9 @@ async function shootExamConsultation(page: Page, file: ShotFile): Promise<void> 
   // 帯の無い版 (base) でも、同じ操作の後の画面を撮る
   try {
     const notice = page.locator('[data-banner="external-text-refused"]');
+    // 帯が 1 行になった版 (#1559) では、操作は一覧の中にある
+    const list = page.locator('#notice-list-toggle');
+    if ((await list.count()) > 0) await list.click();
     await notice.locator('[data-action="details"]').click({ timeout: 10_000 });
     // 時刻は撮るたびに変わるので、決まった値にする
     await notice.locator('pre').evaluate((pre) => {

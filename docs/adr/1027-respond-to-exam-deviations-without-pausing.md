@@ -105,3 +105,14 @@
 - [#1027](https://github.com/shinyaoguri/typedcode/issues/1027)、[#1017](https://github.com/shinyaoguri/typedcode/issues/1017)、[#1024](https://github.com/shinyaoguri/typedcode/issues/1024)、[#1021](https://github.com/shinyaoguri/typedcode/issues/1021)
 - [ADR-0008](0008-exam-fullscreen-request-not-enforce.md)、[ADR-0011](0011-course-modes-and-path-routing.md)、[ADR-0013](0013-exam-schedule-advisory-keep-manifest-format.md)、[ADR-0042](0042-rescue-code-before-proof.md)、[ADR-0043](0043-acceptance-policy-separated-from-integrity.md)、[ADR-1017](1017-signed-exam-input-conditions.md)、[ADR-1024](1024-check-exam-environment-before-unlock.md)
 - `packages/editor/src/ui/components/SebOutsideNotice.ts`、`packages/editor/src/export/RescueExporter.ts`、`packages/editor/src/ui/dialogs/SessionRecoveryDialog.ts`
+
+## 追記: 画面での出し方 (2026-12-28、[#1559](https://github.com/shinyaoguri/typedcode/issues/1559))
+
+決定 1 の「画面の端に常時の警告」は、理由ごとに帯を 1 本ずつ積む形で作った。理由が重なると帯が 4 本以上になり、短い通知がその上に重なって文とボタンを隠した。3 つの段階・出す条件・記録は変えずに、出し方だけを次のように改める。
+
+- 画面の上端の帯は 1 本だけにし、いちばん大事な 1 件を短い文で出す。順は、保存の失敗・SEB の外・入った外部の文字列・続けて拒まれた貼り付け・確かめられない入力条件・フルスクリーンの外 (ADR-0008)・画面共有なし
+- 残りは帯の右端の件数にまとめ、押すと一覧が開く。決定 2 の文言と操作は、この一覧の中に出す。帯の短い文は、これを縮めたもの
+- 保存の失敗だけは、一覧を開かずに帯から救出を始められる。拒まれた貼り付けなど閉じられるものと、フルスクリーン・画面共有の操作も、帯に出ているときは帯から押せる
+- 「案内」の短い通知は右下に出し、帯と重ねない
+
+引き換えに、2 件目からは件数だけがいつも見える。離れて見る監督者に読めるのは、いちばん大事な 1 件になる。監督者につなぐ理由 (保存の失敗・SEB の外・外部の文字列) を順の前に置いたのはこのため。

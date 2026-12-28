@@ -74,12 +74,6 @@
   </div>
 
   <div id="app">
-    <!-- Fullscreen Warning Banner (Exam Mode, ADR-0008) — 非フルスクリーン時のみ表示 -->
-    <section id="fullscreen-warning-banner" aria-labelledby="fullscreen-warning-text">
-      <span class="fullscreen-warning-text" id="fullscreen-warning-text" data-i18n="exam.fullscreenWarning">You are outside fullscreen.</span>
-      <button id="enter-fullscreen-btn" class="btn btn-on-strip" data-i18n="exam.enterFullscreen">Enter fullscreen</button>
-    </section>
-
     <!-- Block Notification。隠れている間はアクセシビリティツリーから外れるので、読み上げは、いつもツリーにある #notification-announce が担う (#1232) -->
     <div id="block-notification" class="hidden" aria-hidden="true">
       <span id="block-message"></span>

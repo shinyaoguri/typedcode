@@ -2,6 +2,7 @@ import { devices, expect, test, type Locator, type Page } from '@playwright/test
 import { EditorApp, installTermsAccepted, readProofEvents } from './helpers/app.js';
 import { EXAM_STRICT_FLAGS } from './helpers/examFixture.js';
 import { sealExam, START_TOKEN } from './helpers/sealedExam.js';
+import { expectOnBar, notice } from './helpers/noticeBar.js';
 import { runVerifyCliWithResult } from './helpers/verifyCli.js';
 
 /**
@@ -106,8 +107,8 @@ test.describe('SEB の中で開いた SEB 指定の試験', () => {
     await expect(html).toHaveAttribute('data-cap-fullscreen-tracking', 'false');
 
     await app.unlockExam(START_TOKEN);
-    await expect(page.locator('#fullscreen-warning-banner')).toBeHidden();
-    await expect(page.locator('[data-banner="seb-outside"]')).toHaveCount(0);
+    await expect(notice(page, 'fullscreen-warning')).toHaveCount(0);
+    await expect(notice(page, 'seb-outside')).toHaveCount(0);
     await app.typeCode('int a;\n');
     // headless では本物の blur / focus が出ないので window に投げる (focus-capture.spec.ts と同じ)
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));
@@ -167,13 +168,12 @@ test('SEB の外で開いた SEB 指定の試験は、締め出さずに警告�
   await expect(html).toHaveAttribute('data-cap-screenshots', 'true');
   await expect(html).toHaveAttribute('data-cap-fullscreen-tracking', 'true');
   await expect(html).toHaveAttribute('data-cap-pre-export-best-effort', 'true');
-  const warning = page.locator('[data-banner="seb-outside"]');
-  await expect(warning).toBeVisible();
+  await expectOnBar(page, 'seb-outside');
 
   await app.waitExamAttestation();
   await app.unlockExam(START_TOKEN);
-  await expect(warning).toBeVisible();
-  await expect(page.locator('#fullscreen-warning-banner')).toBeVisible();
+  await expectOnBar(page, 'seb-outside');
+  await expect(notice(page, 'fullscreen-warning')).toHaveCount(1);
   expect((await monitoringRequests(page)).displayMedia).toBe(1);
   // 別のページへ移る導線はそのまま (SEB の外には戻る手段がある)
   await expect(html).toHaveAttribute('data-page-exits', 'shown');
