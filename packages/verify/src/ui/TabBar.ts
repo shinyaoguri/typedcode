@@ -45,11 +45,11 @@ export class TabBar {
     this.tabbar = document.getElementById('tabbar')!;
     this.dragReorder = new TabDragReorder({
       container: this.tabbar,
-      tabSelector: '.tab',
+      tabSelector: '.editor-tab',
       tabIdOf: (tabEl) => tabEl.dataset.id,
-      ignoreSelector: '.tab-close',
-      ghost: { className: 'tab-ghost', parts: ['.tab-icon', '.tab-title'] },
-      placeholderClassName: 'tab-placeholder',
+      ignoreSelector: '.tab-close-btn',
+      ghost: { className: 'editor-tab-ghost', parts: ['.tab-icon', '.tab-filename'] },
+      placeholderClassName: 'editor-tab-placeholder',
       order: () => this.tabOrder,
       reorder: (from, to) => this.reorderTab(from, to),
       onClick: (id) => {
@@ -189,7 +189,7 @@ export class TabBar {
   private createListTabElement(): HTMLElement {
     const tabEl = document.createElement('div');
     const isActive = this.activeTabId === SUBMISSION_LIST_TAB;
-    tabEl.className = `tab tab-submission-list${isActive ? ' active' : ''}`;
+    tabEl.className = `editor-tab tab-submission-list${isActive ? ' active' : ''}`;
     tabEl.dataset.id = SUBMISSION_LIST_TAB;
     if (isActive) tabEl.dataset.active = 'true';
 
@@ -199,7 +199,7 @@ export class TabBar {
 
     const title = document.createElement('button');
     title.type = 'button';
-    title.className = 'tab-title';
+    title.className = 'tab-filename';
     title.textContent = t('submissions.title');
 
     tabEl.append(icon, title, this.createCloseButton(SUBMISSION_LIST_TAB));
@@ -212,7 +212,7 @@ export class TabBar {
 
   private createCloseButton(id: string): HTMLElement {
     const closeBtn = document.createElement('button');
-    closeBtn.className = 'tab-close';
+    closeBtn.className = 'icon-btn tab-close-btn';
     closeBtn.innerHTML = '<i class="codicon codicon-close" aria-hidden="true"></i>';
     closeBtn.title = t('common.close');
     closeBtn.addEventListener('click', (e) => {
@@ -225,7 +225,7 @@ export class TabBar {
   private createTabElement(tab: Tab): HTMLElement {
     const tabEl = document.createElement('div');
     const isActive = tab.id === this.activeTabId;
-    tabEl.className = `tab${isActive ? ' active' : ''}`;
+    tabEl.className = `editor-tab${isActive ? ' active' : ''}`;
     tabEl.dataset.id = tab.id;
     // 状態契約: アクティブなタブにだけ data-active="true" を付ける (それ以外は属性なし)。
     if (isActive) tabEl.dataset.active = 'true';
@@ -238,7 +238,7 @@ export class TabBar {
     icon.innerHTML = '<i class="codicon codicon-file-code" aria-hidden="true"></i>';
 
     const title = document.createElement('div');
-    title.className = 'tab-title';
+    title.className = 'tab-filename';
     title.textContent = tab.filename;
     title.title = tab.filename;
 

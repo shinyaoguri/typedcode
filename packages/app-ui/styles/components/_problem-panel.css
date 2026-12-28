@@ -19,16 +19,6 @@
   display: flex;
 }
 
-.problem-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 8px 12px;
-  flex: 0 0 auto;
-  border-bottom: 1px solid var(--border-color, #333);
-}
-
 /* 右端のリサイズハンドル (左パネルなので右端をドラッグ) */
 .problem-resize-handle {
   position: absolute;
@@ -45,15 +35,6 @@
 .problem-resize-handle:hover,
 .problem-resize-handle.dragging {
   background: var(--accent-primary, #2d6cdf);
-}
-
-.problem-header h2 {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .problem-content {

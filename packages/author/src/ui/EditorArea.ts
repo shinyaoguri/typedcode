@@ -424,7 +424,7 @@ export class EditorArea {
                 ${missing ? `<span class="visually-hidden">${escapeHtml(t('author.editor.missing'))}</span>` : ''}
                 ${dirty ? `<span class="author-tab-dirty" title="${escapeHtml(t('author.editor.unsaved'))}" aria-label="${escapeHtml(t('author.editor.unsaved'))}">●</span>` : ''}
               </div>
-              <button type="button" class="tab-close-btn" title="${escapeHtml(t('author.editor.closeTab'))}" aria-label="${escapeHtml(`${t('author.editor.closeTab')}: ${workspaceBasename(path)}`)}"><i class="codicon codicon-close" aria-hidden="true"></i></button>
+              <button type="button" class="icon-btn tab-close-btn" title="${escapeHtml(t('author.editor.closeTab'))}" aria-label="${escapeHtml(`${t('author.editor.closeTab')}: ${workspaceBasename(path)}`)}"><i class="codicon codicon-close" aria-hidden="true"></i></button>
             </div>`;
         })
         .join('');

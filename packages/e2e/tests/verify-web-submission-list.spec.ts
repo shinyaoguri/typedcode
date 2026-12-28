@@ -22,7 +22,7 @@ const FILTER = '#submission-filter';
 const LIST_TAB = '#tabbar .tab-submission-list';
 
 const outDir = () => test.info().outputPath('submissions');
-const activeTab = (page: Page) => page.locator('#tabbar .tab[data-active="true"]');
+const activeTab = (page: Page) => page.locator('#tabbar .editor-tab[data-active="true"]');
 
 /** 一覧に出ている検証がすべて終わるまで待つ */
 async function waitChecked(web: VerifyWebApp, total: number): Promise<void> {
@@ -143,7 +143,7 @@ test.describe('verify Web list of submissions (#1443)', () => {
     expect(await web.displayedFilename()).toBe('ex2_proof.json');
 
     // 一覧のタブの名前は button なので、キーボードで戻れる。戻ると、開いた行にフォーカスがある
-    await page.locator(`${LIST_TAB} .tab-title`).focus();
+    await page.locator(`${LIST_TAB} .tab-filename`).focus();
     await page.keyboard.press('Enter');
     await expect(web.submissionRow('K24003').locator('.submission-name')).toBeFocused();
     expect(await web.activeFileItemFilename()).toBeNull();
@@ -175,7 +175,7 @@ test.describe('verify Web list of submissions (#1443)', () => {
     expect(await web.activeTabFilename()).toBe('max_proof.json');
 
     await page.locator(LIST_TAB).hover();
-    await page.locator(`${LIST_TAB} .tab-close`).click();
+    await page.locator(`${LIST_TAB} .tab-close-btn`).click();
     await expect(page.locator(LIST_TAB)).toHaveCount(0);
     expect(await web.displayedFilename()).toBe('max_proof.json');
     await page.locator('#submission-list-btn').click();

@@ -12,10 +12,10 @@ import { mountVerifyIndexHtml } from './verifyDom.js';
 /** 各タブは幅 100px で左から並ぶ (a: 0–100, b: 100–200, c: 200–300)。happy-dom はレイアウトしないので当てる */
 const TAB_WIDTH = 100;
 
-const tabs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('#tabbar .tab')];
+const tabs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('#tabbar .editor-tab')];
 const tabEl = (id: string): HTMLElement => tabs().find((el) => el.dataset.id === id)!;
 const order = (): string[] => tabs().map((el) => el.dataset.id!);
-const placeholder = (): Element | null => document.querySelector('#tabbar .tab-placeholder');
+const placeholder = (): Element | null => document.querySelector('#tabbar .editor-tab-placeholder');
 
 function mouse(target: EventTarget, type: string, clientX: number, button = 0): void {
   target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY: 10, button }));
@@ -61,7 +61,7 @@ describe('TabBar mouse interaction', () => {
 
   it('neither selects nor drags a tab from its close button', () => {
     const { onTabSelect } = setup();
-    mouse(tabEl('b').querySelector('.tab-close')!, 'mousedown', 190);
+    mouse(tabEl('b').querySelector('.tab-close-btn')!, 'mousedown', 190);
     mouse(document, 'mousemove', 10);
     mouse(document, 'mouseup', 10);
     expect(onTabSelect).not.toHaveBeenCalled();
@@ -84,8 +84,8 @@ describe('TabBar mouse interaction', () => {
     setup();
     mouse(tabEl('a'), 'mousedown', 50);
     mouse(document, 'mousemove', 160);
-    const ghost = document.querySelector<HTMLElement>('.tab-ghost')!;
-    expect([...ghost.children].map((el) => el.className)).toEqual(['tab-icon', 'tab-title']);
+    const ghost = document.querySelector<HTMLElement>('.editor-tab-ghost')!;
+    expect([...ghost.children].map((el) => el.className)).toEqual(['tab-icon', 'tab-filename']);
     expect(ghost.textContent).toBe('a_proof.json');
     expect(ghost.style.left).toBe('110px');
     expect(tabEl('a').classList.contains('dragging')).toBe(true);
@@ -96,7 +96,7 @@ describe('TabBar mouse interaction', () => {
     expect(placeholder()).toBe(document.getElementById('tabbar')!.lastElementChild);
 
     mouse(document, 'mouseup', 290);
-    expect(document.querySelector('.tab-ghost')).toBeNull();
+    expect(document.querySelector('.editor-tab-ghost')).toBeNull();
     expect(placeholder()).toBeNull();
     expect(document.body.classList.contains('tab-dragging')).toBe(false);
   });

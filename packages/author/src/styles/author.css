@@ -15,6 +15,7 @@
 @import "@typedcode/app-ui/styles/components/_statusbar.css";
 @import "@typedcode/app-ui/styles/components/_beta-notice.css";
 @import "@typedcode/app-ui/styles/utilities/_visually-hidden.css";
+@import "@typedcode/app-ui/styles/components/_pane.css";
 @import "@typedcode/app-ui/styles/components/_tabs.css";
 @import "@typedcode/app-ui/styles/components/_markdown.css";
 @import "@typedcode/app-ui/styles/components/_modals.css";
@@ -223,27 +224,6 @@ body {
   border-right: 1px solid var(--border-color);
   font-size: 13px;
   min-height: 0;
-}
-.author-explorer-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-xs);
-  height: 35px;
-  padding: 0 6px 0 12px;
-  flex-shrink: 0;
-}
-.author-explorer-title {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 400;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.author-explorer-tools {
-  display: inline-flex;
-  flex-shrink: 0;
 }
 .author-explorer-body {
   flex: 1;
@@ -520,9 +500,6 @@ body {
 }
 
 /* タブは editor の .editor-tab を流用するので追加調整のみ。 */
-.editor-tab .tab-icon {
-  color: var(--text-secondary);
-}
 /* 支援技術が読む role="tab" の本体 (#1488)。押せる範囲とフォーカスの枠は、今までどおりタブの全体 */
 .author-groups .editor-tab {
   padding-left: 0;
@@ -562,39 +539,10 @@ body {
 .author-bottom[hidden] {
   display: none;
 }
-.author-bottom-tabs {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 35px;
-  padding: 0 6px;
-  flex-shrink: 0;
-}
-.author-bottom-tablist {
-  display: flex;
-  gap: 2px;
-  height: 100%;
-  min-width: 0;
-}
-.author-bottom-tab:focus-visible,
 .author-finding:focus-visible {
   outline: 1px solid var(--focus-border);
   outline-offset: -1px;
 }
-.author-badge {
-  min-width: 16px;
-  padding: 0 5px;
-  border-radius: 8px;
-  background: var(--badge-bg);
-  color: var(--badge-fg);
-  font-size: 10px;
-  line-height: 16px;
-  text-align: center;
-}
-.author-badge[hidden] {
-  display: none;
-}
-
 /* 指摘 (#1444) */
 .author-issues-panel {
   flex: 1;
@@ -644,31 +592,6 @@ body {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.author-bottom-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 100%;
-  padding: 0 10px;
-  background: none;
-  border: none;
-  border-bottom: 1px solid transparent;
-  color: var(--text-secondary);
-  font-size: 11px;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-.author-bottom-tab:hover {
-  color: var(--text-primary);
-}
-.author-bottom-tab[aria-selected="true"] {
-  color: var(--text-primary);
-  border-bottom-color: var(--accent-primary);
-}
-.author-bottom-close {
-  margin-left: auto;
-}
-
 /* 実行ターミナル */
 .author-terminal-wrap {
   flex: 1;

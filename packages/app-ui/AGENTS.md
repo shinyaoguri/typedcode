@@ -9,7 +9,7 @@
 
 ## 入口 (package.json の `exports`)
 
-`./markdown`・`./dialog-a11y`・`./modal`・`./monaco-config`・`./monaco-themes`・`./external-text-drop`・`./find-widget`・`./beta-notice`・`./about-dialog`・`./tab-drag-reorder`・`./file-tree`・`./context-menu`・`./dropdown-menu`・`./icons`・`./third-party-licenses-path`・`./styles/*` (CSS はアプリの CSS から `@import "@typedcode/app-ui/styles/components/_tabs.css"` の形で読む。順序はアプリの CSS が決める)。検証 Web が使うのは `./beta-notice`・`./dialog-a11y`・`./about-dialog`・`./tab-drag-reorder`・`./dropdown-menu`・`./icons`・`./third-party-licenses-path` と、CSS のアイコン・`variables/_colors.css`・`components/_controls.css`・`_activitybar.css`・`_statusbar.css` だけで、Monaco と markdown の入口は使わない (成果物に入らないことを `production-build.spec.ts` が見る)。
+`./markdown`・`./dialog-a11y`・`./modal`・`./monaco-config`・`./monaco-themes`・`./external-text-drop`・`./find-widget`・`./beta-notice`・`./about-dialog`・`./tab-drag-reorder`・`./file-tree`・`./context-menu`・`./dropdown-menu`・`./icons`・`./third-party-licenses-path`・`./styles/*` (CSS はアプリの CSS から `@import "@typedcode/app-ui/styles/components/_tabs.css"` の形で読む。順序はアプリの CSS が決める)。検証 Web が使うのは `./beta-notice`・`./dialog-a11y`・`./about-dialog`・`./tab-drag-reorder`・`./dropdown-menu`・`./icons`・`./third-party-licenses-path` と、CSS のアイコン・`variables/_colors.css`・`components/_controls.css`・`_pane.css`・`_tabs.css`・`_activitybar.css`・`_statusbar.css` だけで、Monaco と markdown の入口は使わない (成果物に入らないことを `production-build.spec.ts` が見る)。
 
 ## 触る前に読む
 

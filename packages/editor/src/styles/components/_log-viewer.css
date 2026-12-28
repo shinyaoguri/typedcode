@@ -20,7 +20,7 @@
 #log-viewer {
   position: relative;
   flex: 0 0 0%;
-  background-color: var(--bg-primary);
+  background-color: var(--sidebar-bg);
   border-left: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
@@ -56,35 +56,6 @@
 .log-resize-handle:hover,
 .log-resize-handle.dragging {
   background: var(--accent-primary);
-}
-
-/* Log Viewer Header */
-.log-viewer-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0 12px;
-  height: 35px;
-  background-color: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-color);
-  flex-shrink: 0;
-}
-
-.log-viewer-header h2 {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  letter-spacing: 0.5px;
-}
-
-.log-controls {
-  display: flex;
-  gap: 4px;
 }
 
 /* Log Content */

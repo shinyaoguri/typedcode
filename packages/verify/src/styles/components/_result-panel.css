@@ -32,7 +32,7 @@
 }
 
 /* この画面の要素は hidden で隠す。display を決めた class に負けさせない */
-:is(.result-content, .sidebar, .tabbar-container) [hidden] {
+:is(.result-content, .sidebar, .editor-tabs-container) [hidden] {
   display: none;
 }
 

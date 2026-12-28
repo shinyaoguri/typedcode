@@ -151,7 +151,9 @@ test.describe('検証のキャンセル (#331)', () => {
       expect(['success', 'noted', 'warning'], JSON.stringify(settled)).toContain(other.status);
     }
     // キャンセルした proof は判定を出していない (判定の data-* が付かない)。
-    expect(await page.locator(`#tabbar .tab[data-filename="${target}"]`).getAttribute('data-status')).toBe('cancelled');
+    expect(await page.locator(`#tabbar .editor-tab[data-filename="${target}"]`).getAttribute('data-status')).toBe(
+      'cancelled'
+    );
     expect(await page.locator('#assurance-strip').getAttribute('data-integrity')).toBeNull();
     expect(await page.locator('#result-status-icon').getAttribute('data-level')).toBeNull();
     // 集約: キャンセルは passed にも failed にも入らず、別に数える。

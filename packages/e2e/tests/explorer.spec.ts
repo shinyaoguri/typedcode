@@ -165,7 +165,7 @@ test('in the exam the explorer lists only the answers (#1394)', async ({ page })
   const rows = page.locator(`${EXPLORER} [role="treeitem"]`);
   expect(await rows.count()).toBe((await app.tabs()).length);
   // ファイルを足す・戻す操作は出さない (#1513)。見出しに残るのは「閉じる」だけ
-  await expect(page.locator(`${EXPLORER} .explorer-header button`)).toHaveCount(1);
+  await expect(page.locator(`${EXPLORER} .pane-header button`)).toHaveCount(1);
 
   // 落としたファイルは足されず、ブラウザもそれを開かない
   const url = page.url();

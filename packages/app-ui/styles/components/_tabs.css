@@ -28,32 +28,22 @@
   background: var(--bg-active);
 }
 
-/* Add Tab Button (Chrome-style: follows tabs, sticks to right when scrolling) */
+/* 足すボタン (.icon-btn)。タブの右に続き、タブがあふれると右端に残る。下を通るタブが透けないように地を塗る */
 .add-tab-btn {
-  width: 28px;
-  height: 33px; /* 帯の下端の線を覆わない */
-  margin: 0 4px;
-  background: var(--tab-bg);
-  border: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  transition:
-    color 0.15s,
-    background-color 0.15s;
-  flex-shrink: 0;
   position: sticky;
   right: 0;
   z-index: 10;
+  align-self: center;
+  margin: 0 6px;
+}
+
+.add-tab-btn,
+.add-tab-btn:hover:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--tab-bg);
 }
 
 .add-tab-btn:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
+  background-image: linear-gradient(var(--toolbar-hover-bg), var(--toolbar-hover-bg));
 }
 
 .editor-tab {
@@ -96,7 +86,7 @@
 
 .editor-tab .tab-icon {
   margin-right: 5px;
-  color: #e8ab53;
+  color: var(--text-secondary);
   flex-shrink: 0;
   width: 16px;
   height: 16px;
@@ -109,17 +99,6 @@
   white-space: nowrap;
 }
 
-.editor-tab.active .tab-filename,
-.editor-tab.active .tab-extension {
-  cursor: text;
-}
-
-.editor-tab.active .tab-filename:hover,
-.editor-tab.active .tab-extension:hover {
-  text-decoration: underline;
-  text-decoration-style: dotted;
-}
-
 .editor-tab .tab-extension {
   color: var(--text-secondary); /* #737: 文字のコントラスト 4.5:1 のため */
 }
@@ -129,7 +108,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  margin-left: 6px;
+  margin: 0 4px 0 6px;
   flex-shrink: 0;
 }
 
@@ -141,81 +120,15 @@
   background: #f14c4c;
 }
 
-/* Tab Close Button */
+/* 閉じる印 (.icon-btn)。選んでいるタブと、ポインタかフォーカスのあるタブにだけ見せる */
 .tab-close-btn {
-  width: 26px;
-  height: 26px;
-  margin-left: 6px;
-  background: transparent;
-  border: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  opacity: 0.9;
-  transition: all 0.15s;
-  flex-shrink: 0;
+  margin-left: auto;
 }
 
-.tab-close-btn:hover {
-  background: var(--toolbar-hover-bg);
-  color: var(--text-primary);
-}
-
-/* Tab filename editing */
-.editor-tab .tab-filename-input {
-  background: var(--bg-tertiary);
-  border: 1px solid var(--accent-info);
-  color: var(--text-primary);
-  font-size: 13px;
-  font-family: inherit;
-  padding: 2px 4px;
-  margin: 0;
-  outline: none;
-  min-width: 60px;
-  max-width: 140px;
-}
-
-/* Copy Code Button */
-.copy-code-btn {
-  position: absolute;
-  top: 43px;
-  right: 24px;
-  z-index: 1000;
-  width: 32px;
-  height: 32px;
-  background: var(--bg-tertiary);
-  color: var(--text-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  transition: all 0.2s ease;
-  opacity: 0.6;
-  box-shadow: 0 2px 8px var(--shadow);
-}
-
-.copy-code-btn:hover {
-  background: var(--bg-active);
-  color: var(--text-primary);
-  opacity: 1;
-}
-
-.copy-code-btn.copied {
-  background: var(--accent-success);
-  color: white;
-  border-color: var(--accent-success);
-  opacity: 1;
-}
-
-.copy-code-btn.copied i::before {
-  content: "\eab2"; /* check */
+@media (hover: hover) {
+  .editor-tab:not(.active, :hover, :focus-within) .tab-close-btn {
+    opacity: 0;
+  }
 }
 
 /* ========================================
@@ -249,7 +162,7 @@
 
 .editor-tab-ghost .tab-icon {
   margin-right: 5px;
-  color: #e8ab53;
+  color: var(--text-secondary);
   width: 16px;
   height: 16px;
   object-fit: contain;

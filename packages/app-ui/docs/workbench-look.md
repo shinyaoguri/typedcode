@@ -72,7 +72,28 @@ CSS は [`styles/components/_controls.css`](../styles/components/_controls.css)�
 - **フォーカスの枠を消さない**: `outline: none` を書くなら、代わりの印を同じ場所に付ける
 - 押せないボタンは `disabled` か `aria-disabled="true"` で示し、薄くする (0.5)。色を別に決めない
 - ダイアログの下端の並びは、右端が進む操作 (`.btn-primary` か `.btn-danger`)、その左が取り消し
-- まだこの部品にしていないもの (#1550 の段階 4): タブの閉じる印、パネルのタブ、コードのコピー、画像を大きく見る画面のボタン
+- まだこの部品にしていないもの (#1550 の段階 4): 画像を大きく見る画面のボタン
+
+### 見出しと下のパネル (#1561)
+
+CSS は [`styles/components/_pane.css`](../styles/components/_pane.css)。アプリの CSS には、枠の幅・置き場所・地の色だけを書く。
+
+| クラス | 使う所 |
+|---|---|
+| `.pane-header` > `.pane-title` + `.pane-actions` | サイドバーと横のパネルの見出し。右端の `.pane-actions` に `.icon-btn` を並べ、閉じる印は最後に置く |
+| `.pane-title-name` | `.pane-title` に重ねる。フォルダの名前など、利用者が付けた名前を大文字にせずに出す |
+| `.panel-header` > `.panel-tabs` + `.pane-actions` | 下のパネルの上端 |
+| `.panel-tab` | 下のパネルのタブ (`role="tab"` と `aria-selected`)。中身が 1 つしか無いパネルでは、押せない見出しに `.active` を付ける |
+| `.count-badge` | タブやボタンに添える件数 |
+
+見出しと下のパネルのタブは、文字だけにする。アイコンや下の線を足さない。
+
+### ファイルのタブ (#1561)
+
+CSS は [`styles/components/_tabs.css`](../styles/components/_tabs.css)、並べ替えは `src/tabDragReorder.ts`。`.editor-tabs-container` > `.editor-tabs` > `.editor-tab` の中に、`.tab-icon`・`.tab-filename`・アプリの印 (未保存・検証の状態)・`.icon-btn .tab-close-btn` の順に置く。
+
+- 閉じる印は、選んでいるタブと、ポインタかフォーカスのあるタブにだけ見せる。ポインタを載せられない端末では、いつも見せる
+- アプリの印の見た目は、そのアプリの CSS に置く
 
 ### 知らせ (#1559)
 

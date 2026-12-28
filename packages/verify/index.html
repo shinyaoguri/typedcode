@@ -80,9 +80,9 @@
 
       <!-- Sidebar -->
       <nav class="sidebar" id="sidebar" aria-labelledby="sidebar-title">
-        <div class="sidebar-header">
-          <h3 id="sidebar-title" data-i18n="sidebar.title">エクスプローラー</h3>
-          <div class="sidebar-actions">
+        <div class="pane-header">
+          <h3 class="pane-title" id="sidebar-title" data-i18n="sidebar.title">エクスプローラー</h3>
+          <div class="pane-actions">
             <!-- 閉じた一覧を開き直す。提出物が 2 件以上のときだけ (#1443) -->
             <button class="icon-btn" id="submission-list-btn" data-i18n-title="submissions.open" hidden>
               <i class="codicon codicon-table" aria-hidden="true"></i>
@@ -116,8 +116,8 @@
       <!-- Workbench -->
       <main class="workbench">
         <!-- Tab Bar -->
-        <div class="tabbar-container" id="tabbar-container" style="display: none;">
-          <div class="tabbar" id="tabbar"></div>
+        <div class="editor-tabs-container" id="tabbar-container" style="display: none;">
+          <div class="editor-tabs" id="tabbar"></div>
           <!-- 下のパネルと右のサイドバーの開閉 (結果を出している間だけ。#1442) -->
           <div class="tabbar-actions" id="tabbar-actions" hidden>
             <button type="button" class="icon-btn" id="result-panel-toggle" aria-controls="result-panel" aria-expanded="true">
@@ -375,7 +375,7 @@
                     </button>
                     <button type="button" class="panel-tab" role="tab" id="panel-tab-screens" data-view="screens" aria-controls="panel-view-screens" aria-selected="false" tabindex="-1">
                       <span data-i18n="layout.viewScreens">画面の記録</span>
-                      <span class="panel-tab-count" id="screen-records-count" hidden></span>
+                      <span class="count-badge" id="screen-records-count" hidden></span>
                     </button>
                   </div>
 

@@ -2,7 +2,7 @@
 #terminal-panel {
   position: relative;
   height: 0;
-  background: var(--bg-primary);
+  background: var(--panel-bg);
   border-top: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
@@ -29,12 +29,8 @@
   opacity: 0.6;
 }
 
-#terminal-panel.terminal-unavailable .terminal-tab {
-  color: var(--text-muted);
-}
-
-#terminal-panel.terminal-unavailable .terminal-tab i {
-  opacity: 0.5;
+#terminal-panel.terminal-unavailable .panel-tab.active {
+  color: var(--text-secondary);
 }
 
 /* Terminal Resize Handle */
@@ -55,66 +51,8 @@
   background: var(--accent-primary);
 }
 
-/* Terminal Header */
-.terminal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  height: 35px;
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-color);
-  flex-shrink: 0;
-  padding: 0 8px;
-}
-
-.terminal-tabs {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.terminal-tab {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
-  background: transparent;
-  border: none;
-  color: var(--text-secondary);
-  font-size: 12px;
-  cursor: pointer;
-  border-radius: 3px;
-  transition: all 0.15s;
-}
-
-.terminal-tab:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.terminal-tab.active {
-  background: var(--bg-tertiary);
-  color: var(--text-primary);
-}
-
-.terminal-controls {
-  display: flex;
-  gap: 4px;
-}
-
-[data-run-args-count="0"] .run-args-count {
+[data-run-args-count="0"] .count-badge {
   display: none;
-}
-
-.run-args-count {
-  min-width: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
-  background: var(--accent-primary);
-  color: #fff;
-  font-size: 11px;
-  line-height: 16px;
-  text-align: center;
 }
 
 /* 引数のダイアログ (#712) */
@@ -161,19 +99,8 @@
   color: var(--accent-danger);
 }
 
-[data-program-sources-count="0"] .program-sources-count {
+[data-program-sources-count="0"] .count-badge {
   display: none;
-}
-
-.program-sources-count {
-  min-width: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
-  background: var(--accent-primary);
-  color: #fff;
-  font-size: 11px;
-  line-height: 16px;
-  text-align: center;
 }
 
 /* 一緒にコンパイルするファイルのダイアログ (#713) */

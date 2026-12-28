@@ -75,14 +75,14 @@ export class ChecksView {
     root.setAttribute('aria-label', t('author.checks.heading'));
     root.hidden = true;
 
-    const head = el('div', 'author-explorer-head');
-    const tools = el('span', 'author-explorer-tools');
+    const head = el('div', 'pane-header');
+    const tools = el('span', 'pane-actions');
     this.allButton = iconButton('check-all', t('author.checks.checkAll'), 'codicon codicon-play');
     this.stopButton = iconButton('check-stop', t('author.checks.stop'), 'codicon codicon-debug-stop');
     this.allButton.addEventListener('click', () => handlers.onCheckAll());
     this.stopButton.addEventListener('click', () => handlers.onStop());
     tools.append(this.allButton, this.stopButton);
-    head.append(el('span', 'author-explorer-title', t('author.checks.heading')), tools);
+    head.append(el('span', 'pane-title', t('author.checks.heading')), tools);
 
     this.progress = el('p', 'author-checks-progress');
     this.progress.setAttribute('role', 'status');

@@ -1,0 +1,24 @@
+/* タブの名前の変更。選んでいるタブの名前を押すと入力欄になる */
+.editor-tab.active .tab-filename,
+.editor-tab.active .tab-extension {
+  cursor: text;
+}
+
+.editor-tab.active .tab-filename:hover,
+.editor-tab.active .tab-extension:hover {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+}
+
+.editor-tab .tab-filename-input {
+  background: var(--bg-tertiary);
+  border: 1px solid var(--accent-info);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-family: inherit;
+  padding: 2px 4px;
+  margin: 0;
+  outline: none;
+  min-width: 60px;
+  max-width: 140px;
+}

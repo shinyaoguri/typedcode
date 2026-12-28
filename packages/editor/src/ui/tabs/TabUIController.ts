@@ -135,7 +135,7 @@ export class TabUIController {
       <span class="tab-filename">${escapeHtml(parts.name)}</span>
       <span class="tab-extension">${escapeHtml(parts.extension)}</span>
       ${verificationIndicator}
-      <button class="tab-close-btn" title="Close Tab"><i class="codicon codicon-close"></i></button>
+      <button class="icon-btn tab-close-btn" title="Close Tab"><i class="codicon codicon-close"></i></button>
     `;
 
     // 閉じるボタン

@@ -36,47 +36,6 @@
   border-top: 1px solid var(--border-color);
 }
 
-.panel-tabs {
-  display: flex;
-  gap: 4px;
-  height: 35px;
-  padding: 0 8px;
-  flex-shrink: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-
-.panel-tab {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px;
-  flex-shrink: 0;
-  color: var(--text-secondary);
-  border: solid transparent;
-  border-width: 1px 0;
-}
-
-.panel-tab:hover,
-.panel-tab[aria-selected="true"] {
-  color: var(--text-primary);
-}
-
-.panel-tab[aria-selected="true"] {
-  border-bottom-color: var(--accent-primary);
-}
-
-.panel-tab-count {
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  font-size: 11px;
-  line-height: 18px;
-  text-align: center;
-  background-color: var(--badge-bg);
-  color: var(--badge-fg);
-}
-
 .panel-view {
   flex: 1;
   min-height: 0;
