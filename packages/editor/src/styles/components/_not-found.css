@@ -44,8 +44,8 @@
   gap: 8px;
   padding: 8px 18px;
   border-radius: 6px;
-  background: var(--feature-accent, var(--accent-primary, #0078d4));
-  color: var(--feature-accent-fg, #fff);
+  background: var(--accent-primary);
+  color: #ffffff;
   font-size: 13px;
   font-weight: 600;
   text-decoration: none;

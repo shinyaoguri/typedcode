@@ -77,14 +77,14 @@
 
 .proof-progress-ring .progress-bg {
   fill: none;
-  stroke: var(--statusbar-fg);
+  stroke: currentcolor;
   stroke-width: 2;
   opacity: 0.2;
 }
 
 .proof-progress-ring .progress-bar {
   fill: none;
-  stroke: #4fc3f7;
+  stroke: var(--statusbar-info);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-dasharray: 50.265;
@@ -119,39 +119,30 @@
   font-size: 11px;
 }
 
-.statusbar .sync-status.synced {
-  color: inherit; /* #737: 帯の文字色に従い、opacity で薄めない (4.5:1 のため) */
-}
-
+/* 文字はバーの文字色のままにし、状態の色はアイコンだけに付ける (小さい文字を 4.5:1 で読めるように。#737 / #971) */
 .statusbar .sync-status.synced i {
-  color: #6fdc6f;
-}
-
-/* #971: 同期中・保存待ちの文字も帯の文字色に従い、色はアイコンに残す。casual の青は、色相を保った明るい色では 4.5:1 に届かない */
-.statusbar .sync-status.syncing,
-.statusbar .sync-status.pending {
-  color: inherit;
+  color: var(--statusbar-success);
 }
 
 .statusbar .sync-status.syncing i {
-  color: #4fc3f7;
+  color: var(--statusbar-info);
   animation: sync-pulse 1s ease-in-out infinite;
 }
 
 .statusbar .sync-status.pending i {
-  color: #ffd54f;
+  color: var(--statusbar-warning);
 }
 
-/* 保存の失敗 (#543)。色の付いた statusbar の上で文字色だけでは目立たないので、背景で示す。
-   degraded の地 (黄) には濃い文字を置く (#971)。failed は白文字とのコントラストを取るため、濃い側の --accent-danger-hover を使う */
+/* 目を引く必要のある状態は、項目の地で示す (VS Code の statusBarItem.errorBackground と同じ役)。
+   保存の失敗 (#543) と、検証の結果に合わない所か読めない所があるとき (#282) */
 .statusbar .sync-status.degraded {
-  color: #0b0a02;
   background: var(--accent-warning);
+  color: #0b0a02;
 }
 
-.statusbar .sync-status.failed {
-  color: #ffffff;
-  background: var(--accent-danger-hover);
+.statusbar .status-item:is(.failed, .has-failure) {
+  background: var(--statusbar-error-bg);
+  color: var(--statusbar-error-fg);
 }
 
 @keyframes sync-pulse {
@@ -174,7 +165,7 @@
   padding: 0;
 }
 
-/* バーの地がモードの色になるので、枠は文字の色で付ける */
+/* 試験ではバーの地が赤くなるので、枠は文字の色で付ける */
 .statusbar #language-selector:focus-visible {
   outline: 1px solid currentcolor;
   outline-offset: 1px;
@@ -193,8 +184,8 @@
 .runtime-state-indicator {
   font-size: 10px;
   padding: 1px 5px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-sm);
+  background: var(--statusbar-tag-bg);
   white-space: nowrap;
 }
 
@@ -202,19 +193,13 @@
   display: none;
 }
 
-/* 文字の色はモードの帯ごとに variables/_colors.css が決める (#971)。準備中を opacity の点滅で薄めると 4.5:1 を割るので、
-   準備中であることは文言 (Loading...) で示す */
-.runtime-state-indicator.loading {
-  color: var(--runtime-loading-fg);
-}
-
+/* 準備中を opacity の点滅で薄めると 4.5:1 を割るので、準備中であることは文言 (Loading...) で示す (#971) */
 .runtime-state-indicator.ready {
-  background: rgba(14, 125, 14, 0.3);
-  color: var(--runtime-ready-fg);
+  color: var(--statusbar-success);
 }
 
 .runtime-state-indicator.not-ready {
-  color: var(--runtime-not-ready-fg);
+  color: var(--statusbar-muted);
 }
 
 /* 今の日時 (editor。#1554)。数字の幅をそろえ、1 秒ごとに左の項目が動かないようにする */

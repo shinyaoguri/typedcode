@@ -45,23 +45,21 @@ export function showTermsNotice(options: TermsNoticeOptions): TermsNoticeHandle 
 
   const banner = document.createElement('div');
   banner.id = TERMS_NOTICE_ID;
-  banner.className = 'terms-notice-banner';
+  banner.className = 'strip';
   banner.dataset.banner = 'terms';
   banner.setAttribute('role', 'status');
   banner.innerHTML = `
-    <div class="terms-notice-content">
-      <i class="codicon codicon-law" aria-hidden="true"></i>
-      <span class="terms-notice-texts">
-        <span class="terms-notice-text">${escapeHtml(t('termsNotice.text'))}</span>
-        <span class="terms-notice-scope" data-note="scope">${escapeHtml(t('scopeNote.text'))}</span>
-      </span>
-      <button class="btn btn-secondary" type="button" data-action="open-terms">
-        ${escapeHtml(t('termsNotice.link'))}
-      </button>
-      <button class="btn btn-primary" type="button" data-action="ok">
-        ${escapeHtml(t('termsNotice.ok'))}
-      </button>
-    </div>
+    <i class="codicon codicon-law" aria-hidden="true"></i>
+    <span class="terms-notice-texts">
+      <span>${escapeHtml(t('termsNotice.text'))}</span>
+      <span class="terms-notice-scope" data-note="scope">${escapeHtml(t('scopeNote.text'))}</span>
+    </span>
+    <button class="btn btn-secondary" type="button" data-action="open-terms">
+      ${escapeHtml(t('termsNotice.link'))}
+    </button>
+    <button class="btn btn-primary" type="button" data-action="ok">
+      ${escapeHtml(t('termsNotice.ok'))}
+    </button>
   `;
 
   let settled = false;

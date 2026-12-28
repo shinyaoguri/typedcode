@@ -23,7 +23,8 @@ export interface BetaNoticeContent {
 /** 印の要素を作って返す (DOM には足さない)。 */
 export function createBetaNotice({ tagName = 'div', badge, message, stableLink }: BetaNoticeContent): HTMLElement {
   const notice = document.createElement(tagName);
-  notice.className = 'beta-notice';
+  // titlebar の外では、画面の上端の帯になる (`_strip.css`)
+  notice.className = tagName === 'header' ? 'strip beta-notice' : 'beta-notice';
   notice.dataset.releaseChannel = 'beta';
 
   const badgeEl = document.createElement('strong');

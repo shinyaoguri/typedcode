@@ -1,0 +1,37 @@
+/* 画面の上端の 1 行の帯 (#1565)。続いている知らせ・練習の規約の通知・beta の印が使う。
+   色は 3 つ: 案内 (そのまま)・注意 (.strip-warning)・失敗 (.strip-danger)。帯の上のボタンは .btn-on-strip にする
+   (案内の帯だけは、地が画面と同じなので .btn-primary / .btn-secondary でよい)。文が 1 行に収まらない幅では折り返す */
+.strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 34px;
+  padding: 3px 12px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.strip[hidden] {
+  display: none;
+}
+
+.strip > :is(i, .btn) {
+  flex-shrink: 0;
+}
+
+.strip-warning {
+  border-color: transparent;
+  background: var(--strip-warning-bg);
+  color: var(--strip-warning-fg);
+}
+
+.strip-danger {
+  border-color: transparent;
+  background: var(--strip-danger-bg);
+  color: var(--strip-danger-fg);
+}

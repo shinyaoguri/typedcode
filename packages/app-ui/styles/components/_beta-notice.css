@@ -1,6 +1,8 @@
 /* beta のビルドの印・注意書き・安定版へのリンク (#1103)。要素は beta のビルドにしか無いので、下の :has の規則も
    beta のときだけ効く。作るのは app-ui の betaNotice.ts。 */
-.beta-notice {
+
+/* 作問画面では上端のバーの中に置く。エディタ (#1554) と検証 Web には上端のバーが無いので、帯 (_strip.css) にする */
+.titlebar > .beta-notice {
   display: flex;
   flex: 0 1 auto;
   align-items: center;
@@ -16,7 +18,7 @@
   flex: none;
   padding: 0 6px;
   border: 1px solid #9a6700;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: #ffd33d;
   color: #1f1f1f;
   font-size: 11px;
@@ -36,17 +38,7 @@
   white-space: nowrap;
 }
 
-/* editor (#1554) と検証 Web には上端のバーが無いので、画面の最上部に単独の帯で置く */
-#app > .beta-notice {
-  flex: none;
-  margin: 0;
-  padding: 5px 12px;
-  border-bottom: 1px solid var(--border-color);
-  background: var(--titlebar-bg);
-  color: var(--text-primary);
-}
-
-/* 作問画面では上端のバーの中に置く。注意書きが折り返しても titlebar からはみ出さないように、高さを中身に合わせる */
+/* 注意書きが折り返しても titlebar からはみ出さないように、高さを中身に合わせる */
 .titlebar:has(> .beta-notice) {
   height: auto;
   min-height: 35px;

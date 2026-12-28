@@ -1,0 +1,23 @@
+/* 試験の印: 上端の線・赤いステータスバー (色は app-ui の _colors.css の data-mode="exam")。ほかのモードには無い (#1565) */
+
+/* 画面の上端の線。何にも重ならないよう、下の #app を同じ高さだけ下げる (#1554) */
+:root[data-mode="exam"] body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--exam-accent);
+  z-index: 10000;
+  pointer-events: none;
+}
+
+:root[data-mode="exam"] #app {
+  padding-top: 3px;
+}
+
+/* 左端のアプリの名前 (#1554)。付けるのは ui/components/ModeBadge.ts */
+.statusbar .mode-badge {
+  font-weight: 700;
+}

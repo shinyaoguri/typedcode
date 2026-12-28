@@ -135,6 +135,8 @@ function update(): void {
     return;
   }
   bar.dataset.top = top;
+  bar.classList.toggle('strip-danger', top === 'save-failed');
+  bar.classList.toggle('strip-warning', top !== 'save-failed');
   bar.querySelector(':scope > i')?.replaceWith(icon(top));
   byId('notice-bar-text').textContent = t(NOTICES[top].brief);
 
@@ -159,6 +161,7 @@ function ensureBar(): void {
   if (document.getElementById('notice-bar')) return;
   const bar = document.createElement('section');
   bar.id = 'notice-bar';
+  bar.className = 'strip';
   // 文言を名前にした region にしてランドマークの中に置く (#738)
   bar.setAttribute('aria-labelledby', 'notice-bar-text');
   bar.innerHTML = `
