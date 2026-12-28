@@ -91,7 +91,7 @@ export function showCountdownDialog(options: CountdownDialogOptions): Promise<bo
           </div>
         </div>
         <div class="modal-footer">
-          <button class="modal-btn modal-btn-primary countdown-continue-btn">
+          <button class="btn btn-primary countdown-continue-btn">
             <i class="codicon codicon-play"></i>
             ${continueButtonText}
           </button>

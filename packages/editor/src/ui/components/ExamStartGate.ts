@@ -472,7 +472,7 @@ export class ExamStartGate {
 
         <div class="exam-gate-field">
           <label for="exam-gate-code">${escapeHtml(t('exam.gate.codeLabel'))}</label>
-          <input type="text" id="exam-gate-code" class="exam-gate-code-input"
+          <input type="text" id="exam-gate-code" class="text-input text-input-mono exam-gate-code-input"
                  autocomplete="off" autocapitalize="characters" spellcheck="false"
                  placeholder="ABCD-EFGH" aria-describedby="exam-gate-conditions">
         </div>
@@ -486,7 +486,7 @@ export class ExamStartGate {
 
         <p class="exam-gate-error" id="exam-gate-error" hidden></p>
 
-        <button class="btn btn-primary exam-gate-start" id="exam-gate-start" disabled>
+        <button class="btn btn-primary btn-block" id="exam-gate-start" disabled>
           <i class="codicon codicon-play"></i> ${escapeHtml(t('exam.gate.startButton'))}
         </button>
     `;

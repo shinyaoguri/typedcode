@@ -23,7 +23,7 @@ editor・`/author`・検証 Web (verify) が共有する、画面まわりの内
 | `src/icons.ts` | 共有する部品が自分で出すアイコン (Codicons) のクラス |
 | `styles/icons/_codicons.css` | 3 つのアプリのアイコン (VS Code の Codicons。#1446 / #1556)。CSS の先頭で読み、自分の配信物に含める (CDN からは読まない)。どの意味にどのアイコンを使うかは [docs/workbench-look.md](docs/workbench-look.md#アイコン) |
 | `vite.ts` | `thirdPartyLicenses` (配信物に入る外部のソフトウェアのライセンスの一覧 `third-party-licenses.txt` を出す。#1415) |
-| `styles/` のほか | editor と `/author` が共有する CSS 部品 (`_activitybar`・`_statusbar`・`_beta-notice` と `utilities/_visually-hidden` は検証 Web も使う。`layout/_titlebar` は作問画面だけ。`layout/_titlebar`・`layout/_main`・`components/_activitybar`・`_statusbar`・`_tabs`・`_markdown`・`_modals`・`_problem-panel`・`_external-text-drop`・`_beta-notice`・`_file-tree`) |
+| `styles/` のほか | editor と `/author` が共有する CSS 部品 (`_controls`・`_activitybar`・`_statusbar`・`_beta-notice` と `utilities/_visually-hidden` は検証 Web も使う。`layout/_titlebar` は作問画面だけ。`layout/_titlebar`・`layout/_main`・`components/_controls`・`_activitybar`・`_statusbar`・`_tabs`・`_markdown`・`_modals`・`_problem-panel`・`_external-text-drop`・`_beta-notice`・`_file-tree`) |
 
 ## 使い方
 

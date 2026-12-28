@@ -37,33 +37,3 @@
 .terms-notice-content > i {
   color: var(--accent-info, #3794ff);
 }
-
-.terms-notice-btn {
-  padding: 4px 12px;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  border: 1px solid var(--border-color, #3e3e3e);
-  background: transparent;
-  color: var(--text-primary, #ccc);
-}
-
-.terms-notice-ok {
-  border-color: var(--accent-primary, #0078d4);
-  background: var(--accent-primary, #0078d4);
-  color: #ffffff;
-}
-
-.terms-notice-btn:hover:not(:disabled) {
-  background: var(--toolbar-hover-bg);
-}
-
-.terms-notice-ok:hover:not(:disabled) {
-  background: var(--accent-secondary);
-}
-
-.terms-notice-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}

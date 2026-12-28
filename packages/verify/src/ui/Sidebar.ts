@@ -760,11 +760,11 @@ export class Sidebar {
     buttons.className = 'remove-confirm-buttons';
 
     const cancelBtn = document.createElement('button');
-    cancelBtn.className = 'remove-confirm-btn cancel';
+    cancelBtn.className = 'btn btn-secondary';
     cancelBtn.textContent = t('common.cancel');
 
     const confirmBtn = document.createElement('button');
-    confirmBtn.className = 'remove-confirm-btn confirm';
+    confirmBtn.className = 'btn btn-danger';
     confirmBtn.textContent = t('common.delete');
 
     buttons.appendChild(cancelBtn);

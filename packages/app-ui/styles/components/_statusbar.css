@@ -172,7 +172,12 @@
   font-size: 12px;
   cursor: pointer;
   padding: 0;
-  outline: none;
+}
+
+/* バーの地がモードの色になるので、枠は文字の色で付ける */
+.statusbar #language-selector:focus-visible {
+  outline: 1px solid currentcolor;
+  outline-offset: 1px;
 }
 
 .statusbar #language-selector option {

@@ -50,7 +50,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 function actionButton(action: string, icon: string, label: string): HTMLButtonElement {
-  const button = el('button', 'author-btn author-cases-op');
+  const button = el('button', 'btn btn-secondary author-cases-op');
   button.type = 'button';
   button.dataset.action = action;
   const i = el('i', icon);
@@ -78,7 +78,7 @@ export function mountCasesForm(context: ViewContext): ViewInstance {
   const invalid = el('div', 'author-exam-invalid');
   invalid.setAttribute('role', 'alert');
   const invalidIssues = el('ul', 'author-exam-issues');
-  const openText = el('button', 'author-btn', t('author.cases.openText'));
+  const openText = el('button', 'btn btn-secondary', t('author.cases.openText'));
   openText.type = 'button';
   openText.dataset.action = 'view-edit';
   openText.addEventListener('click', () => context.setView('edit'));
@@ -105,7 +105,7 @@ export function mountCasesForm(context: ViewContext): ViewInstance {
   // 選んだケースの欄
   const detail = el('div', 'author-cases-detail');
   detail.setAttribute('role', 'group');
-  const nameInput = el('input', 'author-input');
+  const nameInput = el('input', 'text-input');
   nameInput.type = 'text';
   nameInput.id = `${uid}-name`;
   nameInput.dataset.field = 'case-name';
@@ -134,7 +134,7 @@ export function mountCasesForm(context: ViewContext): ViewInstance {
   const publicField = el('div', 'author-field');
   publicField.append(publicLabel, publicHint);
 
-  const matchSelect = el('select', 'author-input');
+  const matchSelect = el('select', 'text-input');
   matchSelect.dataset.field = 'case-match';
   matchSelect.id = `${uid}-match`;
   for (const match of CASE_MATCH_OPTIONS) {
@@ -148,7 +148,7 @@ export function mountCasesForm(context: ViewContext): ViewInstance {
   matchField.append(matchLabel, matchSelect);
 
   const textField = (key: TextKey, label: string): TextField => {
-    const area = el('textarea', 'author-textarea author-mono author-cases-text');
+    const area = el('textarea', 'text-input text-input-mono author-cases-text');
     area.id = `${uid}-${key}`;
     area.dataset.field = `case-${key}`;
     area.rows = 6;

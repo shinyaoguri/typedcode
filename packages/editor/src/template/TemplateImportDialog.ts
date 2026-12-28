@@ -104,22 +104,8 @@ export class TemplateImportDialog {
             : ''
         }
         <div style="display: flex; justify-content: flex-end; gap: 10px;">
-          <button id="template-cancel-btn" style="
-            padding: 8px 16px;
-            background: transparent;
-            border: 1px solid var(--vscode-button-border, #3c3c3c);
-            color: var(--vscode-foreground, #cccccc);
-            border-radius: 4px;
-            cursor: pointer;
-          ">${t('common.cancel')}</button>
-          <button id="template-confirm-btn" style="
-            padding: 8px 16px;
-            background: var(--vscode-button-background, #0e639c);
-            border: none;
-            color: var(--vscode-button-foreground, #ffffff);
-            border-radius: 4px;
-            cursor: pointer;
-          ">${t('template.import')}</button>
+          <button id="template-cancel-btn" class="btn btn-secondary">${t('common.cancel')}</button>
+          <button id="template-confirm-btn" class="btn btn-primary">${t('template.import')}</button>
         </div>
       `;
 

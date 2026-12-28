@@ -101,7 +101,7 @@ test('連続打鍵の処理待ちが残ったまま読み直しても、保存�
 
   // 処理待ちだった打鍵はチェーンに載っていないので、元のコードとの差分の通知が出る (#413)。閉じて続ける
   const unproven = page.locator('[data-dialog="unproven-content"]');
-  await unproven.locator('.modal-footer .modal-btn-primary').click();
+  await unproven.locator('.modal-footer .btn-primary').click();
   await expect(unproven).toHaveCount(0);
 
   await app.typeCode('x');

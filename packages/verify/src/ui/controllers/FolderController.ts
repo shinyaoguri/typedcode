@@ -665,7 +665,7 @@ export class FolderController {
           <p>${t('errors.browserNotSupportedDesc')}</p>
         </div>
         <div class="modal-footer">
-          <button class="btn-primary" onclick="this.closest('.modal-overlay').remove()">
+          <button class="btn btn-primary" onclick="this.closest('.modal-overlay').remove()">
             ${t('common.close')}
           </button>
         </div>

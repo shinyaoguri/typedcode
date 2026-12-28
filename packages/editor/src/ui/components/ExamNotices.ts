@@ -163,7 +163,7 @@ export class ExamNotices {
 function actionButton(action: string, labelKey: Parameters<typeof t>[0], onClick: () => void): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = 'standing-notice-btn';
+  button.className = 'btn btn-on-strip';
   button.dataset.action = action;
   // 言語を切り替えたら data-i18n で訳し直される
   button.dataset.i18n = labelKey;

@@ -57,7 +57,7 @@ export interface ExplorerHandlers extends ExplorerDragHandlers {
 
 function iconButton(action: string, label: string, icon: string): string {
   const text = escapeHtml(label);
-  return `<button type="button" class="author-icon-btn" data-action="${action}" title="${text}" aria-label="${text}"><i class="${icon}" aria-hidden="true"></i></button>`;
+  return `<button type="button" class="icon-btn" data-action="${action}" title="${text}" aria-label="${text}"><i class="${icon}" aria-hidden="true"></i></button>`;
 }
 
 function sameTarget(a: ExplorerTarget, b: ExplorerTarget): boolean {

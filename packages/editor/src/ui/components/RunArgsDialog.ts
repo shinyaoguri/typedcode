@@ -62,7 +62,7 @@ export async function showRunArgsDialog(deps: RunArgsDialogDeps): Promise<void> 
       )}</p>
       <ol class="run-args-list" data-role="list"></ol>
       <p class="run-args-empty" data-role="empty">${escapeHtml(t('runArgs.empty'))}</p>
-      <button type="button" class="modal-btn modal-btn-cancel run-args-add" data-action="add">
+      <button type="button" class="btn btn-secondary run-args-add" data-action="add">
         <i class="codicon codicon-add" aria-hidden="true"></i> ${escapeHtml(t('runArgs.add'))}
       </button>
       <p class="run-args-error" data-role="error" role="alert" hidden></p>
@@ -123,7 +123,7 @@ function addRow(overlay: HTMLElement, value: string): HTMLInputElement {
 
   const input = document.createElement('input');
   input.type = 'text';
-  input.className = 'run-args-input';
+  input.className = 'text-input text-input-mono run-args-input';
   input.dataset.role = 'arg';
   input.maxLength = MAX_RUN_ARG_LENGTH;
   input.spellcheck = false;
@@ -133,7 +133,7 @@ function addRow(overlay: HTMLElement, value: string): HTMLInputElement {
 
   const remove = document.createElement('button');
   remove.type = 'button';
-  remove.className = 'terminal-control-btn run-args-remove';
+  remove.className = 'icon-btn run-args-remove';
   remove.dataset.action = 'remove';
   remove.innerHTML = '<i class="codicon codicon-close" aria-hidden="true"></i>';
   remove.addEventListener('click', () => {

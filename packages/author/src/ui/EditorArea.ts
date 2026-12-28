@@ -462,7 +462,7 @@ export class EditorArea {
             .join('')}</span>`
         : '',
       this.layout.groupCount > 1
-        ? `<button type="button" class="author-icon-btn" data-action="close-group" title="${escapeHtml(t('author.editor.closeGroup'))}" aria-label="${escapeHtml(t('author.editor.closeGroup'))}"><i class="codicon codicon-close" aria-hidden="true"></i></button>`
+        ? `<button type="button" class="icon-btn" data-action="close-group" title="${escapeHtml(t('author.editor.closeGroup'))}" aria-label="${escapeHtml(t('author.editor.closeGroup'))}"><i class="codicon codicon-close" aria-hidden="true"></i></button>`
         : '',
     ].join('');
 

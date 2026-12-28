@@ -58,7 +58,7 @@ export async function showClosedTabsDialog(
             <span class="closed-tab-name"><i class="codicon codicon-file-code" aria-hidden="true"></i> ${escapeHtml(filename)}</span>
             <span class="closed-tab-meta">${escapeHtml(meta)}</span>
           </span>
-          <button type="button" class="modal-btn modal-btn-primary" data-action="reopen">
+          <button type="button" class="btn btn-primary" data-action="reopen">
             <i class="codicon codicon-discard" aria-hidden="true"></i> ${t('closedTabs.reopen')}
           </button>
         </li>

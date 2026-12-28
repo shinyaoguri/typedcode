@@ -18,17 +18,17 @@ export function showExportResult(host: HTMLElement, result: ExamResultSummary, f
     <div class="author-result">
       <div class="author-result-head">
         <h3><i class="codicon codicon-pass" aria-hidden="true"></i> ${escapeHtml(t('author.result.title'))}</h3>
-        <button type="button" class="author-icon-btn" id="author-result-close" title="${escapeHtml(t('common.close'))}" aria-label="${escapeHtml(t('common.close'))}"><i class="codicon codicon-close" aria-hidden="true"></i></button>
+        <button type="button" class="icon-btn" id="author-result-close" title="${escapeHtml(t('common.close'))}" aria-label="${escapeHtml(t('common.close'))}"><i class="codicon codicon-close" aria-hidden="true"></i></button>
       </div>
       <div id="author-result-body">
         <p class="author-result-file"><i class="codicon codicon-package" aria-hidden="true"></i> ${escapeHtml(filename)}
-          <button type="button" class="author-btn" id="author-redownload-btn"><i class="codicon codicon-desktop-download" aria-hidden="true"></i> ${escapeHtml(t('author.result.redownload'))}</button></p>
+          <button type="button" class="btn btn-secondary" id="author-redownload-btn"><i class="codicon codicon-desktop-download" aria-hidden="true"></i> ${escapeHtml(t('author.result.redownload'))}</button></p>
         <div class="author-token-box">
           <div class="author-token-label">${escapeHtml(t('author.result.proctorCodeLabel'))}</div>
           <div class="author-token-value">${escapeHtml(formatProctorTokenForDisplay(result.proctorToken))}</div>
           <div class="author-btn-row author-token-actions">
-            <button type="button" class="author-btn author-btn-primary" id="author-copy-token-btn"><i class="codicon codicon-copy" aria-hidden="true"></i> ${escapeHtml(t('author.copy'))}</button>
-            <button type="button" class="author-btn" id="author-dl-memo-btn"><i class="codicon codicon-file-text" aria-hidden="true"></i> ${escapeHtml(t('author.result.downloadMemo'))}</button>
+            <button type="button" class="btn btn-primary" id="author-copy-token-btn"><i class="codicon codicon-copy" aria-hidden="true"></i> ${escapeHtml(t('author.copy'))}</button>
+            <button type="button" class="btn btn-secondary" id="author-dl-memo-btn"><i class="codicon codicon-file-text" aria-hidden="true"></i> ${escapeHtml(t('author.result.downloadMemo'))}</button>
           </div>
         </div>
         <div class="author-note author-note-warn"><i class="codicon codicon-warning" aria-hidden="true"></i><span>${escapeHtml(t('author.result.proctorWarning'))}</span></div>

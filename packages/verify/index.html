@@ -84,13 +84,13 @@
           <h3 id="sidebar-title" data-i18n="sidebar.title">エクスプローラー</h3>
           <div class="sidebar-actions">
             <!-- 閉じた一覧を開き直す。提出物が 2 件以上のときだけ (#1443) -->
-            <button class="sidebar-action-btn" id="submission-list-btn" data-i18n-title="submissions.open" hidden>
+            <button class="icon-btn" id="submission-list-btn" data-i18n-title="submissions.open" hidden>
               <i class="codicon codicon-table" aria-hidden="true"></i>
             </button>
-            <button class="sidebar-action-btn" id="add-file-btn" data-i18n-title="sidebar.addFile">
+            <button class="icon-btn" id="add-file-btn" data-i18n-title="sidebar.addFile">
               <i class="codicon codicon-new-file" aria-hidden="true"></i>
             </button>
-            <button class="sidebar-action-btn" id="add-folder-btn" data-i18n-title="sidebar.addFolder">
+            <button class="icon-btn" id="add-folder-btn" data-i18n-title="sidebar.addFolder">
               <i class="codicon codicon-new-folder" aria-hidden="true"></i>
             </button>
           </div>
@@ -120,10 +120,10 @@
           <div class="tabbar" id="tabbar"></div>
           <!-- 下のパネルと右のサイドバーの開閉 (結果を出している間だけ。#1442) -->
           <div class="tabbar-actions" id="tabbar-actions" hidden>
-            <button type="button" class="tabbar-action" id="result-panel-toggle" aria-controls="result-panel" aria-expanded="true">
+            <button type="button" class="icon-btn" id="result-panel-toggle" aria-controls="result-panel" aria-expanded="true">
               <svg class="layout-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><path d="M1.5 9.5h13" /><rect class="layout-icon-area" x="2" y="10" width="12" height="3" /></svg>
             </button>
-            <button type="button" class="tabbar-action" id="result-side-toggle" aria-controls="result-side" aria-expanded="true">
+            <button type="button" class="icon-btn" id="result-side-toggle" aria-controls="result-side" aria-expanded="true">
               <svg class="layout-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><path d="M10 2.5v11" /><rect class="layout-icon-area" x="10.5" y="3" width="3.5" height="10" /></svg>
             </button>
           </div>
@@ -146,7 +146,7 @@
                 </div>
                 <p class="drop-zone-text" data-i18n="welcome.dropText">証明ファイルをドロップ</p>
                 <p class="drop-zone-hint" data-i18n="welcome.dropHint">JSON または ZIP ファイル</p>
-                <button class="drop-zone-btn" id="browse-btn">
+                <button class="btn btn-primary" id="browse-btn">
                   <i class="codicon codicon-go-to-file" aria-hidden="true"></i>
                   <span data-i18n="welcome.browseButton">ファイルを選択</span>
                 </button>
@@ -165,8 +165,8 @@
           <div class="submission-list" id="submission-list" hidden>
             <h1 class="visually-hidden" data-i18n="submissions.title">提出物の一覧</h1>
             <div class="submission-list-bar">
-              <input type="text" class="submission-filter" id="submission-filter" autocomplete="off" spellcheck="false" data-i18n-placeholder="submissions.filter" data-i18n-aria="submissions.filter">
-              <button type="button" class="submission-toggle" id="submission-attention" aria-pressed="false" data-i18n-title="submissions.attentionNote">
+              <input type="text" class="text-input submission-filter" id="submission-filter" autocomplete="off" spellcheck="false" data-i18n-placeholder="submissions.filter" data-i18n-aria="submissions.filter">
+              <button type="button" class="btn btn-secondary submission-toggle" id="submission-attention" aria-pressed="false" data-i18n-title="submissions.attentionNote">
                 <span data-i18n="submissions.attentionOnly">途切れ・未確認だけ</span>
               </button>
               <p class="submission-summary" id="submission-summary"></p>
@@ -209,11 +209,11 @@
                   </div>
                   <!-- 項目ごとのキャンセル / キャンセル後の再検証 (#331)。表示は ResultPanel が切り替える -->
                   <div class="vp-actions">
-                    <button type="button" class="vp-action-btn" id="vp-cancel-btn" hidden>
+                    <button type="button" class="btn btn-secondary" id="vp-cancel-btn" hidden>
                       <i class="codicon codicon-circle-slash" aria-hidden="true"></i>
                       <span data-i18n="progress.cancel">キャンセル</span>
                     </button>
-                    <button type="button" class="vp-action-btn" id="vp-retry-btn" hidden>
+                    <button type="button" class="btn btn-secondary" id="vp-retry-btn" hidden>
                       <i class="codicon codicon-refresh" aria-hidden="true"></i>
                       <span data-i18n="progress.retry">再検証</span>
                     </button>
@@ -430,7 +430,7 @@
                         </button>
                         <!-- Event Filter -->
                         <div class="chart-event-selector-container" id="chart-event-selector-container">
-                          <button class="chart-event-selector-btn" id="chart-event-selector-btn" data-i18n-title="charts.eventFilter">
+                          <button class="icon-btn" id="chart-event-selector-btn" data-i18n-title="charts.eventFilter">
                             <i class="codicon codicon-filter" aria-hidden="true"></i>
                           </button>
                           <div class="chart-event-selector-dropdown" id="chart-event-selector-dropdown"></div>
@@ -669,7 +669,7 @@
                           <span class="result-row-value text-muted" data-i18n="result.examPackageNote">問題パッケージ未提供 — 署名/内容の検証はスキップされています。</span>
                         </div>
                         <div class="result-row">
-                          <button class="package-load-btn" id="exam-load-btn" data-i18n="result.examLoadPackage">問題パッケージ (.tcexam) を読み込む</button>
+                          <button class="btn btn-secondary" id="exam-load-btn" data-i18n="result.examLoadPackage">問題パッケージ (.tcexam) を読み込む</button>
                         </div>
                       </div>
                     </div>
@@ -688,7 +688,7 @@
                       <div class="result-card-content" id="class-materials-content">
                         <div id="class-materials-body"></div>
                         <div class="result-row" id="class-materials-load-row">
-                          <button class="package-load-btn" id="class-materials-load-btn" data-i18n="classMaterials.load">配布物 (.tcclass) を読み込む</button>
+                          <button class="btn btn-secondary" id="class-materials-load-btn" data-i18n="classMaterials.load">配布物 (.tcclass) を読み込む</button>
                         </div>
                       </div>
                     </div>

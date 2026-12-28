@@ -131,7 +131,7 @@ function readStoredRecord(page: Page): Promise<StoredRecord> {
 const unprovenDialog = (page: Page) => page.locator('[data-dialog="unproven-content"]');
 
 async function closeUnprovenDialog(page: Page): Promise<void> {
-  await unprovenDialog(page).locator('.modal-footer .modal-btn-primary').click();
+  await unprovenDialog(page).locator('.modal-footer .btn-primary').click();
   await expect(unprovenDialog(page)).toHaveCount(0);
 }
 

@@ -77,8 +77,8 @@ export class VerificationPanel {
     root.innerHTML = `
       <div class="author-verify-head">
         <h2 class="author-verify-title" id="author-verify-title"></h2>
-        <button type="button" class="author-pane-btn" data-action="verify-start"><i class="codicon codicon-play" aria-hidden="true"></i> ${escapeHtml(t('author.verify.start'))}</button>
-        <button type="button" class="author-pane-btn" data-action="verify-abort"><i class="codicon codicon-debug-stop" aria-hidden="true"></i> ${escapeHtml(t('author.verify.abort'))}</button>
+        <button type="button" class="icon-btn icon-btn-text" data-action="verify-start"><i class="codicon codicon-play" aria-hidden="true"></i> ${escapeHtml(t('author.verify.start'))}</button>
+        <button type="button" class="icon-btn icon-btn-text" data-action="verify-abort"><i class="codicon codicon-debug-stop" aria-hidden="true"></i> ${escapeHtml(t('author.verify.abort'))}</button>
         <span class="author-verify-message" id="author-verify-message" role="status"></span>
       </div>
       <div class="author-verify-body">

@@ -115,8 +115,8 @@ export async function showScreenShareOptOutConfirmDialog(): Promise<boolean> {
         </ul>
       </div>
       <div class="modal-footer">
-        <button class="modal-btn modal-btn-cancel" data-action="cancel">${t('common.cancel') ?? 'Cancel'}</button>
-        <button class="modal-btn modal-btn-primary" data-action="confirm">${t('screenCapture.optOutConfirm') ?? 'I Understand'}</button>
+        <button class="btn btn-secondary" data-action="cancel">${t('common.cancel') ?? 'Cancel'}</button>
+        <button class="btn btn-primary" data-action="confirm">${t('screenCapture.optOutConfirm') ?? 'I Understand'}</button>
       </div>
     `;
 
@@ -168,7 +168,7 @@ export function showScreenShareOptOutBanner(onEnableScreenShare: () => Promise<b
     <div class="banner-content">
       <i class="codicon codicon-warning"></i>
       <span class="banner-text" id="screen-share-opt-out-banner-text">${t('screenCapture.optedOutBanner') ?? 'Running without screen sharing'}</span>
-      <button class="banner-btn" type="button">
+      <button class="btn btn-on-strip" type="button">
         <i class="codicon codicon-device-desktop"></i>
         ${t('screenCapture.enableScreenShare') ?? 'Enable Screen Sharing'}
       </button>
@@ -176,7 +176,7 @@ export function showScreenShareOptOutBanner(onEnableScreenShare: () => Promise<b
   `;
 
   // ボタンのイベントリスナー
-  const btn = banner.querySelector('.banner-btn');
+  const btn = banner.querySelector('button');
   btn?.addEventListener('click', async () => {
     btn.setAttribute('disabled', 'true');
     const success = await onEnableScreenShare();

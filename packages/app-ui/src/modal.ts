@@ -51,6 +51,12 @@ export interface ModalOptions {
   dialogName?: string;
 }
 
+const BUTTON_CLASS = {
+  primary: 'btn btn-primary',
+  cancel: 'btn btn-secondary',
+  danger: 'btn btn-danger',
+} as const satisfies Record<ModalButton['type'], string>;
+
 /** 初期フォーカスの置き場。破壊的な操作があるときは取り消しを優先する */
 function pickInitialFocus(buttons: ModalButton[], elements: HTMLButtonElement[]): HTMLButtonElement | undefined {
   const enabled = elements.flatMap((el, i) => (buttons[i]?.disabled ? [] : [{ el, type: buttons[i]!.type }]));
@@ -116,7 +122,7 @@ export async function showModal(options: ModalOptions): Promise<void> {
 
     buttons.forEach((btn) => {
       const button = document.createElement('button');
-      button.className = `modal-btn modal-btn-${btn.type}`;
+      button.className = BUTTON_CLASS[btn.type];
       if (btn.action) button.dataset.action = btn.action;
       if (btn.disabled) {
         button.disabled = true;

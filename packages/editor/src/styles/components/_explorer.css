@@ -50,25 +50,6 @@
   left: auto;
 }
 
-.explorer-control-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  background: transparent;
-  border: none;
-  border-radius: 4px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.explorer-control-btn:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
 .explorer-body {
   flex: 1;
   min-height: 0;

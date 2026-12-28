@@ -7,33 +7,6 @@
   margin-left: auto;
 }
 
-/* Button */
-.chart-event-selector-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 4px;
-  background-color: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
-}
-
-.chart-event-selector-btn:hover {
-  background-color: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.chart-event-selector-btn.active {
-  background-color: var(--accent-primary);
-  color: white;
-}
-
 /* Dropdown */
 .chart-event-selector-dropdown {
   display: none;
@@ -64,27 +37,6 @@
   border-bottom: 1px solid var(--border-color);
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-primary);
-}
-
-.event-selector-reset {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border: none;
-  border-radius: 4px;
-  background-color: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
-}
-
-.event-selector-reset:hover {
-  background-color: var(--bg-hover);
   color: var(--text-primary);
 }
 

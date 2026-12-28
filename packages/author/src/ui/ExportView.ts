@@ -113,7 +113,7 @@ export class ExportView {
 
     this.empty = el('div', 'author-export-block');
     const create = button(
-      'author-btn author-btn-block',
+      'btn btn-secondary btn-block',
       'new-exam',
       'codicon codicon-new-file',
       t('author.export.createExam')
@@ -126,7 +126,12 @@ export class ExportView {
     this.list = el('div');
     this.tree = new FileTree({ container: this.list, label: t('author.export.heading'), onSelect: handlers.onSelect });
 
-    this.openExam = button('author-btn', 'open-exam', 'codicon codicon-settings', t('author.export.openSettings'));
+    this.openExam = button(
+      'btn btn-secondary',
+      'open-exam',
+      'codicon codicon-settings',
+      t('author.export.openSettings')
+    );
     this.openExam.addEventListener('click', () => this.target !== null && handlers.onOpenExam(this.target));
     const actions = el('div', 'author-export-block');
     actions.append(this.openExam);
@@ -136,7 +141,7 @@ export class ExportView {
     heading.id = 'author-export-reasons-heading';
     this.reasons.setAttribute('aria-labelledby', heading.id);
     this.reasonList = el('ul', 'author-findings');
-    this.saveAll = button('author-btn', 'save-all', 'codicon codicon-save-all', t('author.editor.saveAll'));
+    this.saveAll = button('btn btn-secondary', 'save-all', 'codicon codicon-save-all', t('author.editor.saveAll'));
     this.saveAll.addEventListener('click', () => handlers.onSaveAll());
     const save = el('div', 'author-export-block');
     save.append(this.saveAll);
@@ -149,7 +154,7 @@ export class ExportView {
     this.error.id = 'author-build-error';
     this.error.setAttribute('role', 'alert');
     this.error.hidden = true;
-    this.build = el('button', 'author-btn author-btn-primary author-btn-block');
+    this.build = el('button', 'btn btn-primary btn-block');
     this.build.type = 'button';
     this.build.id = 'author-build-btn';
     this.build.addEventListener('click', () => {

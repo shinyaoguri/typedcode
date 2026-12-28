@@ -22,30 +22,6 @@
 .submission-filter {
   flex: 0 1 240px;
   min-width: 0;
-  height: 26px;
-}
-
-.submission-filter::placeholder {
-  color: var(--text-secondary);
-}
-
-.submission-toggle {
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--button-border);
-  border-radius: 4px;
-  background-color: var(--button-secondary-bg);
-  white-space: nowrap;
-}
-
-.submission-toggle:hover {
-  background-color: var(--button-secondary-hover-bg);
-}
-
-.submission-toggle[aria-pressed="true"] {
-  border-color: var(--accent-primary);
-  background-color: var(--accent-primary);
-  color: #ffffff;
 }
 
 .submission-summary {

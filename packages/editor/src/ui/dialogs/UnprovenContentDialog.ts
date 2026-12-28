@@ -76,10 +76,10 @@ export async function showUnprovenContentDialog(
             data-reason="${divergence.reason}">
           <span class="unproven-summary">${escapeHtml(summary)}</span>
           <span class="unproven-actions">
-            <button type="button" class="modal-btn modal-btn-cancel" data-action="show-diff">
+            <button type="button" class="btn btn-secondary" data-action="show-diff">
               <i class="codicon codicon-diff" aria-hidden="true"></i> ${t('unprovenContent.showDiff')}
             </button>
-            <button type="button" class="modal-btn modal-btn-cancel" data-action="download">
+            <button type="button" class="btn btn-secondary" data-action="download">
               <i class="codicon codicon-download" aria-hidden="true"></i> ${t('unprovenContent.download')}
             </button>
           </span>
