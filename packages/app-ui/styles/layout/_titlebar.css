@@ -83,7 +83,7 @@
   font-size: 14px;
 }
 
-/* 今のモードの表示 (#644)。見た目は .feature-badge (editor の components/_feature-accent.css)。押しても何も起きない。 */
+/* 試験の札 (#644 / #1548)。見た目は .feature-badge (editor の components/_feature-accent.css)。押しても何も起きない。 */
 .mode-badge {
   margin-left: 10px;
 }
