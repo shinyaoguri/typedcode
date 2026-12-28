@@ -16,7 +16,6 @@
 @import "./base/_reset.css";
 
 /* Layout */
-@import "@typedcode/app-ui/styles/layout/_titlebar.css";
 @import "@typedcode/app-ui/styles/layout/_main.css";
 @import "./layout/_workbench.css";
 
@@ -44,5 +43,6 @@
 @import "@typedcode/app-ui/styles/components/_external-text-drop.css";
 
 /* Utilities */
+@import "@typedcode/app-ui/styles/utilities/_visually-hidden.css";
 @import "./utilities/_responsive.css";
 @import "./utilities/_misc.css";

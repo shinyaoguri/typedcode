@@ -10,7 +10,7 @@ import { waitDialogClosed, waitDialogOpen } from '../helpers/scenario.js';
  *   証明しないことの注記 (`[data-note="scope"]`。#240) を添える。閉じたら同意として
  *   開いている全タブに termsAccepted を記録し、後から作るタブには #405 の流し直しで載る (どのタブもちょうど 1 件)
  * - `/class` `/assignment` `/exam` の直リンクはそれぞれの最初の画面 (`data-dialog`) になる
- * - titlebar のモードの札 (`.mode-badge[data-mode]`) は試験だけに出る (#1548)。表示だけで、押すものは入っていない
+ * - 下のバーの左端の試験の印 (`.mode-badge[data-mode]`) は試験だけに出る (#1548 / #1554)。表示だけで、押すものは入っていない
  *
  * 判定は `html[data-app-state]` / `html[data-mode]` / `data-dialog` / `data-banner` / proof のイベント列と
  * verify-cli の結論だけを読む (翻訳テキストは読まない)。
@@ -172,8 +172,8 @@ for (const mode of ['class', 'assignment', 'exam'] as const) {
     await app.openModeFresh(mode, { waitReady: false });
     await expect(page.locator('html')).toHaveAttribute('data-mode', mode);
     await waitDialogOpen(app, FIRST_SCREEN[mode]);
-    // モードの札は試験だけに出る (#1548)。
-    const badge = page.locator('.titlebar .mode-badge');
+    // 試験の印は試験だけに出る (#1548)。
+    const badge = page.locator('.statusbar .mode-badge');
     await expect(badge).toHaveCount(mode === 'exam' ? 1 : 0);
     if (mode === 'exam') {
       await expect(badge).toBeVisible();
@@ -193,13 +193,13 @@ for (const mode of ['class', 'assignment', 'exam'] as const) {
   });
 }
 
-test('/ の titlebar にはモードの札も、別モードへ移る入口も出ない (#1548)', async ({ page }) => {
+test('/ の下のバーにはモードの名前も、別モードへ移る入口も出ない (#1548)', async ({ page }) => {
   const app = new EditorApp(page);
   await app.openCasualFresh();
   await app.waitForSynced();
 
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'casual');
-  await expect(page.locator('.titlebar')).toBeVisible();
-  await expect(page.locator('.titlebar .mode-badge')).toHaveCount(0);
-  await expect(page.locator('.titlebar [data-mode]')).toHaveCount(0);
+  await expect(page.locator('.statusbar .status-remote')).toHaveText('TypedCode');
+  await expect(page.locator('.statusbar .mode-badge')).toHaveCount(0);
+  await expect(page.locator('.statusbar [data-mode]')).toHaveCount(0);
 });

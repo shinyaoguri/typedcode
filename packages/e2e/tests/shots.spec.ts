@@ -698,7 +698,7 @@ function out(file: ShotFile): string {
  * ダイアログの背景のぼかしで値の縁が隠した範囲の外へにじみ、毎回違う画像になる (#1520)
  */
 const VOLATILE_VALUES = [
-  '#titlebar-clock',
+  '#statusbar-clock',
   '#current-hash',
   '#event-count',
   '#author-sb-token',

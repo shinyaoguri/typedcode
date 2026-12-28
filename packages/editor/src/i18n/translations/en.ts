@@ -336,6 +336,7 @@ export const en: TranslationKeys = {
     selectLanguage: 'Select language',
     proofStatusTitle: 'Typing proof status',
     eventCountTitle: 'Total events recorded',
+    clockTitle: 'Current date and time',
     hashTitle: 'Current hash chain',
     syncTitle: 'IndexedDB sync status',
     cursorPositionTitle: 'Cursor position',

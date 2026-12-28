@@ -66,8 +66,8 @@ export interface StartupStages {
   recordSessionResumed(previous: PreviousSessionState, session: SessionResolution): void;
   /** Phase 8.5: SEB で受ける指定の試験を SEB の外で開いたことを記録する (#1054) */
   recordSebAbsence(): void;
-  /** Phase 9: タイトルバー時計 */
-  startTitlebarClock(): void;
+  /** Phase 9: 下のバーの時計 */
+  startStatusBarClock(): void;
   /** Phase 10: アイドルの監視 */
   initializeIdleTimeout(): void;
   /** 届いている配布物の問題を開く (#646) */
@@ -121,7 +121,7 @@ export async function initializeApp(stages: StartupStages): Promise<void> {
   stages.recordSebAbsence();
 
   // Phase 9〜10
-  stages.startTitlebarClock();
+  stages.startStatusBarClock();
   stages.initializeIdleTimeout();
 
   // 配布物の問題のタブは、起動時ワンショットを全タブに流し直せるように、ここまで済ませてから開く (#646)

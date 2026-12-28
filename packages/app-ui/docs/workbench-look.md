@@ -6,7 +6,7 @@
 
 | 枠 | 位置・大きさ | 地の色 |
 |---|---|---|
-| タイトルバー (作問画面・エディタ) | 上端、35px | `--titlebar-bg` |
+| タイトルバー (作問画面だけ) | 上端、35px | `--titlebar-bg` |
 | アクティビティバー | 左端、48px。右に 1px の境界線 | `--activitybar-bg` |
 | サイドバー | アクティビティバーの右。右に 1px の境界線 | `--sidebar-bg` |
 | タブの列 | エディタの上、35px。下端の線は選ばれたタブの所だけ切れる | `--tab-bg` |
@@ -14,7 +14,11 @@
 | パネル | エディタの下・右 | `--panel-bg` |
 | ステータスバー | 下端、22px。上に 1px の境界線 | `--statusbar-bg` |
 
-どのアプリかは、ステータスバーの左端の青い項目 (`.status-remote`) が示す。VS Code がリモートの接続先を出す所で、文言は「TypedCode 作問」「TypedCode 検証」。押せる部品ではない。
+タイトルバーを置くのは、ファイルを探す入力欄がある作問画面だけ。エディタと検証 Web では、入れるものがロゴや時計だけになるので置かない (#1554)。パネルの開閉のボタンは、タイトルバーがあればその右端、無ければタブの列の右端に置く。beta の印は、タイトルバーが無ければ画面の最上部の帯にする (`_beta-notice.css`)。
+
+どのアプリかは、ステータスバーの左端の項目 (`.status-remote`) が示す。VS Code がリモートの接続先を出す所で、文言は「TypedCode」(エディタ)・「TypedCode 作問」・「TypedCode 検証」。地は青で、エディタの試験だけ「TypedCode 試験」とし、バーの地と文字を入れ替えた色にする。押せる部品ではない。
+
+今の日時は、エディタのステータスバーの右端に出す。全画面の試験では OS の時計が見えないため。
 
 VS Code の「問題」パネルに当たる一覧 (教材の誤り・警告) を作問画面に置くときは、**「指摘」と呼ぶ**。作問画面で「問題」は試験の問題を指すので、同じ言葉を使わない。
 
@@ -90,7 +94,7 @@ CSS は [`styles/components/_activitybar.css`](../styles/components/_activitybar
 
 ## アイコン
 
-作問画面と検証 Web、エディタの左端のバーとメニューは、VS Code と同じ [Codicons](https://github.com/microsoft/vscode-codicons) を使う (#1446)。CSS は [`styles/icons/_codicons.css`](../styles/icons/_codicons.css)、一覧は [Codicons の一覧](https://microsoft.github.io/vscode-codicons/dist/codicon.html)。エディタのほかの所は、まだ Font Awesome (#1550 の 2 段目で替える)。
+作問画面と検証 Web、エディタの左端のバー・メニュー・パネルの開閉は、VS Code と同じ [Codicons](https://github.com/microsoft/vscode-codicons) を使う (#1446)。CSS は [`styles/icons/_codicons.css`](../styles/icons/_codicons.css)、一覧は [Codicons の一覧](https://microsoft.github.io/vscode-codicons/dist/codicon.html)。エディタのほかの所は、まだ Font Awesome (#1550 の 2 段目で替える)。
 
 - **大きさは 16px、アクティビティバーとダイアログの見出しは 24px**。違う大きさにする所は、親に `--codicon-size` を付ける (`.親 i { font-size }` は Codicons の指定に負けて効かない)
 - **名前は `codicon codicon-save` のように完全な文字列で書く**。分けて組み立てると、`src/__tests__/codicons.test.ts` が実物の一覧と照合できない
@@ -103,7 +107,8 @@ CSS は [`styles/components/_activitybar.css`](../styles/components/_activitybar
 |---|---|
 | エクスプローラー / 確認・テスト結果 / 書き出し・配布物 | `files` / `beaker` / `package` |
 | アプリの設定 / 試験の設定を開く | `settings-gear` / `settings` |
-| 作問のアプリの印 / 検証のアプリの印・証明のファイル | `edit` / `shield` |
+| エディタのアプリの印 / 試験中の印 / 作問のアプリの印 / 検証のアプリの印・証明のファイル | `code` / `lock` / `edit` / `shield` |
+| 下のパネルの開閉 / 右のパネルの開閉 | `layout-panel` / `layout-sidebar-right` |
 | 証明のダウンロード / 問題を読み込む / コードの救出 / データのリセット | `download` / `go-to-file` / `save-as` / `discard` |
 | 保存 / すべて保存 / 分割 / ターミナル | `save` / `save-all` / `split-horizontal` / `terminal` |
 | 実行・再生 / 一時停止 / 停止 | `play` / `debug-pause` / `debug-stop` |
@@ -136,7 +141,7 @@ CSS は [`styles/components/_activitybar.css`](../styles/components/_activitybar
 
 ## 例外: エディタのモードの色
 
-エディタ (受ける側) は、モードの色 (`data-mode` と `--feature-accent`) を上端の線とステータスバーに残す。モードの名前の札は試験だけに出す (#1548)。練習・授業・課題・試験を取り違えると、記録や提出の扱いが変わる。受ける人にも、離れて見る監督者にも、今のモードがひと目で分かる必要がある。モードの色を作問画面と検証 Web に持ち込まない。
+エディタ (受ける側) は、モードの色 (`data-mode` と `--feature-accent`) を上端の線とステータスバーに残す。モードの名前は試験だけ、ステータスバーの左端に出す (#1548 / #1554)。練習・授業・課題・試験を取り違えると、記録や提出の扱いが変わる。受ける人にも、離れて見る監督者にも、今のモードがひと目で分かる必要がある。モードの色を作問画面と検証 Web に持ち込まない。
 
 ## 確かめ方
 

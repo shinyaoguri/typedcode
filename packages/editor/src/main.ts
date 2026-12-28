@@ -154,7 +154,7 @@ import {
 } from './editor/typingAssist.js';
 import { t, getI18n, initDOMi18n } from './i18n/index.js';
 import { showAboutDialog } from './ui/components/AboutDialog.js';
-import { TitlebarClock } from './ui/components/TitlebarClock.js';
+import { StatusBarClock } from './ui/components/StatusBarClock.js';
 import { IdleTimeoutManager } from './tracking/IdleTimeoutManager.js';
 import {
   showIdleWarningDialog,
@@ -238,9 +238,9 @@ const pageExitsAllowed = allowsPageExits(editorLocation.entryPrefix, sebMode);
 setSebContract(sebMode, pageExitsAllowed);
 if (!pageExitsAllowed) blockPageExits();
 
-// 試験のときだけ、titlebar に「試験」の札を出す (#1548。ほかのモードの名前は出さない)。
+// 試験のときだけ、下のバーの左端に試験であることを出す (#1548 / #1554。ほかのモードの名前は出さない)。
 renderModeBadge(mode);
-// beta のビルドなら、その印と安定版へのリンクを titlebar に出す (#1103)
+// beta のビルドなら、その印と安定版へのリンクを画面の上端に出す (#1103)
 renderBetaNotice(pageExitsAllowed);
 // SEB で受ける指定の試験を SEB の外で開いた: 締め出さず、常時の警告を出す (ADR-0008 の「止めない」)
 if (sebMode === 'outside') showStandingNotice('seb-outside');
@@ -401,8 +401,8 @@ const ctx: AppContext = {
   // Welcome Screen
   welcomeScreen: null as WelcomeScreen | null,
 
-  // Titlebar Clock
-  titlebarClock: new TitlebarClock(),
+  // 下のバーの時計
+  statusBarClock: new StatusBarClock(),
 
   // Idle Timeout Manager
   idleTimeoutManager: null,
@@ -1945,7 +1945,7 @@ const startupStages: StartupStages = {
   recordSebAbsence: () => {
     if (sebMode === 'outside') recordSebAbsent();
   },
-  startTitlebarClock: () => ctx.titlebarClock.start(),
+  startStatusBarClock: () => ctx.statusBarClock.start(),
   initializeIdleTimeout: initializeIdleTimeoutManager,
   openPendingClassPackage,
   announceReady,

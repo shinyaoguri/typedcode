@@ -74,24 +74,6 @@
   </div>
 
   <div id="app">
-    <!-- Title Bar -->
-    <header class="titlebar">
-      <div class="titlebar-left">
-        <h1 class="titlebar-title"><img src="/icon-192.png" alt="TypedCode" class="titlebar-logo"></h1>
-      </div>
-      <div class="titlebar-clock" id="titlebar-clock">
-        <span id="clock-display">----/--/-- / --:--:--</span>
-      </div>
-      <div class="titlebar-actions">
-        <button class="titlebar-panel-toggle" id="toggle-terminal-btn" data-i18n-title="activityBar.toggleTerminal" title="Toggle Terminal">
-          <i class="fas fa-terminal"></i>
-        </button>
-        <button class="titlebar-panel-toggle" id="toggle-log-btn" data-i18n-title="activityBar.toggleLogPanel" title="Toggle Log Panel">
-          <i class="fas fa-columns"></i>
-        </button>
-      </div>
-    </header>
-
     <!-- Fullscreen Warning Banner (Exam Mode, ADR-0008) — 非フルスクリーン時のみ表示 -->
     <section id="fullscreen-warning-banner" aria-labelledby="fullscreen-warning-text">
       <span class="fullscreen-warning-text" id="fullscreen-warning-text" data-i18n="exam.fullscreenWarning">You are outside fullscreen.</span>
@@ -213,6 +195,8 @@
 
       <!-- Workbench (Editor + Panel) -->
       <main class="workbench">
+        <!-- ページの見出し (読み上げ専用。#1554) -->
+        <h1 class="visually-hidden">TypedCode</h1>
         <!-- Upper Area: Editor + Log Viewer -->
         <div class="workbench-upper">
           <!-- Problem Panel (Exam Mode, 左) — ?exam=1 のときのみ表示 -->
@@ -256,6 +240,13 @@
                 </button>
                 <button type="button" class="editor-action-btn" id="run-code-btn" data-i18n-title="activityBar.runCode" title="Run Code (Ctrl+Enter)">
                   <i class="fas fa-play" aria-hidden="true"></i>
+                </button>
+                <!-- パネルの開閉 (#1554)。開いているあいだ JS が active を付ける -->
+                <button type="button" class="editor-action-btn" id="toggle-terminal-btn" data-i18n-title="activityBar.toggleTerminal" title="Toggle Terminal">
+                  <i class="codicon codicon-layout-panel" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="editor-action-btn" id="toggle-log-btn" data-i18n-title="activityBar.toggleLogPanel" title="Toggle Log Panel">
+                  <i class="codicon codicon-layout-sidebar-right" aria-hidden="true"></i>
                 </button>
               </div>
             </div>
@@ -350,6 +341,11 @@
     <!-- Status Bar -->
     <footer class="statusbar">
       <div class="statusbar-left">
+        <!-- アプリの名前 (#1554)。試験では ui/components/ModeBadge.ts が「TypedCode 試験」に変える -->
+        <div class="status-remote">
+          <i class="codicon codicon-code" aria-hidden="true"></i>
+          <span>TypedCode</span>
+        </div>
         <div class="status-item" id="proof-status-item" data-i18n-title="statusBar.proofStatusTitle" title="Typing proof status">
           <div class="proof-progress-ring" id="proof-progress-ring">
             <svg viewBox="0 0 20 20">
@@ -391,6 +387,10 @@
         </div>
         <div class="status-item" id="cursor-position" data-i18n-title="statusBar.cursorPositionTitle" title="Cursor position">
           <span data-i18n="statusBar.line">行</span> <span id="cursor-line">1</span>, <span data-i18n="statusBar.column">列</span> <span id="cursor-col">1</span>
+        </div>
+        <!-- 今の日時 (#1554。ui/components/StatusBarClock.ts)。全画面の試験では OS の時計が見えない -->
+        <div class="status-item" id="statusbar-clock" data-i18n-title="statusBar.clockTitle" title="Current date and time">
+          <span id="clock-date">----/--/--</span> <span id="clock-time">--:--:--</span>
         </div>
       </div>
     </footer>

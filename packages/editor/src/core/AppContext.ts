@@ -45,7 +45,7 @@ import type { RunArgsButton } from '../ui/components/RunArgsButton.js';
 import type { ProblemPanel } from '../ui/components/ProblemPanel.js';
 import type { FullscreenTracker } from '../tracking/FullscreenTracker.js';
 import type { WelcomeScreen } from '../ui/components/WelcomeScreen.js';
-import type { TitlebarClock } from '../ui/components/TitlebarClock.js';
+import type { StatusBarClock } from '../ui/components/StatusBarClock.js';
 
 // Execution
 import type { CodeExecutionController } from '@typedcode/code-runtime/execution';
@@ -152,8 +152,8 @@ export interface AppContext {
   // Welcome Screen
   welcomeScreen: WelcomeScreen | null;
 
-  // Titlebar Clock
-  titlebarClock: TitlebarClock;
+  // 下のバーの時計
+  statusBarClock: StatusBarClock;
 
   // Idle Timeout Manager
   idleTimeoutManager: IdleTimeoutManager | null;

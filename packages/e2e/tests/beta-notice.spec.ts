@@ -12,7 +12,7 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  *
  * - editor は、練習 (`/casual`)・授業と試験と課題の作業スペース・SEB の入口 (`/seb/casual`。リンクは出さない) で見る
  * - 検証 Web と `/author` も同じ (検証 Web は、結果を出した後も残る)
- * - 広い画面・768・480 の幅で、はみ出さず、titlebar の時計やボタンと重ならず、何かに覆われてもいない
+ * - 広い画面・768・480 の幅で、はみ出さず、隣の部品 (/author では titlebar のボタン) と重ならず、何かに覆われてもいない
  * - 明暗の両方のテーマで axe の違反が無く、文字のコントラスト (WCAG 1.4.3) が測れて通っている
  * - 正式版と、版の指定の無いビルドでは、要素そのものが無い
  *
@@ -27,7 +27,7 @@ const NOTICE = '[data-release-channel="beta"]';
 const WIDTHS = [1280, 768, 480] as const;
 const CLEAN = { pageScrollsX: false, clippedByViewport: [], dialogsOutsideViewport: [] };
 
-/** 印の中の、何かに覆われている部分と、titlebar の隣の部品と重なっている部分を返す (無ければ空)。 */
+/** 印の中の、何かに覆われている部分と、隣の部品と重なっている部分を返す (無ければ空)。 */
 function hiddenParts(page: Page): Promise<string[]> {
   return page.locator(NOTICE).evaluate((notice) => {
     const problems: string[] = [];
@@ -37,13 +37,14 @@ function hiddenParts(page: Page): Promise<string[]> {
       if (!top || !notice.contains(top))
         problems.push(`${part.className} is covered by ${top?.className ?? 'nothing'}`);
       for (const sibling of notice.parentElement!.children) {
-        if (sibling === notice) continue;
+        // 画面全体に重なる層 (画面の切り替えの幕など) は並びの隣ではない。覆っていれば上の判定で見つかる
+        if (sibling === notice || getComputedStyle(sibling).position === 'fixed') continue;
         const s = sibling.getBoundingClientRect();
         if (r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom) {
           problems.push(`${part.className} overlaps ${sibling.className}`);
         }
       }
-      // titlebar (検証 Web では #app) の箱の中に収まっている
+      // titlebar (editor と検証 Web では #app) の箱の中に収まっている
       const box = notice.parentElement!.getBoundingClientRect();
       if (r.top < box.top || r.bottom > box.bottom) problems.push(`${part.className} sticks out of its bar`);
     }
