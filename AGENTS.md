@@ -111,10 +111,9 @@ npm run check:fast  # 上から e2e と test:build を除いたもの (build・t
 
 Issue の起票から PR の close までの規律の全文 (トリアージ判定の区分と印・作業中に踏んだ問題の行き先・Issue 本文の型・コメントの置き場・ラベル) は [docs/issue-workflow.md](docs/issue-workflow.md) にある。起票・トリアージ・着手・PR の前に、当たる節を読む。根拠は [ADR-0035](docs/adr/0035-triage-gate-for-issues.md)・[ADR-0038](docs/adr/0038-every-pr-closes-an-issue.md)。毎回守る要点は次のとおり。
 
-- **着手できるのは `verify: triaged` の付いた Issue だけ**。印はメンテナが付ける (エージェントが付けてよいのは、自分で起票し受け入れ条件を書いた Issue だけ)。選ぶ前に `node scripts/inflight.mjs` で、触るファイルが重なる作業を避ける。着手したら `status: in progress` を付け、merge か中断で外す
+- **着手できるのは `verify: triaged` の付いた Issue だけ**。印はメンテナが付ける (エージェントが付けてよいのは、自分で起票し受け入れ条件を書いた Issue だけ)。選ぶ前に `node scripts/inflight.mjs` で、触るファイルが重なる作業を避ける
 - 着手時に、受け入れ条件を現行コードと突き合わせたプラン (変更点・確認方法) を Issue にコメントする。事実のずれは先に本文を直す。条件を緩める・絞る・差し替えるときは、本文は直さず根拠をコメントして人の判断を待つ
 - **PR は必ず Issue を閉じる** (`Closes #N` を PR 本文に書く。CI の `require-issue` が見る)。「Test plan」に受け入れ条件と確かめ方の対応表を置く。段階に分ける作業は、段階ごとに sub-issue を切って閉じる
-- 決定・発見・中断時の引き継ぎは、その場で Issue / PR にコメントする。会話や記憶にしかない情報を作らない
 - エージェントが新しく書く Issue / PR の本文と長いコメントは、先頭に `**要約**:` と `**人が判断すること**:` を置く
 
 ## ドキュメント階層
