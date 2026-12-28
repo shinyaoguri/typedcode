@@ -86,7 +86,7 @@ class MockPoswWorker {
 
 const HTML = `
   <div id="processing-dialog" class="modal-overlay hidden" data-dialog="processing">
-    <div class="modal-dialog modal-info">
+    <div class="modal-dialog">
       <div class="modal-header"><h3>Generating hash chain</h3></div>
       <div class="modal-body">
         <div id="processing-progress-bar"></div>

@@ -35,7 +35,7 @@ const overlay = (): HTMLElement => document.querySelector<HTMLElement>('.lightbo
 const button = (name: 'close' | 'prev' | 'next'): HTMLButtonElement =>
   overlay().querySelector<HTMLButtonElement>(`.lightbox-${name}`)!;
 const position = (): string | null | undefined => overlay().querySelector('#lb-counter')?.textContent;
-const isOpen = (): boolean => overlay().classList.contains('active');
+const isOpen = (): boolean => !overlay().classList.contains('hidden');
 
 /** いまフォーカスのある所で押す。既定の動作が止められたら false */
 function press(key: string, shiftKey = false): boolean {
@@ -88,11 +88,11 @@ describe('ScreenshotLightbox accessibility', () => {
 
   it('wraps Tab and Shift+Tab around its own buttons', () => {
     lightbox.open(shots[1]!);
-    button('next').focus();
+    button('close').focus();
     expect(press('Tab')).toBe(false);
-    expect(document.activeElement).toBe(button('close'));
+    expect(document.activeElement).toBe(button('prev'));
     expect(press('Tab', true)).toBe(false);
-    expect(document.activeElement).toBe(button('next'));
+    expect(document.activeElement).toBe(button('close'));
   });
 
   it.each([

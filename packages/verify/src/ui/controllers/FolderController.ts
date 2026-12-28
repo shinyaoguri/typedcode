@@ -1,6 +1,7 @@
 /**
  * FolderController - フォルダ同期を担当するコントローラー
  */
+import { showModal } from '@typedcode/app-ui/modal';
 import { isAppleDoubleFile } from '@typedcode/shared';
 import { FileSystemAccessService } from '../../services/FileSystemAccessService';
 import { FolderSyncManager } from '../../services/FolderSyncManager';
@@ -653,25 +654,14 @@ export class FolderController {
    * ブラウザ非対応ダイアログを表示
    */
   private showUnsupportedBrowserDialog(): void {
-    const dialog = document.createElement('div');
-    dialog.className = 'modal-overlay';
-    dialog.innerHTML = `
-      <div class="modal">
-        <div class="modal-header">
-          <i class="codicon codicon-warning" style="color: var(--warning-color);" aria-hidden="true"></i>
-          <h3>${t('errors.browserNotSupported')}</h3>
-        </div>
-        <div class="modal-body">
-          <p>${t('errors.browserNotSupportedDesc')}</p>
-        </div>
-        <div class="modal-footer">
-          <button class="btn btn-primary" onclick="this.closest('.modal-overlay').remove()">
-            ${t('common.close')}
-          </button>
-        </div>
-      </div>
-    `;
-    document.body.appendChild(dialog);
+    void showModal({
+      title: t('errors.browserNotSupported'),
+      content: `<p>${t('errors.browserNotSupportedDesc')}</p>`,
+      variant: 'warning',
+      icon: 'codicon codicon-warning',
+      buttons: [{ text: t('common.close'), type: 'primary' }],
+      dialogName: 'folder-unsupported',
+    });
   }
 
   /**

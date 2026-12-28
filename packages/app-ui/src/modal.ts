@@ -28,8 +28,8 @@ export interface ModalOptions {
   title: string;
   /** Modal body content (HTML string or text) */
   content: string;
-  /** Modal style variant */
-  variant?: 'default' | 'danger' | 'info' | 'terms';
+  /** 見出しの印の色 (`_dialog.css`)。戻せない操作は danger */
+  variant?: 'default' | 'warning' | 'danger';
   /** Header icon: full classes (such as `codicon codicon-edit`) */
   icon?: string;
   /** Footer buttons */
@@ -96,7 +96,7 @@ export async function showModal(options: ModalOptions): Promise<void> {
 
     // Create dialog
     const dialog = document.createElement('div');
-    dialog.className = `modal-dialog modal-${variant}`;
+    dialog.className = variant === 'default' ? 'modal-dialog' : `modal-dialog modal-${variant}`;
     if (className) {
       dialog.classList.add(className);
     }

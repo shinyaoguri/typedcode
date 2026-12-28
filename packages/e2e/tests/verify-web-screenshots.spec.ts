@@ -19,7 +19,7 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
 test.use({ viewport: { width: 1280, height: 800 } });
 
 const PREVIEW = '.screenshot-preview-overlay.visible .screenshot-preview-image';
-const LIGHTBOX = '.lightbox-overlay.active .lightbox-image';
+const LIGHTBOX = '.lightbox-overlay:not(.hidden) .lightbox-image';
 /** `selector` の画像が読み込みを終えたときの幅になるのを待つ */
 async function expectImageWidth(page: Page, selector: string, width: number): Promise<void> {
   await expect

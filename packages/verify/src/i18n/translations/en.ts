@@ -37,6 +37,7 @@ export const en: VerifyTranslationKeys = {
     emptyMessage: 'Files will appear here\nwhen loaded',
     removeFile: 'Remove',
     removeFolder: 'Remove Folder',
+    removeTitle: 'Remove from the list',
     removeConfirm: 'Remove "${filename}" from the list?',
   },
 
@@ -975,11 +976,6 @@ export const en: VerifyTranslationKeys = {
 
   plaintext: {
     readOnly: 'Read-only',
-  },
-
-  dialog: {
-    loadingData: 'Loading data...',
-    pleaseWait: 'Please wait',
   },
 
   about: {

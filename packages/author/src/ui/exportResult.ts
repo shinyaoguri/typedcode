@@ -12,15 +12,17 @@ import { downloadFile } from './download.js';
 
 export function showExportResult(host: HTMLElement, result: ExamResultSummary, filename: string): void {
   const overlay = document.createElement('div');
-  overlay.className = 'author-result-overlay';
+  overlay.className = 'modal-overlay';
+  overlay.dataset.dialog = 'export-result';
   overlay.id = 'author-result-overlay';
   overlay.innerHTML = `
-    <div class="author-result">
-      <div class="author-result-head">
-        <h3><i class="codicon codicon-pass" aria-hidden="true"></i> ${escapeHtml(t('author.result.title'))}</h3>
+    <div class="modal-dialog modal-wide author-result">
+      <div class="modal-header">
+        <i class="codicon codicon-pass" aria-hidden="true"></i>
+        <h3>${escapeHtml(t('author.result.title'))}</h3>
         <button type="button" class="icon-btn" id="author-result-close" title="${escapeHtml(t('common.close'))}" aria-label="${escapeHtml(t('common.close'))}"><i class="codicon codicon-close" aria-hidden="true"></i></button>
       </div>
-      <div id="author-result-body">
+      <div class="modal-body" id="author-result-body">
         <p class="author-result-file"><i class="codicon codicon-package" aria-hidden="true"></i> ${escapeHtml(filename)}
           <button type="button" class="btn btn-secondary" id="author-redownload-btn"><i class="codicon codicon-desktop-download" aria-hidden="true"></i> ${escapeHtml(t('author.result.redownload'))}</button></p>
         <div class="author-token-box">

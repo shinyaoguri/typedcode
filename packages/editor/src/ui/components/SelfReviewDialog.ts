@@ -43,15 +43,17 @@ export class SelfReviewDialog {
       this.close();
 
       const overlay = document.createElement('div');
-      overlay.className = 'self-review-overlay';
+      overlay.className = 'modal-overlay';
       overlay.dataset.dialog = 'self-review';
       overlay.innerHTML = `
-        <div class="self-review-dialog">
-          <div class="self-review-header">
+        <div class="modal-dialog modal-wide self-review-dialog">
+          <div class="modal-header">
+            <i class="codicon codicon-export" aria-hidden="true"></i>
             <h2>${t('selfReview.title')}</h2>
             <button type="button" class="icon-btn self-review-close" data-action="cancel" aria-label="${t('selfReview.cancel')}"><i class="codicon codicon-close" aria-hidden="true"></i></button>
           </div>
-          <p class="self-review-lead">${t('selfReview.lead')}</p>
+          <div class="modal-body">
+          <p>${t('selfReview.lead')}</p>
           <div class="self-review-stats">
             ${this.stat(t('selfReview.duration'), formatDuration(summary.durationMs))}
             ${this.stat(t('selfReview.edits'), `+${summary.insertedChars.toLocaleString()} / -${summary.deletedChars.toLocaleString()}`)}
@@ -63,8 +65,9 @@ export class SelfReviewDialog {
           <label class="self-review-note-label" for="self-review-note">${t('selfReview.noteLabel')}</label>
           <textarea id="self-review-note" class="text-input self-review-note" rows="4"
             placeholder="${t('selfReview.notePlaceholder')}"></textarea>
-          <p class="self-review-note-hint">${t('selfReview.noteHint')}</p>
-          <div class="self-review-actions">
+          <p class="modal-hint">${t('selfReview.noteHint')}</p>
+          </div>
+          <div class="modal-footer">
             <button type="button" class="btn btn-secondary self-review-btn-cancel" data-action="cancel">${t('selfReview.cancel')}</button>
             <button type="button" class="btn btn-primary self-review-btn-proceed" data-action="proceed">${t('selfReview.proceed')}</button>
           </div>
@@ -89,8 +92,8 @@ export class SelfReviewDialog {
 
       this.overlay = overlay;
       document.body.appendChild(overlay);
-      this.a11y = attachDialogA11y(overlay.querySelector<HTMLElement>('.self-review-dialog')!, {
-        labelledBy: overlay.querySelector<HTMLElement>('.self-review-header h2')!,
+      this.a11y = attachDialogA11y(overlay.querySelector<HTMLElement>('.modal-dialog')!, {
+        labelledBy: overlay.querySelector<HTMLElement>('.modal-header h2')!,
         initialFocus: textarea,
         closeOnEscape: false,
         onRequestClose: () => {},

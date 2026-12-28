@@ -1,8 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { EditorApp } from './helpers/app.js';
-import { editorGroup, openAuthorFolder, openFromExplorer, tab, TWO_PROBLEMS } from './helpers/author.js';
+import { editorGroup, explorerItem, openAuthorFolder, openFromExplorer, tab, TWO_PROBLEMS } from './helpers/author.js';
 import { writeFrozenProof } from './helpers/frozenProofs.js';
 import { openRunArgsDialog, showTerminal } from './helpers/runArgs.js';
+import { dropFileOnWorkbench, openSelfReviewForExport, templateYaml } from './helpers/scenario.js';
 import { settle } from './helpers/uiTour.js';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 
@@ -22,6 +23,9 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  *
  * サイドバーの見出し・ファイルのタブ・下のパネルのタブ・件数の印が、3 つのアプリで同じであること (#1561。下の
  * `expectSharedPanes`)。
+ *
+ * ダイアログの枠 (幕・箱・見出し・中身・ボタンの列) が、3 つのアプリで同じで、低い画面でもボタンに届くこと (#1563。下の
+ * `expectSharedDialog`)。
  *
  * 色の決まりと出典は packages/app-ui/docs/workbench-look.md。ここの値は CSS から読まずに書き写す (同じ間違いを両側に作らない)。
  * 見た目そのものは比べない (ADR-0034)。目で見る証跡は shots.spec.ts。
@@ -438,6 +442,65 @@ async function expectSharedPanes(
   });
 }
 
+/**
+ * 開いているダイアログ `name` の枠が、どの画面でも決まりどおり。`blocking` は、後ろを見せずに止める画面。
+ * 高さ 480px の画面でも、見出しとボタンの列が画面の中にある
+ */
+async function expectSharedDialog(
+  page: Page,
+  theme: keyof typeof THEMES,
+  name: string,
+  { blocking = false, footer = true } = {}
+): Promise<void> {
+  const overlay = page.locator(`[data-dialog="${name}"]:not(.hidden)`);
+  await expect(overlay).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+  const { width, height } = page.viewportSize()!;
+  await page.setViewportSize({ width, height: 480 });
+  await settle(page);
+  const found = await overlay.evaluate((overlay) => {
+    const style = (el: Element) => getComputedStyle(el);
+    const inScreen = (el: Element) => {
+      const { top, bottom, height } = el.getBoundingClientRect();
+      return height > 0 && top >= 0 && bottom <= window.innerHeight;
+    };
+    const box = overlay.querySelector('[role="dialog"]')!;
+    const header = box.querySelector('.modal-header')!;
+    const title = style(header.querySelector('h2, h3')!);
+    const body = style(box.querySelector('.modal-body')!);
+    const footer = box.querySelector('.modal-footer');
+    const last = footer && [...footer.querySelectorAll('button')].at(-1)!;
+    const { backgroundColor, borderColor, borderWidth, borderRadius } = style(box);
+    return {
+      backdrop: style(overlay).backgroundColor,
+      box: `${backgroundColor} ${borderWidth} ${borderColor} ${borderRadius}`,
+      header: `${style(header).padding} ${style(header).borderBottomWidth} ${style(header.querySelector('i')!).fontSize}`,
+      title: `${title.fontSize} ${title.fontWeight} ${title.color}`,
+      body: `${body.padding} ${body.fontSize} ${body.color}`,
+      // ボタンの列は箱の右下から 20px 内側 (枠の線を除く) で終わり、右端のボタンが進む操作
+      footer: last && {
+        right: Math.round(box.getBoundingClientRect().right - last.getBoundingClientRect().right),
+        bottom: Math.round(box.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom),
+        proceeds: last.matches('.btn-primary, .btn-danger'),
+      },
+      reachable: [header, ...(footer?.querySelectorAll('button') ?? [])].every(inScreen),
+    };
+  });
+  const rgb = (hex: string) => `rgb(${[1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)).join(', ')})`;
+  const { bar, border, editor } = THEMES[theme];
+  const text = rgb(PANES[theme].text);
+  expect.soft(found, name).toEqual({
+    backdrop: blocking ? rgb(editor) : 'rgba(0, 0, 0, 0.4)',
+    box: `${rgb(bar)} 1px ${rgb(border)} 8px`,
+    header: '20px 20px 0px 0px 24px',
+    title: `16px 600 ${text}`,
+    body: `12px 20px 20px 13px ${text}`,
+    footer: footer ? { right: 21, bottom: 21, proceeds: true } : null,
+    reachable: true,
+  });
+  await page.setViewportSize({ width, height });
+}
+
 test.use({ locale: 'en-US' });
 
 for (const theme of ['dark', 'light'] as const) {
@@ -508,7 +571,7 @@ for (const theme of ['dark', 'light'] as const) {
       kinds.verify = await expectSharedControls(page, theme);
       await page.locator('.file-item').first().hover();
       await page.locator('.file-item-remove').first().click();
-      await expect(page.locator('.remove-confirm-content')).toBeVisible();
+      await expect(page.locator('[data-dialog="remove-file"]')).toBeVisible();
       kinds['verify: dialog'] = await expectSharedControls(page, theme);
 
       // どの画面でも、比べる部品が実際に出ている (クラスの付け忘れで素通りさせない)
@@ -551,6 +614,43 @@ for (const theme of ['dark', 'light'] as const) {
       await web.load([writeFrozenProof('casual', test.info().outputPath('frozen'), 'v2_proof.json')]);
       await web.readVerdict('v2_proof.json');
       await expectSharedPanes(page, theme, { title: 1, tab: 1, panelTab: 1, badge: 0 });
+    });
+
+    test(`editor, /author and verify (${theme}): the dialogs share one frame and stay usable on a low screen (#1563)`, async ({
+      page,
+    }) => {
+      await page.addInitScript((theme) => localStorage.setItem('typedcode-theme', theme), theme);
+      const app = new EditorApp(page);
+      await app.openExamEntry();
+      await expectSharedDialog(page, theme, 'exam-gate', { blocking: true, footer: false });
+
+      await app.openCasualFresh();
+      await dropFileOnWorkbench(page, {
+        name: 'template.yaml',
+        mimeType: 'application/x-yaml',
+        // 一覧が 480px の画面に収まらない数 (中身だけが送られ、ボタンは残る)
+        text: templateYaml(
+          'frame',
+          Array.from({ length: 20 }, (_, i) => ({ filename: `f${i}.c`, language: 'c', content: 'int x;\n' }))
+        ),
+      });
+      await expectSharedDialog(page, theme, 'template-import');
+      await page.locator('#template-cancel-btn').click();
+      await openSelfReviewForExport(app);
+      await expectSharedDialog(page, theme, 'self-review');
+
+      await openAuthorFolder(page, 'dialogs', TWO_PROBLEMS);
+      await explorerItem(page, 'p1.problem.yaml', 'problem').focus();
+      await page.keyboard.press('Delete');
+      await expectSharedDialog(page, theme, 'delete-files');
+
+      const web = new VerifyWebApp(page);
+      await web.open('fast');
+      await web.load([writeFrozenProof('casual', test.info().outputPath('frozen'), 'v2_proof.json')]);
+      await web.readVerdict('v2_proof.json');
+      await page.locator('.file-item').first().hover();
+      await page.locator('.file-item-remove').first().click();
+      await expectSharedDialog(page, theme, 'remove-file');
     });
 
     test(`/author (${theme}): the workbench has the colors and the icons of VS Code and no color of its own`, async ({
@@ -686,17 +786,13 @@ test('editor: a dialog step and the compiler dialog show exactly the icon of the
     const names = (icons: Element[]) =>
       icons.map((icon) => /codicon-(\S+)/.exec(icon.className)?.[1] ?? icon.className).join(' ');
     const result: Record<string, string> = {};
-    for (const kind of ['verification-step', 'export-progress-step']) {
-      // 書き出しの段階は、書き出すときにだけ同じ中身で作られるので、写しのクラスを替えて見る
-      const step = document.querySelector('.verification-step')?.cloneNode(true) as HTMLElement;
-      step.className = kind;
-      document.body.append(step);
-      for (const status of ['pending', 'active', 'done']) {
-        step.dataset.status = status;
-        result[`${kind} ${status}`] = names(visible(step.querySelector('.step-indicator') as Element));
-      }
-      step.remove();
+    const step = document.querySelector('.modal-step')?.cloneNode(true) as HTMLElement;
+    document.body.append(step);
+    for (const status of ['pending', 'active', 'done']) {
+      step.dataset.status = status;
+      result[`step ${status}`] = names(visible(step));
     }
+    step.remove();
     const overlay = document.querySelector('#clang-loading-overlay') as HTMLElement;
     const header = overlay.querySelector('.modal-header') as Element;
     result['clang loading'] = names(visible(header));
@@ -706,12 +802,9 @@ test('editor: a dialog step and the compiler dialog show exactly the icon of the
     return result;
   });
   expect(shown).toEqual({
-    'verification-step pending': 'circle-large-outline',
-    'verification-step active': 'loading',
-    'verification-step done': 'check',
-    'export-progress-step pending': 'circle-large-outline',
-    'export-progress-step active': 'loading',
-    'export-progress-step done': 'check',
+    'step pending': 'circle-large-outline',
+    'step active': 'loading',
+    'step done': 'check',
     'clang loading': 'loading',
     'clang failed': 'warning',
   });

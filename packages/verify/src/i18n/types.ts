@@ -58,6 +58,7 @@ export interface VerifyTranslationKeys {
     emptyMessage: string;
     removeFile: string;
     removeFolder: string;
+    removeTitle: string;
     removeConfirm: string;
   };
 
@@ -913,11 +914,6 @@ export interface VerifyTranslationKeys {
   };
 
   // Dialog
-  dialog: {
-    loadingData: string;
-    pleaseWait: string;
-  };
-
   // About dialog
   about: {
     appVersion: string;

@@ -373,8 +373,8 @@ for (const theme of ['light', 'dark'] as const) {
         await app.openModeFresh('class', { acceptTerms: false, waitReady: false });
         await waitDialogOpen(app, 'terms');
         await expectTheme(page);
-        for (const summary of await page.locator('.modal-terms summary').all()) await summary.click();
-        await expectReadable(page, 'terms', '.modal-terms', [
+        for (const summary of await page.locator('#terms-modal summary').all()) await summary.click();
+        await expectReadable(page, 'terms', '#terms-modal .modal-dialog', [
           '.terms-accordion-content a',
           '.terms-accordion-content li',
         ]);

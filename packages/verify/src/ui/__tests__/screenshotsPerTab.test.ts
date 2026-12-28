@@ -138,7 +138,7 @@ const clickPoint = (index: number) => chartOptions().onScreenshotClick!(chartScr
 const lightboxButton = (name: 'prev' | 'next') => document.querySelector<HTMLButtonElement>(`.lightbox-${name}`)!;
 
 const overlayShown = () => document.querySelector('.screenshot-preview-overlay')!.classList.contains('visible');
-const lightboxShown = () => document.querySelector('.lightbox-overlay')!.classList.contains('active');
+const lightboxShown = () => !document.querySelector('.lightbox-overlay')!.classList.contains('hidden');
 
 /** 画面の `<img>` に出ている画像の中身。解放済みの URL は読めないので例外にする */
 async function shownImage(selector: string): Promise<string> {

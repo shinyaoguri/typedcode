@@ -88,7 +88,7 @@ export async function findScreenshotPoint(page: Page): Promise<{ x: number; y: n
 export async function openScreenshotLightbox(page: Page): Promise<void> {
   const point = await findScreenshotPoint(page);
   await page.mouse.click(point.x, point.y);
-  await expect(page.locator('.lightbox-overlay')).toHaveClass(/(^| )active( |$)/);
+  await expect(page.locator('.lightbox-overlay')).toBeVisible();
   // 点の上に残ったポインタで重ね表示が出ないように、グラフから外す
   await page.mouse.move(0, 0);
 }

@@ -103,27 +103,24 @@ describe('showLockOverlay a11y', () => {
       title: 'Recording paused',
       description: 'd',
       buttonText: 'Resume',
-      className: 'idle-suspended-overlay',
       dialogName: 'idle-suspended',
       onResume,
       secondaryButtonText: 'Without',
       onSecondaryAction: () => undefined,
     });
   }
-  const content = (): HTMLElement => document.querySelector<HTMLElement>('#lock .idle-suspended-content')!;
-  const resumeBtn = (): HTMLElement => document.querySelector<HTMLElement>('#lock .idle-suspended-content-btn')!;
-  const secondaryBtn = (): HTMLElement =>
-    document.querySelector<HTMLElement>('#lock .idle-suspended-content-btn-secondary')!;
+  const content = (): HTMLElement => document.querySelector<HTMLElement>('#lock .modal-dialog')!;
+  const resumeBtn = (): HTMLElement => document.querySelector<HTMLElement>('#lock [data-action="resume"]')!;
+  const secondaryBtn = (): HTMLElement => document.querySelector<HTMLElement>('#lock [data-action="continue"]')!;
 
   it('opens as a named modal dialog with focus on the resume button, traps Tab both ways and ignores Escape', () => {
     open();
     expectNamedModal(content(), 'Recording paused');
     expect(document.activeElement).toBe(resumeBtn());
-    secondaryBtn().focus();
     key({ key: 'Tab' });
-    expect(document.activeElement).toBe(resumeBtn());
-    key({ key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(secondaryBtn());
+    key({ key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(resumeBtn());
     key({ key: 'Escape' });
     expect($('lock').classList.contains('hidden')).toBe(false);
     hideLockOverlay('lock');

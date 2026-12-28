@@ -1,6 +1,8 @@
 /**
  * Sidebar - File tree with verification status (VSCode-like)
  */
+import { showModal } from '@typedcode/app-ui/modal';
+import { escapeHtml } from '@typedcode/shared';
 import type { HierarchicalFolder } from '../types.js';
 import { t } from '../i18n/index.js';
 import { groupSubmissions, type SubmissionGroup } from '../services/submissionGroups.js';
@@ -740,72 +742,24 @@ export class Sidebar {
    * ファイル削除の確認ダイアログを表示
    */
   private showRemoveConfirmation(file: SidebarFile): void {
-    // 既存のダイアログがあれば削除
-    const existingDialog = document.querySelector('.remove-confirm-dialog');
-    if (existingDialog) {
-      existingDialog.remove();
-    }
-
-    const overlay = document.createElement('div');
-    overlay.className = 'remove-confirm-dialog';
-
-    const dialog = document.createElement('div');
-    dialog.className = 'remove-confirm-content';
-
-    const message = document.createElement('p');
-    message.className = 'remove-confirm-message';
-    message.textContent = t('sidebar.removeConfirm', { filename: file.filename });
-
-    const buttons = document.createElement('div');
-    buttons.className = 'remove-confirm-buttons';
-
-    const cancelBtn = document.createElement('button');
-    cancelBtn.className = 'btn btn-secondary';
-    cancelBtn.textContent = t('common.cancel');
-
-    const confirmBtn = document.createElement('button');
-    confirmBtn.className = 'btn btn-danger';
-    confirmBtn.textContent = t('common.delete');
-
-    buttons.appendChild(cancelBtn);
-    buttons.appendChild(confirmBtn);
-    dialog.appendChild(message);
-    dialog.appendChild(buttons);
-    overlay.appendChild(dialog);
-    document.body.appendChild(overlay);
-
-    // アニメーション用に少し遅延
-    requestAnimationFrame(() => {
-      overlay.classList.add('visible');
+    void showModal({
+      title: t('sidebar.removeTitle'),
+      content: `<p>${escapeHtml(t('sidebar.removeConfirm', { filename: file.filename }))}</p>`,
+      variant: 'danger',
+      icon: 'codicon codicon-warning',
+      buttons: [
+        { text: t('common.cancel'), type: 'cancel' },
+        {
+          text: t('common.delete'),
+          type: 'danger',
+          onClick: () => {
+            this.onFileRemove(file.id);
+            return true;
+          },
+        },
+      ],
+      dialogName: 'remove-file',
     });
-
-    const closeDialog = (): void => {
-      overlay.classList.remove('visible');
-      setTimeout(() => overlay.remove(), 150);
-    };
-
-    cancelBtn.addEventListener('click', closeDialog);
-
-    confirmBtn.addEventListener('click', () => {
-      closeDialog();
-      this.onFileRemove(file.id);
-    });
-
-    // オーバーレイクリックでキャンセル
-    overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) {
-        closeDialog();
-      }
-    });
-
-    // Escapeキーでキャンセル
-    const handleKeydown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        closeDialog();
-        document.removeEventListener('keydown', handleKeydown);
-      }
-    };
-    document.addEventListener('keydown', handleKeydown);
   }
 
   private getStatusIcon(status: FileStatus): string {

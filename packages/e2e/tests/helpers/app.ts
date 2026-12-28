@@ -80,7 +80,7 @@ export class EditorApp {
     if (choice === 'optOut') {
       // optOut は続けて確認ダイアログ (ScreenCaptureDialogs.ts) が出て、confirm を押すまで
       // 先へ進まない (#374)。ここで閉じる。
-      const confirm = this.page.locator('.screen-share-optout-confirm-dialog [data-action="confirm"]');
+      const confirm = this.page.locator('[data-dialog="screen-share-optout-confirm"] [data-action="confirm"]');
       await confirm.waitFor({ state: 'visible', timeout: 30_000 });
       await confirm.click();
     }

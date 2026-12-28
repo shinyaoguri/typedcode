@@ -1,0 +1,97 @@
+/* About (`src/aboutDialog.ts`)。枠は _dialog.css。名前と版を真ん中に見せるので、見出しとボタンの列を持たない */
+.modal-about {
+  --dialog-width: 380px;
+
+  position: relative;
+}
+
+.modal-close-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+.about-dialog-content {
+  overflow-y: auto;
+  padding: 32px;
+  text-align: center;
+}
+
+.about-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.about-logo {
+  width: 64px;
+  height: 64px;
+}
+
+.about-app-name {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.about-version {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.about-author {
+  margin-bottom: 20px;
+}
+
+.about-author a,
+.about-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--link-text);
+  text-decoration: none;
+}
+
+.about-author a:hover,
+.about-link:hover,
+.about-info-value a:hover {
+  text-decoration: underline;
+}
+
+.about-info-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  font-size: 12px;
+}
+
+.about-info-row:not(:last-child) {
+  border-bottom: 1px solid var(--border-color);
+}
+
+.about-info-label {
+  color: var(--text-secondary);
+}
+
+.about-info-value {
+  font-family: var(--font-mono);
+  text-align: right; /* 証明フォーマットは仕様ごとに 1 行 (#1336) */
+}
+
+.about-info-value a {
+  color: var(--link-text);
+  text-decoration: none;
+}
+
+.about-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 20px;
+  margin-top: 20px;
+}

@@ -71,8 +71,6 @@ CSS は [`styles/components/_controls.css`](../styles/components/_controls.css)�
 - **ボタンの文字は、ブラウザの既定の書体にしない**: `button` と入力欄は本文の書体を継がないので、`_controls.css` が全部に `font-family: inherit` を付ける。書体を指定するのは等幅にするときだけ
 - **フォーカスの枠を消さない**: `outline: none` を書くなら、代わりの印を同じ場所に付ける
 - 押せないボタンは `disabled` か `aria-disabled="true"` で示し、薄くする (0.5)。色を別に決めない
-- ダイアログの下端の並びは、右端が進む操作 (`.btn-primary` か `.btn-danger`)、その左が取り消し
-- まだこの部品にしていないもの (#1550 の段階 4): 画像を大きく見る画面のボタン
 
 ### 見出しと下のパネル (#1561)
 
@@ -87,6 +85,27 @@ CSS は [`styles/components/_pane.css`](../styles/components/_pane.css)。アプ
 | `.count-badge` | タブやボタンに添える件数 |
 
 見出しと下のパネルのタブは、文字だけにする。アイコンや下の線を足さない。
+
+### ダイアログ (#1563)
+
+CSS は [`styles/components/_dialog.css`](../styles/components/_dialog.css)。操作を求める画面・知らせる画面・記録を止める画面・試験の開始の画面が、全部これを使う。
+
+`.modal-overlay` (幕) > `.modal-dialog` (箱) > `.modal-header` (印と見出し) + `.modal-body` (中身) + `.modal-footer` (ボタン) の形にする。ボタンが無ければ `.modal-footer` は省く。
+
+| クラス | 使う所 |
+|---|---|
+| `.modal-overlay.modal-blocking` | 後ろの画面を見せずに止めるもの (試験の開始・画面共有の停止・別のタブで再開した) |
+| `.modal-overlay.modal-topmost` | どの画面よりも前に出すもの (起動できない・二重に開いた) |
+| `.modal-dialog.modal-wide` | 一覧や長い文を持つもの (幅 600px)。ほかの幅にするときは `--dialog-width` を付ける。既定は 480px |
+| `.modal-dialog.modal-warning` / `.modal-danger` | 見出しの印の色だけを変える。戻せない操作は danger |
+| `.modal-hint` / `.modal-note` (`-warning` / `-danger`) | 補足の文 / 目に留めてほしい文 |
+| `.modal-list` / `.modal-progress` / `.modal-steps` | 印の付いた一覧 / 進み具合の線 / 順に進む段 (`data-status`) |
+
+- **その場で組み立てられるものは `showModal` で作る**。自分で枠を書くのは、`index.html` に置いて起動の失敗でも出すものと、中身が動き続けるもの (画像の拡大表示・試験の開始) だけ。どちらも役割とフォーカスは `dialogA11y.ts` が付ける
+- **角・影・余白・見出しの大きさをアプリの CSS で書き直さない**。アプリの CSS に書くのは、そのダイアログだけが持つ中身
+- **ボタンは、左から取り消し・そのほかの選択・勧める操作の順**。右端が `.btn-primary` か `.btn-danger` になる
+- **長い中身は `.modal-body` の中で送る**。低い画面でも見出しとボタンの列は見えたままになる。箱や幕に `overflow` を付けない
+- 開閉は幕の `.hidden` か、DOM に足す・外すだけで表す。別の印 (`.active` など) を作らない
 
 ### ファイルのタブ (#1561)
 

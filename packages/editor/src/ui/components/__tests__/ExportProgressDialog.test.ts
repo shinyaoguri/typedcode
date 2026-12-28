@@ -8,7 +8,7 @@ function pressKey(init: KeyboardEventInit): KeyboardEvent {
   return event;
 }
 
-const dialogEl = (): HTMLElement => document.querySelector<HTMLElement>('.export-progress-modal')!;
+const dialogEl = (): HTMLElement => document.querySelector<HTMLElement>('#export-progress-dialog .modal-dialog')!;
 
 describe('ExportProgressDialog accessibility', () => {
   beforeEach(() => {

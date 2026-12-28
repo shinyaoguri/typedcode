@@ -50,7 +50,6 @@ export async function showRunArgsDialog(deps: RunArgsDialogDeps): Promise<void> 
   const closed = showModal({
     title: t('runArgs.dialogTitle'),
     icon: 'codicon codicon-symbol-parameter',
-    variant: 'info',
     className: 'run-args-dialog',
     dialogName: 'run-args',
     closeOnOverlayClick: false,

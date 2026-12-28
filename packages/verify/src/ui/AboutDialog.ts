@@ -47,6 +47,6 @@ export function showAboutDialog(i18n: I18nInstance, options: AboutDialogOptions 
       licenses: { label: i18n.t('about.licenses'), url: THIRD_PARTY_LICENSES_URL },
       closeLabel: i18n.t('common.close'),
     },
-    { openClassName: 'visible', returnFocusTo: options.returnFocusTo }
+    { returnFocusTo: options.returnFocusTo }
   );
 }

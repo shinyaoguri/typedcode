@@ -1,0 +1,845 @@
+/* エディタだけが出すダイアログと、記録を止める画面の中身。枠・見出し・ボタンの列・注意の文は app-ui の _dialog.css (#1563) */
+
+/* 起動中 */
+.init-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--bg-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20000;
+  transition: opacity 0.3s ease;
+}
+
+.init-overlay.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.init-overlay-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.init-spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid var(--border-color);
+  border-top-color: var(--accent-primary);
+  border-radius: 50%;
+  animation: init-spin 1s linear infinite;
+}
+
+@keyframes init-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.init-message {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* 人間確認 (起動の途中に出るので、起動中の画面 (20000) のすぐ上) */
+#verification-loading-modal {
+  z-index: 20001;
+}
+
+.verification-retry-info,
+.countdown-display {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.verification-retry-info.hidden {
+  display: none;
+}
+
+.retry-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.retry-header > i {
+  color: var(--accent-warning);
+}
+
+.retry-detail {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+/* Turnstile の widget の置き場 (人間確認・書き出し・試験の開始)。高さは、描画の前後で箱が跳ねないように取っておく */
+#turnstile-widget-container,
+#export-turnstile-widget,
+.exam-gate-turnstile {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  min-height: 65px;
+}
+
+.verification-challenge-container.hidden,
+.export-turnstile-container.hidden,
+.exam-gate-turnstile.hidden {
+  display: none;
+}
+
+.export-turnstile-container {
+  margin-bottom: 12px;
+}
+
+.countdown-time {
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+}
+
+.countdown-label {
+  color: var(--text-secondary);
+}
+
+/*
+ * C / C++ のコンパイラの読み込み (#clang-loading-overlay。#1069)。
+ * 割合が分かる間 (取得中で総量が分かる) はバーの幅が割合を表し、分からない段階 (起動・取得後の読み込み・総量が不明) だけ
+ * 往復のアニメーションにする (data-indeterminate)。取得に失敗したら (data-clang-phase="failed") バーを外して理由と選択を出す
+ */
+.modal-progress-bar.clang-progress[data-indeterminate] {
+  width: 30%;
+  animation: clang-loading 1.5s ease-in-out infinite;
+}
+
+.clang-loading-dialog i.clang-icon-failed,
+[data-clang-phase="failed"] .clang-loading-dialog i.clang-icon-busy,
+[data-clang-phase="failed"] .clang-description,
+[data-clang-phase="failed"] .clang-progress-track,
+[data-clang-phase="failed"] #clang-status,
+[data-clang-phase="failed"] .clang-bytes {
+  display: none;
+}
+
+[data-clang-phase="failed"] .clang-loading-dialog i.clang-icon-failed {
+  display: inline-block;
+  color: var(--accent-warning);
+}
+
+/* 段階の並び (#1531)。並んでいる間は、同じことを言う段階の文言を隠す。取得の量は取得中だけ見せ、後の段階でも高さを変えない */
+.clang-steps {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+.clang-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.clang-steps [data-step-state="active"] {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.clang-steps [data-step-state="done"] i,
+.clang-steps [data-step-state="active"] i {
+  color: var(--accent-primary);
+}
+
+.clang-steps:not([hidden]) ~ #clang-status {
+  display: none;
+}
+
+[data-clang-phase="loading"] .clang-bytes,
+[data-clang-phase="checking"] .clang-bytes {
+  visibility: hidden;
+}
+
+.clang-loading-dialog [hidden] {
+  display: none;
+}
+
+@keyframes clang-loading {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(200%);
+  }
+  100% {
+    transform: translateX(-100%);
+  }
+}
+
+/* 利用規約 */
+.terms-accordion {
+  margin-bottom: 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.terms-accordion-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.terms-accordion-header::-webkit-details-marker {
+  display: none;
+}
+
+.terms-accordion-header:hover {
+  background: var(--bg-hover);
+}
+
+.terms-accordion-header > span {
+  flex: 1;
+}
+
+.terms-accordion-icon {
+  color: var(--text-secondary);
+}
+
+.terms-accordion[open] .terms-accordion-icon {
+  transform: rotate(180deg);
+}
+
+.terms-accordion-content {
+  padding: 12px;
+  border-top: 1px solid var(--border-color);
+  font-size: 12px;
+}
+
+.terms-detail-heading {
+  font-weight: 600;
+}
+
+.terms-detail-list {
+  margin: 0 0 12px;
+  padding-left: 18px;
+}
+
+.terms-detail-list li {
+  padding: 2px 0;
+}
+
+.terms-scope-note,
+.terms-detail-note {
+  color: var(--text-secondary);
+}
+
+.terms-accordion-content > :last-child {
+  margin-bottom: 0;
+}
+
+.terms-accordion-content a {
+  color: var(--link-text);
+}
+
+.terms-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  cursor: pointer;
+}
+
+.terms-checkbox input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent-primary);
+}
+
+/* 試験の開始 (ADR-0006) と、授業の問題の読み込み (ADR-0014)。ほかの記録を止める画面 (30000) より前に出す */
+.modal-overlay.exam-gate-overlay {
+  z-index: 40000;
+}
+
+.exam-gate-content .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.exam-gate-content .modal-body > * {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.exam-gate-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.exam-gate-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+  border: 1px dashed var(--border-input);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    color 0.15s;
+}
+
+.exam-gate-dropzone i {
+  --codicon-size: 24px;
+}
+
+.exam-gate-dropzone:hover,
+.exam-gate-dropzone.dragover {
+  border-color: var(--accent-primary);
+  background: var(--bg-active);
+}
+
+.exam-gate-dropzone.has-file {
+  border-style: solid;
+  border-color: var(--accent-success);
+}
+
+/* 解錠の前に確かめた入力環境 (#1325)。伝えることが無い間は、読み上げの領域だけを場所を取らずに残す */
+.exam-gate-environment {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.exam-gate-environment:has(> .exam-gate-environment-result:empty) {
+  position: absolute;
+  padding: 0;
+  border: none;
+}
+
+.exam-gate-environment-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.exam-gate-environment-result p {
+  margin: 0;
+}
+
+.exam-gate-finding {
+  display: flex;
+  gap: 8px;
+}
+
+.exam-gate-finding i {
+  flex: none;
+  line-height: inherit;
+  color: var(--text-secondary);
+}
+
+.exam-gate-finding[data-finding="seb-outside"] i {
+  color: var(--accent-warning);
+}
+
+/* 結果は横に並べる。下に積むと、低い画面で人間確認の widget まで送らないと届かない */
+@media (min-width: 900px) {
+  .exam-gate-content:has(.exam-gate-environment-result:not(:empty)) {
+    --dialog-width: 870px;
+  }
+
+  .exam-gate-content:has(.exam-gate-environment-result:not(:empty)) .modal-body {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 20px;
+  }
+
+  .exam-gate-content:has(.exam-gate-environment-result:not(:empty)) .modal-body > * {
+    grid-column: 1;
+  }
+
+  .exam-gate-content .modal-body > .exam-gate-environment:has(> .exam-gate-environment-result:not(:empty)) {
+    grid-column: 2;
+    grid-row: 1 / span 6;
+    align-self: start;
+  }
+}
+
+/* 出題者が指定した入力条件 (#1322・#1323)。監督コードの欄の上と、問題パネルの問題文の上に出す */
+.input-conditions {
+  margin: 0;
+  padding: 8px 12px 8px 28px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.exam-gate-code-input {
+  height: 40px;
+  font-size: 16px; /* 監督が読み上げる符号を、1 文字ずつ見分けて打つ */
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.exam-gate-error {
+  color: var(--accent-danger);
+}
+
+/* ゲート内の人間確認 (#236): 解錠と並行して Turnstile を先行取得する。待たずに「開始」できる */
+.exam-gate-attestation {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.exam-gate-content [hidden] {
+  display: none;
+}
+
+.exam-gate-attestation-status {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.exam-gate-attestation[data-attestation-state="verified"] .exam-gate-attestation-status i {
+  color: var(--accent-success);
+}
+
+.exam-gate-attestation[data-attestation-state="failed"] .exam-gate-attestation-status i {
+  color: var(--accent-warning);
+}
+
+/* 教材の誤りの一覧 (ADR-0715): どの問題のどの教材の何か */
+.class-loader-issues {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+/* Screen Share Guide - Chrome共有ダイアログの非表示ボタンを押すよう促すガイド */
+/* 明暗どちらのテーマでも暗い幕の上に出すので、色はテーマの変数にしない */
+.screen-share-guide {
+  position: fixed;
+  bottom: 70px; /* Chromeダイアログ(約60px高)の上に配置 */
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 999999;
+  cursor: pointer;
+  animation: screen-share-guide-fade-in 0.3s ease;
+}
+
+.screen-share-guide-content {
+  background: rgba(0, 0, 0, 0.92);
+  color: #ffffff;
+  padding: 16px 24px;
+  border-radius: 10px;
+  text-align: center;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.screen-share-guide-arrow {
+  font-size: 28px;
+  color: #4fc3f7;
+  animation: screen-share-guide-bounce 0.6s ease-in-out infinite;
+}
+
+.screen-share-guide-text {
+  font-size: 14px;
+  line-height: 1.6;
+  margin-top: 10px;
+  font-weight: 500;
+}
+
+.screen-share-guide-text strong {
+  color: #4fc3f7;
+}
+
+.screen-share-guide-hint {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.5);
+  margin-top: 10px;
+}
+
+@keyframes screen-share-guide-fade-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+@keyframes screen-share-guide-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(6px);
+  }
+}
+
+/* テンプレートをドロップするときの案内 */
+.template-drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.4);
+  border: 2px dashed var(--accent-primary);
+  pointer-events: none;
+}
+
+.template-drop-overlay.hidden {
+  display: none;
+}
+
+.template-drop-content {
+  padding: 20px 40px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  text-align: center;
+}
+
+.template-drop-content i.codicon {
+  --codicon-size: 24px;
+
+  color: var(--accent-info);
+}
+
+.template-drop-content h3 {
+  margin: 8px 0 4px;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.template-drop-content p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+/* テンプレートの読み込み */
+.template-meta {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 0 0 12px;
+}
+
+.template-meta dt {
+  color: var(--text-secondary);
+}
+
+.template-meta dd {
+  margin: 0;
+}
+
+.template-files-label {
+  margin-bottom: 4px;
+}
+
+.template-files {
+  margin: 0 0 12px;
+  padding-left: 18px;
+}
+
+.template-files,
+.template-progress-filename {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* エラーの詳細 (起動の失敗・画面共有の失敗) */
+.error-details summary {
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.error-details :is(pre, code) {
+  display: block;
+  margin: 8px 0 0;
+  padding: 8px;
+  background: var(--bg-tertiary);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 前のセッションの復元 */
+.session-recovery-dialog [hidden] {
+  display: none;
+}
+
+.session-info-row,
+.session-total-events {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.session-info-label {
+  color: var(--text-secondary);
+}
+
+.session-tab-list {
+  list-style: none;
+  margin: 4px 0 12px;
+  padding: 0;
+  max-height: 150px;
+  overflow-y: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.session-tab-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+}
+
+.session-tab-item i,
+.session-tab-events,
+.session-tab-empty,
+.session-total-events {
+  color: var(--text-secondary);
+}
+
+.session-tab-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-tab-events {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+
+.session-tab-empty {
+  padding: 8px 12px;
+}
+
+.session-choose-step > :last-child,
+.session-fresh-step > :last-child {
+  margin-bottom: 0;
+}
+
+/* 「新規」の 2 段目 (#317): 前のセッションのファイルを残すか、完全に削除するか */
+.session-fresh-hint {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.session-fresh-delete-hint i {
+  margin-right: 4px;
+  color: var(--accent-warning);
+}
+
+/* 画面共有をするかしないか */
+.choice-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.choice-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: var(--button-secondary-bg);
+  border: 1px solid var(--button-border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.choice-option:hover {
+  border-color: var(--focus-border);
+}
+
+.choice-icon {
+  --codicon-size: 24px;
+}
+
+.choice-option-primary .choice-icon {
+  color: var(--accent-info);
+}
+
+.choice-option-secondary .choice-icon {
+  color: var(--accent-warning);
+}
+
+.choice-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.choice-title {
+  font-weight: 600;
+}
+
+.choice-subtitle {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+/* 復元したときに証明と食い違った元のコード (#413) と、削除したファイル (#317) の一覧 */
+.unproven-content-dialog {
+  --dialog-width: 760px;
+}
+
+.closed-tabs-dialog {
+  --dialog-width: 600px;
+}
+
+.unproven-list,
+.closed-tabs-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.unproven-item,
+.closed-tab-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.unproven-summary,
+.closed-tab-name {
+  word-break: break-all;
+}
+
+.unproven-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.unproven-diff-label {
+  margin-bottom: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.unproven-diff {
+  height: 320px;
+  margin-bottom: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.unproven-diff.hidden,
+.unproven-diff-label.hidden {
+  display: none;
+}
+
+.closed-tab-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.closed-tab-meta {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+/* 提出前の見直し (ADR-0022) */
+.self-review-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.self-review-stat {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  background: var(--bg-tertiary);
+  border-radius: var(--radius-sm);
+}
+
+.self-review-stat-label,
+.self-review-file-closed {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.self-review-stat-value {
+  font-weight: 600;
+}
+
+.self-review-files-label {
+  margin-bottom: 4px;
+}
+
+.self-review-files {
+  max-height: 120px;
+  overflow-y: auto;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  background: var(--bg-tertiary);
+  border-radius: var(--radius-sm);
+  list-style: none;
+}
+
+.self-review-note-label {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.self-review-note {
+  margin-bottom: 8px;
+}

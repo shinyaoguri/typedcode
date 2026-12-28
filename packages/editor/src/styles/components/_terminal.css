@@ -57,7 +57,7 @@
 
 /* 引数のダイアログ (#712) */
 .run-args-dialog {
-  max-width: 560px;
+  --dialog-width: 600px;
 }
 
 .run-args-description,
@@ -105,7 +105,7 @@
 
 /* 一緒にコンパイルするファイルのダイアログ (#713) */
 .program-sources-dialog {
-  max-width: 560px;
+  --dialog-width: 600px;
 }
 
 .program-sources-entry {

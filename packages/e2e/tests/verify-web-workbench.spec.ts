@@ -200,7 +200,7 @@ test('「画面の記録」の画像を選ぶと拡大表示が開き、閉じ�
   const end = (await web.seekbarRange()).value;
 
   await records.first().click();
-  await expect(page.locator('.lightbox-overlay.active .lightbox-image')).toBeVisible();
+  await expect(page.locator('.lightbox-overlay:not(.hidden) .lightbox-image')).toBeVisible();
   // 拡大表示の後ろの枠は、鍵で動かない
   await page.keyboard.press('ControlOrMeta+j');
   await page.keyboard.press('Escape');

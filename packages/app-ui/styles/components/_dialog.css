@@ -1,0 +1,249 @@
+/* ダイアログの枠 (#1563)。3 つのアプリの、操作を求める画面・知らせる画面・記録を止める画面が全部これを使う。
+
+   .modal-overlay (幕) > .modal-dialog (箱) > .modal-header (印と見出し) + .modal-body (中身) + .modal-footer (ボタン)
+
+   - 開いていない間は幕に `.hidden` を付ける (か、DOM から外す)。役割・名前・フォーカスは `src/dialogA11y.ts` が付ける
+   - 長い中身は .modal-body の中で送る。低い画面でも、見出しとボタンの列は見えたままになる
+   - 幅は 480px。変えるときは箱に `.modal-wide` か `--dialog-width` を付ける。角・影・余白・見出しの大きさは変えない */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 25000; /* 起動中の画面 (20000) より上 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.4);
+  animation: modal-fade-in 0.12s ease-out;
+}
+
+/* 後ろの画面を見せずに止める (試験の開始・記録の停止・別のタブで再開した) */
+.modal-overlay.modal-blocking {
+  z-index: 30000;
+  background: var(--bg-primary);
+}
+
+/* どの画面よりも前 (起動できない・二重に開いた) */
+.modal-overlay.modal-topmost {
+  z-index: 100000;
+}
+
+.modal-overlay.hidden {
+  display: none;
+}
+
+@keyframes modal-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.modal-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, var(--dialog-width, 480px));
+  max-height: 100%;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+/* 一覧や長い文を持つもの */
+.modal-wide {
+  --dialog-width: 600px;
+}
+
+.modal-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 20px 0;
+}
+
+.modal-header :is(h2, h3) {
+  min-width: 0;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+/* 種類は見出しの印の色だけで示す */
+.modal-header > i {
+  color: var(--accent-info);
+}
+
+.modal-warning > .modal-header > i {
+  color: var(--accent-warning);
+}
+
+.modal-danger > .modal-header > i {
+  color: var(--accent-danger);
+}
+
+/* 見出しの右端の閉じる印。中のアイコンは、ほかの .icon-btn と同じ大きさにする */
+.modal-header > .icon-btn {
+  --codicon-size: 16px;
+
+  margin-left: auto;
+}
+
+.modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 20px 20px;
+  overflow-wrap: anywhere;
+}
+
+/* 中身の側の 1 クラスの指定が勝てるよう、詳細度を上げない */
+:where(.modal-body) p {
+  margin: 0 0 12px;
+}
+
+.modal-body > :last-child {
+  margin-bottom: 0;
+}
+
+.modal-footer {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 20px 20px;
+}
+
+.modal-footer[hidden] {
+  display: none;
+}
+
+/* ===== 中身の部品 ===== */
+
+/* 補足の文 */
+.modal-hint {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+/* 目に留めてほしい文。左に印、右に文 */
+.modal-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.modal-note > i {
+  margin-top: 2px;
+}
+
+.modal-note-warning {
+  border-color: var(--accent-warning);
+}
+
+.modal-note-warning > i {
+  color: var(--accent-warning);
+}
+
+.modal-note-danger {
+  border-color: var(--accent-danger);
+}
+
+.modal-note-danger > i {
+  color: var(--accent-danger);
+}
+
+/* 印の付いた一覧 */
+.modal-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.modal-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.modal-list li > i {
+  margin-top: 2px;
+  color: var(--text-secondary);
+}
+
+/* 進み具合の線 */
+.modal-progress {
+  height: 4px;
+  margin: 0 0 12px;
+  overflow: hidden;
+  background: var(--bg-tertiary);
+  border-radius: 2px;
+}
+
+.modal-progress-bar {
+  width: 0;
+  height: 100%;
+  background: var(--accent-primary);
+  transition: width 0.15s ease;
+}
+
+/* 順に進む段。いまの段を data-status (pending / active / done / error) で示し、段の印を 1 つだけ見せる */
+.modal-steps {
+  margin: 0 0 12px;
+}
+
+.modal-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  color: var(--text-secondary);
+}
+
+.modal-step > i.codicon {
+  display: none;
+}
+
+.modal-step[data-status="pending"] > i.step-icon-pending,
+.modal-step[data-status="error"] > i.step-icon-pending,
+.modal-step[data-status="active"] > i.step-icon-loading,
+.modal-step[data-status="done"] > i.step-icon-done {
+  display: inline-block;
+}
+
+.modal-step[data-status="active"] {
+  color: var(--text-primary);
+}
+
+.modal-step[data-status="active"] > i {
+  color: var(--accent-info);
+}
+
+.modal-step[data-status="done"] > i {
+  color: var(--accent-success);
+}
+
+.modal-step[data-status="error"] > i {
+  color: var(--accent-warning);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-overlay {
+    animation: none;
+  }
+}

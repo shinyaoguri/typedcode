@@ -127,7 +127,7 @@ test('離脱中に共有が止まると撮影の要求も止まり、止まっ�
   await page.waitForTimeout(7_000);
   await comeBack(page);
   await page.locator('[data-dialog="screen-capture-lock"] .btn-secondary').click();
-  await page.locator('.screen-share-optout-confirm-dialog [data-action="confirm"]').click();
+  await page.locator('[data-dialog="screen-share-optout-confirm"] [data-action="confirm"]').click();
   await expect.poll(() => app.openDialogs()).toEqual([]);
   await app.waitForSynced();
 

@@ -31,8 +31,10 @@ export function showInstanceConflictOverlay(actions: InstanceConflictActions): v
     description: t('instanceConflict.description'),
     hint: t('instanceConflict.hint'),
     buttonText: t('instanceConflict.rescue'),
+    buttonAction: 'rescue',
+    buttonIcon: 'codicon codicon-save-as',
     icon: 'codicon codicon-multiple-windows',
-    className: 'instance-conflict-overlay',
+    topmost: true,
     dialogName: 'instance-conflict',
     // false を返して画面を閉じない (救出の後も記録は止まったまま)
     onResume: async () => {
@@ -40,24 +42,11 @@ export function showInstanceConflictOverlay(actions: InstanceConflictActions): v
       return false;
     },
     secondaryButtonText: t('instanceConflict.closeThisTab'),
+    secondaryButtonAction: 'close',
+    secondaryButtonIcon: 'codicon codicon-close',
     onSecondaryAction: async () => {
       actions.onClose();
       return false;
     },
   });
-
-  // showLockOverlay のボタンは再開用のアイコンなので、この画面の意味に合わせて差し替え、E2E 用に data-action を付ける
-  const overlay = document.getElementById(INSTANCE_CONFLICT_OVERLAY_ID);
-  const rescueBtn = overlay?.querySelector<HTMLElement>('.instance-conflict-content-btn');
-  const closeBtn = overlay?.querySelector<HTMLElement>('.instance-conflict-content-btn-secondary');
-  if (rescueBtn) {
-    rescueBtn.dataset.action = 'rescue';
-    const icon = rescueBtn.querySelector('i');
-    if (icon) icon.className = 'codicon codicon-save-as';
-  }
-  if (closeBtn) {
-    closeBtn.dataset.action = 'close';
-    const icon = closeBtn.querySelector('i');
-    if (icon) icon.className = 'codicon codicon-close';
-  }
 }

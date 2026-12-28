@@ -74,7 +74,6 @@ export async function showClosedTabsDialog(
   const closed = showModal({
     title: t('closedTabs.title'),
     icon: 'codicon codicon-archive',
-    variant: 'info',
     className: 'closed-tabs-dialog',
     dialogName: 'closed-tabs',
     closeOnOverlayClick: true,

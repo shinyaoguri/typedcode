@@ -45,7 +45,7 @@ export class ClassProblemLoader {
   prompt(): Promise<AnyClassPackage | null> {
     return new Promise((resolve) => {
       const overlay = document.createElement('div');
-      overlay.className = 'exam-gate-overlay';
+      overlay.className = 'modal-overlay modal-blocking exam-gate-overlay';
       overlay.id = 'class-problem-loader';
       // 状態契約 (packages/editor/AGENTS.md「状態契約」): 閉じると `.hidden` が付いてから DOM を外れる。
       overlay.dataset.dialog = 'class-problem-loader';
@@ -155,9 +155,12 @@ export class ClassProblemLoader {
 
   private render(): string {
     return `
-      <div class="exam-gate-content">
-        <i class="codicon codicon-book exam-gate-icon"></i>
-        <h2 id="class-loader-title">${escapeHtml(t('class.loader.title'))}</h2>
+      <div class="modal-dialog exam-gate-content">
+        <div class="modal-header">
+          <i class="codicon codicon-book" aria-hidden="true"></i>
+          <h2 id="class-loader-title">${escapeHtml(t('class.loader.title'))}</h2>
+        </div>
+        <div class="modal-body">
         <p class="exam-gate-desc">${escapeHtml(t('class.loader.description'))}</p>
 
         <div class="exam-gate-field">
@@ -172,12 +175,13 @@ export class ClassProblemLoader {
 
         <div class="exam-gate-error" id="class-loader-error" hidden></div>
 
-        <div class="class-loader-actions">
-          <button class="btn btn-primary btn-block" id="class-loader-load" disabled>
-            <i class="codicon codicon-play"></i> ${escapeHtml(t('class.loader.loadButton'))}
-          </button>
+        </div>
+        <div class="modal-footer">
           <button class="btn btn-secondary" id="class-loader-skip">
             ${escapeHtml(t('class.loader.skipButton'))}
+          </button>
+          <button class="btn btn-primary" id="class-loader-load" disabled>
+            <i class="codicon codicon-play" aria-hidden="true"></i> ${escapeHtml(t('class.loader.loadButton'))}
           </button>
         </div>
       </div>

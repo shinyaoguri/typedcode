@@ -56,15 +56,15 @@
   font-size: 11px;
   font-family: var(--font-mono, monospace);
   padding: 1px 8px;
-  border-radius: 10px;
-  border: 1px solid var(--border-color, rgba(255, 255, 255, 0.15));
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
   background: transparent;
   color: var(--link-text);
   cursor: pointer;
 }
 
 .process-moment-jump:hover {
-  background: rgba(79, 193, 255, 0.12);
+  background: var(--toolbar-hover-bg);
 }
 
 .process-reflection-list {
