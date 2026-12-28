@@ -1,9 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { EditorApp } from './helpers/app.js';
 import { editorGroup, explorerItem, openAuthorFolder, openFromExplorer, tab, TWO_PROBLEMS } from './helpers/author.js';
+import { setBuildVersion } from './helpers/buildVersion.js';
 import { writeFrozenProof } from './helpers/frozenProofs.js';
 import { openRunArgsDialog, showTerminal } from './helpers/runArgs.js';
-import { dropFileOnWorkbench, openSelfReviewForExport, templateYaml } from './helpers/scenario.js';
+import { dropFileOnWorkbench, loadClassPackage, openSelfReviewForExport, templateYaml } from './helpers/scenario.js';
 import { settle } from './helpers/uiTour.js';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 
@@ -27,6 +28,9 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  * ダイアログの枠 (幕・箱・見出し・中身・ボタンの列) が、3 つのアプリで同じで、低い画面でもボタンに届くこと (#1563。下の
  * `expectSharedDialog`)。
  *
+ * 練習・授業・課題のエディタの枠も同じ色で、赤い線とステータスバーは試験だけにあること。上端の帯 (知らせ・規約の通知・beta の
+ * 印) が同じ枠であること (#1565)。
+ *
  * 色の決まりと出典は packages/app-ui/docs/workbench-look.md。ここの値は CSS から読まずに書き写す (同じ間違いを両側に作らない)。
  * 見た目そのものは比べない (ADR-0034)。目で見る証跡は shots.spec.ts。
  */
@@ -35,6 +39,8 @@ const THEMES = {
   dark: { bar: '#181818', editor: '#1f1f1f', border: '#2b2b2b', accent: '#0078d4', statusText: '#cccccc' },
   light: { bar: '#f8f8f8', editor: '#ffffff', border: '#e5e5e5', accent: '#005fb8', statusText: '#3b3b3b' },
 } as const;
+
+const rgb = (hex: string) => `rgb(${[1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)).join(', ')})`;
 
 /** 要素の計算後の色を 16 進で返す。背景が透明なら、後ろに見えている祖先の色 */
 function color(target: Locator, property: 'background-color' | 'color', pseudo?: '::before'): Promise<string> {
@@ -486,7 +492,6 @@ async function expectSharedDialog(
       reachable: [header, ...(footer?.querySelectorAll('button') ?? [])].every(inScreen),
     };
   });
-  const rgb = (hex: string) => `rgb(${[1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)).join(', ')})`;
   const { bar, border, editor } = THEMES[theme];
   const text = rgb(PANES[theme].text);
   expect.soft(found, name).toEqual({
@@ -521,6 +526,48 @@ for (const theme of ['dark', 'light'] as const) {
         name: 'TypedCode Verify',
       });
       await expectCodicons(page);
+    });
+
+    for (const mode of ['casual', 'class'] as const) {
+      test(`editor (${mode}, ${theme}): the workbench has the colors of VS Code and no color of its own (#1565)`, async ({
+        page,
+      }) => {
+        await page.addInitScript((theme) => localStorage.setItem('typedcode-theme', theme), theme);
+        const app = new EditorApp(page);
+        await app.openModeFresh(mode, mode === 'class' ? { screenShare: 'share', waitReady: false } : {});
+        if (mode === 'class') await loadClassPackage(app);
+        if ((await page.locator('#explorer').getAttribute('data-open')) !== 'true') {
+          await page.locator('#toggle-explorer-btn').click();
+        }
+        await expectStandardLook(page, theme, {
+          sidebar: page.locator('#explorer'),
+          editor: page.locator('.monaco-editor-background').first(),
+          activeTab: page.locator('.editor-tab.active'),
+          name: 'TypedCode',
+        });
+      });
+    }
+
+    test(`editor and verify (${theme}): the strips on the top share one frame (#1565)`, async ({ page }) => {
+      await page.addInitScript((theme) => localStorage.setItem('typedcode-theme', theme), theme);
+      await setBuildVersion(page, '2027.2.0-beta.1');
+      await new EditorApp(page).openCasualFresh();
+      const strip = (target: string) =>
+        page.locator(target).evaluate((el) => {
+          const { fontSize, backgroundColor, color } = getComputedStyle(el);
+          const { height } = el.getBoundingClientRect();
+          return { height, left: el.children[0]!.getBoundingClientRect().left, fontSize, backgroundColor, color };
+        });
+      const { bar, statusText } = THEMES[theme];
+      const plain = { height: 34, left: 12, fontSize: '13px', backgroundColor: rgb(bar), color: rgb(statusText) };
+      const warning = { ...plain, backgroundColor: 'rgb(107, 74, 0)', color: 'rgb(255, 232, 163)' };
+      const beta = '[data-release-channel="beta"]';
+      expect.soft(await strip(beta), 'beta').toEqual(plain);
+      expect.soft(await strip('[data-banner="terms"]'), 'terms').toEqual(plain);
+      expect.soft(await strip('#notice-bar'), 'notice').toEqual(warning);
+
+      await new VerifyWebApp(page).open('fast');
+      expect.soft(await strip(beta), 'beta in verify').toEqual(plain);
     });
 
     test(`editor, /author and verify (${theme}): the activity bar and its settings menu look and act the same (#1551)`, async ({
@@ -682,7 +729,7 @@ function isUncovered(target: Locator): Promise<boolean> {
 }
 
 for (const mode of ['casual', 'class', 'assignment', 'exam'] as const) {
-  test(`editor (${mode}): the tabs start right below the mode line, and the app name and the clock are in the status bar (#1554)`, async ({
+  test(`editor (${mode}): the red line is on the top only in an exam, the tabs start right below it, and the app name and the clock are in the status bar (#1554)`, async ({
     page,
   }) => {
     const app = new EditorApp(page);
@@ -690,9 +737,18 @@ for (const mode of ['casual', 'class', 'assignment', 'exam'] as const) {
     await page.locator('#init-overlay').waitFor({ state: 'hidden' });
     await expect(page.locator('.titlebar')).toHaveCount(0);
 
-    // 上端の色の線 (3px) が、最初の部品を覆わない
-    const strip = await page.evaluate(() => Number.parseFloat(getComputedStyle(document.body, '::before').height));
-    expect(strip).toBe(3);
+    // 上端の赤い線 (3px) と赤いステータスバーは試験だけ (#1565)。線は、最初の部品を覆わない
+    const strip = mode === 'exam' ? 3 : 0;
+    if (mode === 'exam') {
+      const line = page.locator('body');
+      expect(await line.evaluate((body) => getComputedStyle(body, '::before').height)).toBe('3px');
+      expect(await color(line, 'background-color', '::before')).toBe('#cf222e');
+      expect(await color(page.locator('.statusbar'), 'background-color')).toBe('#cf222e');
+      expect(await color(page.locator('.statusbar .mode-badge'), 'background-color')).toBe('#ffffff');
+    } else {
+      const bar = await color(page.locator('.activitybar'), 'background-color');
+      expect(await color(page.locator('.statusbar'), 'background-color')).toBe(bar);
+    }
     const firstTop = () =>
       page.locator('#app').evaluate((root) => {
         const inFlow = [...root.children].filter(

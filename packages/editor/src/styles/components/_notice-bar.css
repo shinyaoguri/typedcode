@@ -1,25 +1,6 @@
 /* 続いている間ずっと出しておく知らせの帯と一覧 (ui/components/NoticeBar.ts。#1559) */
 #notice-bar {
-  position: relative;
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 8px;
-  box-sizing: border-box;
-  min-height: 34px;
-  padding: 3px 12px;
-  background: #6b4a00;
-  color: #ffe8a3;
-  font-size: 13px;
-}
-
-#notice-bar[hidden] {
-  display: none;
-}
-
-#notice-bar[data-top="save-failed"] {
-  background: #a1260d;
-  color: #ffffff;
+  position: relative; /* 一覧の位置の基準 */
 }
 
 #notice-list-toggle {

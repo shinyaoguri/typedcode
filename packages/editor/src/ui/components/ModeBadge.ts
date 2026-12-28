@@ -3,7 +3,7 @@
  *
  * モードは配布物と教員のリンクが決め、学生は選ばない (ADR-0046)。練習・授業・課題の名前は、知っても次の操作が
  * 変わらないので出さない (#1548)。試験は、受験者と監督者が試験中であることを確かめられるように残す。
- * ボタンでもメニューでもなく、押しても何も起きない。見た目は `.mode-badge` (styles/components/_feature-accent.css)。
+ * ボタンでもメニューでもなく、押しても何も起きない。見た目は `.mode-badge` (styles/components/_exam-accent.css)。
  *
  * 状態契約: 試験では `.mode-badge[data-mode="exam"]`。ほかのモードでは要素そのものが無い (今のモードは `html[data-mode]` で読む)。
  */

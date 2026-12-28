@@ -1,16 +1,5 @@
 /* 検証 Web だけのステータスバーの部品。帯・項目・左端のアプリの名前は app-ui の _statusbar.css (main.css で先に読む) */
 
-/* 検証完了後の集約に失敗を含むとき (#282)。帯の上で目立つよう濃い赤の地に白 */
-.statusbar .status-item.has-failure {
-  background-color: #b71c1c;
-  color: #ffffff;
-  font-weight: 600;
-}
-
-.statusbar .status-item.has-failure:hover {
-  background-color: #c62828;
-}
-
 .status-summary-failed::before,
 .status-summary-cancelled::before {
   content: "·";

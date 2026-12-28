@@ -24,36 +24,21 @@
   --button-danger-bg: #d13b3b;
   --button-danger-hover-bg: #b02020;
 
-  /* モードの色 — ぱっと見でモードを判別する。使うのは editor だけ (検証 Web と /author はアプリの色を持たない。#1432)。
-     既定 = casual の青で、<html> の data-mode が上書きする */
-  --feature-accent: #0078d4; /* 練習 (casual) = 青 */
-  /* 明るい色 (class / assignment) では白が 4.5:1 に届かないので、同じ色相の濃い文字にする (#737) */
-  --feature-accent-fg: #ffffff;
+  /* 上端の帯 (_strip.css)。注意と失敗の地は、どちらのテーマでも同じ */
+  --strip-warning-bg: #6b4a00;
+  --strip-warning-fg: #ffe8a3;
+  --strip-danger-bg: #a1260d;
+  --strip-danger-fg: #ffffff;
 
-  /* ステータスバーの実行環境の表示 (.runtime-state-indicator) の文字。自前の地 (帯に重ねた白 10%・緑 30%) の上で
-     4.5:1 に届かせる (#971)。既定は casual の青。未準備・準備中の地では白でも 3.86:1 なので、暗い側へ寄せる */
-  --runtime-not-ready-fg: #00192d;
-  --runtime-loading-fg: #1e1700;
-  --runtime-ready-fg: #edfbed;
+  /* ステータスバーの項目の印と地。印の色は、バーの地が変わる所 (試験) が上書きする */
+  --statusbar-success: var(--accent-success);
+  --statusbar-info: var(--accent-info);
+  --statusbar-warning: var(--accent-warning);
+  --statusbar-muted: var(--text-secondary);
+  --statusbar-tag-bg: var(--bg-tertiary);
+  --statusbar-error-bg: var(--strip-danger-bg);
+  --statusbar-error-fg: var(--strip-danger-fg);
 }
-:root[data-mode="class"] {
-  --feature-accent: #1f9d9d;
-  --feature-accent-fg: #082a2a;
-  --runtime-not-ready-fg: var(--feature-accent-fg);
-  --runtime-ready-fg: #071b07;
-} /* 授業 = ティール */
-:root[data-mode="assignment"] {
-  --feature-accent: #bf8700;
-  --feature-accent-fg: #362600;
-  --runtime-not-ready-fg: var(--feature-accent-fg);
-  --runtime-ready-fg: #071b07;
-} /* 課題 = アンバー */
-:root[data-mode="exam"] {
-  --feature-accent: #cf222e;
-  --runtime-not-ready-fg: var(--feature-accent-fg);
-  --runtime-loading-fg: #fffcf2;
-  --runtime-ready-fg: #90e490;
-} /* 試験 = 赤 */
 
 :root[data-theme="dark"] {
   /* Base colors */
@@ -215,4 +200,22 @@
    透明な地が白く塗られるので、部品だけに付ける */
 :root[data-theme="dark"] :is(input, select, textarea) {
   color-scheme: dark;
+}
+
+/* 試験の色 (editor だけ)。離れて見る監督者にも試験中と分かるように、上端の線とステータスバーを赤くする。
+   アプリの名前の項目は、バーと地と文字を入れ替える (#1554) */
+:root[data-mode="exam"] {
+  --exam-accent: #cf222e;
+  --statusbar-bg: var(--exam-accent);
+  --statusbar-text: #ffffff;
+  --statusbar-border: transparent;
+  --statusbar-hover-bg: rgba(255, 255, 255, 0.12);
+  --statusbar-remote-bg: #ffffff;
+  --statusbar-remote-fg: var(--exam-accent);
+  --statusbar-success: #90e490;
+  --statusbar-info: #ffffff;
+  --statusbar-warning: #ffd54f;
+  --statusbar-muted: #ffdcdf;
+  --statusbar-tag-bg: rgba(0, 0, 0, 0.25);
+  --statusbar-error-bg: #4b0a0f; /* 赤い地の上でも見分けられる濃さ */
 }

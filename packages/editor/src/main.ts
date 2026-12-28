@@ -13,7 +13,7 @@ const mode = editorLocation.mode;
 setStorageNamespace(editorLocation.namespace);
 const examMode = mode === 'exam';
 
-// モードの色 (要望): <html> の data-mode で切り替える (app-ui の _colors.css)。
+// 試験の赤 (上端の線とステータスバー) は <html> の data-mode で決まる (app-ui の _colors.css)。
 document.documentElement.setAttribute('data-mode', mode);
 // 状態契約 (packages/editor/AGENTS.md「状態契約」): アプリの段階。boot / initializeApp が進める。
 setAppState('initializing');
