@@ -442,7 +442,6 @@
 }
 
 /* Screen Share Guide - Chrome共有ダイアログの非表示ボタンを押すよう促すガイド */
-/* 明暗どちらのテーマでも暗い幕の上に出すので、色はテーマの変数にしない */
 .screen-share-guide {
   position: fixed;
   bottom: 70px; /* Chromeダイアログ(約60px高)の上に配置 */
@@ -454,18 +453,18 @@
 }
 
 .screen-share-guide-content {
-  background: rgba(0, 0, 0, 0.92);
-  color: #ffffff;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
   padding: 16px 24px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   text-align: center;
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--border-color);
 }
 
 .screen-share-guide-arrow {
   font-size: 28px;
-  color: #4fc3f7;
+  color: var(--accent-info);
   animation: screen-share-guide-bounce 0.6s ease-in-out infinite;
 }
 
@@ -477,12 +476,12 @@
 }
 
 .screen-share-guide-text strong {
-  color: #4fc3f7;
+  color: var(--accent-info);
 }
 
 .screen-share-guide-hint {
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.5);
+  color: var(--text-secondary);
   margin-top: 10px;
 }
 
@@ -515,7 +514,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--backdrop);
   border: 2px dashed var(--accent-primary);
   pointer-events: none;
 }

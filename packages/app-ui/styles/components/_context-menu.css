@@ -32,7 +32,7 @@
 
 .context-menu-item:focus {
   background: var(--accent-primary);
-  color: #ffffff;
+  color: var(--on-accent);
   outline: none;
 }
 

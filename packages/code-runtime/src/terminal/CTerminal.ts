@@ -8,6 +8,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import type { InteractiveStdin } from '../executors/interfaces/ILanguageExecutor.js';
 import { StdinLineDiscipline } from './stdinLineDiscipline.js';
+import { currentTerminalTheme, watchTerminalTheme } from './terminalThemes.js';
 
 /** Callback type for terminal input events */
 export type TerminalInputCallback = (input: string) => void;
@@ -29,6 +30,7 @@ export class CTerminal {
   private readonly container: HTMLElement;
   private fitAddon: FitAddon;
   private disposed: boolean = false;
+  private readonly stopWatchingTheme: () => void;
 
   // 対話の実行の stdin (#707)。行の編集はここ (line discipline) で行い、確定した行だけをプログラムに渡す
   private stdin: InteractiveStdin | null = null;
@@ -52,37 +54,23 @@ export class CTerminal {
       fontSize: 13,
       fontFamily: 'Menlo, Monaco, "Courier New", monospace',
       disableStdin: true, // Disable input by default, enable when program is running
-      theme: {
-        background: '#1f1f1f',
-        foreground: '#d4d4d4',
-        cursor: '#d4d4d4',
-        cursorAccent: '#1f1f1f',
-        selectionBackground: '#264f78',
-        black: '#1e1e1e',
-        red: '#f44747',
-        green: '#6a9955',
-        yellow: '#d7ba7d',
-        blue: '#569cd6',
-        magenta: '#c586c0',
-        cyan: '#4ec9b0',
-        white: '#d4d4d4',
-        brightBlack: '#808080',
-        brightRed: '#f44747',
-        brightGreen: '#6a9955',
-        brightYellow: '#d7ba7d',
-        brightBlue: '#569cd6',
-        brightMagenta: '#c586c0',
-        brightCyan: '#4ec9b0',
-        brightWhite: '#ffffff',
-      },
+      theme: currentTerminalTheme(),
+      // 出力の色が地に溶けるときは読める濃さに直す (VS Code の terminal.integrated.minimumContrastRatio の既定と同じ)
+      minimumContrastRatio: 4.5,
       scrollback: 1000,
       convertEol: true,
+    });
+
+    this.stopWatchingTheme = watchTerminalTheme((theme) => {
+      this.terminal.options.theme = theme;
     });
 
     this.fitAddon = new FitAddon();
     this.terminal.loadAddon(this.fitAddon);
 
     this.terminal.open(container);
+    // xterm の CSS は行の後ろを黒く塗るので、行の高さで割り切れない下端に黒い線が残る。置いた側のパネルの地を見せる
+    container.querySelector<HTMLElement>('.xterm-viewport')?.style.setProperty('background-color', 'transparent');
     this.fit();
 
     // Ctrl+C は選択があればコピーを優先し、xterm に `\x03` を送らせない (選択が無ければ onData の停止へ。#707)
@@ -303,6 +291,7 @@ export class CTerminal {
    */
   dispose(): void {
     this.disposed = true;
+    this.stopWatchingTheme();
     this.terminal.dispose();
   }
 }

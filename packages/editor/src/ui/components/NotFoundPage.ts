@@ -29,7 +29,7 @@ export class NotFoundPage {
         <img src="/icon-192.png" alt="TypedCode" class="not-found-logo">
         <h1 class="not-found-title">${escapeHtml(t('notFound.title'))}</h1>
         <p class="not-found-body">${escapeHtml(t('notFound.body'))}</p>
-        <a class="not-found-link" href="${this.entryPrefix}/" data-action="open-editor">
+        <a class="btn btn-primary" href="${this.entryPrefix}/" data-action="open-editor">
           <i class="codicon codicon-edit" aria-hidden="true"></i>
           ${escapeHtml(t('notFound.openEditor'))}
         </a>

@@ -3,6 +3,7 @@
 @import "@typedcode/app-ui/styles/variables/_colors.css";
 @import "./variables/_colors.css";
 @import "./base/_reset.css";
+@import "@typedcode/app-ui/styles/components/_scrollbar.css";
 
 /* 検証画面と違い、枠を固定せずページごとスクロールする */
 html,
@@ -154,7 +155,7 @@ body {
 }
 
 .timeline-ahead {
-  color: var(--badge-warning-text);
+  color: var(--text-warning);
 }
 
 @media (min-width: 1000px) {
@@ -314,7 +315,7 @@ body {
 
 .status-commit,
 .status-version {
-  font-family: "Consolas", "Monaco", "Courier New", monospace;
+  font-family: var(--font-mono);
 }
 
 .status-commit {
@@ -372,7 +373,7 @@ body {
 }
 
 .status-recorded {
-  color: var(--badge-warning-text);
+  color: var(--text-warning);
 }
 
 /* 狭い画面では、環境ごとに欄を縦に並べる */

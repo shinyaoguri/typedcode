@@ -25,13 +25,14 @@ textarea {
   font-size: 13px;
   font-weight: 400;
   line-height: 18px;
+  text-decoration: none; /* 別の画面へ進むリンクにも使う */
   white-space: nowrap;
   cursor: pointer;
 }
 
 .btn-primary {
   background: var(--accent-primary);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .btn-primary:hover:not(:disabled, [aria-disabled="true"]) {
@@ -53,12 +54,12 @@ textarea {
 .btn-secondary[aria-pressed="true"]:hover:not(:disabled) {
   background: var(--accent-primary);
   border-color: var(--accent-primary);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .btn-danger {
   background: var(--button-danger-bg);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .btn-danger:hover:not(:disabled, [aria-disabled="true"]) {
@@ -136,7 +137,7 @@ textarea.text-input {
 }
 
 .text-input-mono {
-  font-family: "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 .text-input::placeholder {

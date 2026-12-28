@@ -114,6 +114,10 @@ CSS は [`styles/components/_tabs.css`](../styles/components/_tabs.css)、並べ
 - 閉じる印は、選んでいるタブと、ポインタかフォーカスのあるタブにだけ見せる。ポインタを載せられない端末では、いつも見せる
 - アプリの印の見た目は、そのアプリの CSS に置く
 
+### ターミナル (#1567)
+
+`packages/code-runtime` の `CTerminal` が、VS Code の標準の配色 (`terminal.*`) を明暗で持ち、`<html data-theme>` の変化に従って切り替える。地はパネルの地 (`--panel-bg`) と同じ。置く側の CSS は、ターミナルの周りの余白にも同じ地を塗る。
+
 ### 知らせ (#1559)
 
 知らせは、続いているものと、1 回きりのものを分け、同じ場所に重ねない。
@@ -126,7 +130,7 @@ CSS は [`styles/components/_tabs.css`](../styles/components/_tabs.css)、並べ
 
 ## 色
 
-正本は [`styles/variables/_colors.css`](../styles/variables/_colors.css) で、3 つのアプリが先に読む。値は VS Code の標準テーマ **Dark Modern / Light Modern** (出典は [microsoft/vscode](https://github.com/microsoft/vscode) の `extensions/theme-defaults/themes/`。MIT License)。アプリの CSS に同じ名前の変数を書き直さない。検証 Web だけの色 (結果の区画・投入欄など) は `packages/verify/src/styles/variables/_colors.css` に置く。
+正本は [`styles/variables/_colors.css`](../styles/variables/_colors.css) で、3 つのアプリが先に読む。値は VS Code の標準テーマ **Dark Modern / Light Modern** (出典は [microsoft/vscode](https://github.com/microsoft/vscode) の `extensions/theme-defaults/themes/`。MIT License)。アプリの CSS に同じ名前の変数を書き直さない。検証 Web だけの色 (コードの色分けと行番号) は `packages/verify/src/styles/variables/_colors.css` に置く。
 
 | 変数 | VS Code の色の名前 | 暗い | 明るい |
 |---|---|---|---|
@@ -144,7 +148,23 @@ CSS は [`styles/components/_tabs.css`](../styles/components/_tabs.css)、並べ
 | `--list-active-bg` / `--list-active-fg` | `list.activeSelectionBackground` / `…Foreground` | `#04395e` / `#ffffff` | `#e8e8e8` / `#000000` |
 | `--bg-hover` | `list.hoverBackground` | `#2a2d2e` | `#f2f2f2` |
 | `--bg-input` / `--border-input` | `input.background` / `input.border` | `#313131` / `#3c3c3c` | `#ffffff` / `#cecece` |
+| `--scrollbar-thumb` | `scrollbarSlider.background` | `rgba(121, 121, 121, .4)` | `rgba(100, 100, 100, .4)` |
 | `--badge-bg` / `--badge-fg` | `badge.background` / `badge.foreground` | `#616161` / `#f8f8f8` | `#cccccc` / `#3b3b3b` |
+
+意味と種別を示す色 (#1567):
+
+| 変数 | 使う所 |
+|---|---|
+| `--accent-success` / `-warning` / `-danger` / `-info` | 印・線・点。暗いテーマでは文字にも使える |
+| `--text-success` / `-warning` / `-danger` | 意味を示す文字。淡い地の上でも、明暗とも 4.5:1 に届く |
+| `--tint-success` / `-warning` / `-danger` / `-info` | 意味を示す淡い地。上に置く文字は `--text-primary` か、同じ意味の `--text-*` |
+| `--chart-*` | 良し悪しではない種別を見分ける印 (VS Code の `charts.*`)。操作ログの左の線と、再生の印 |
+| `--on-accent` / `--on-bright` | 濃い地 / 明るい地の上の文字 |
+| `--backdrop` | ダイアログの後ろの幕 |
+
+**色と書体の値を書くのは `styles/variables/` の中だけ**。アプリと部品の CSS は変数で書き、足りなければ変数を足す。`font-family` は `inherit` か `var(--font-ui)` か `var(--font-mono)` (コード・ハッシュ・鍵の指紋) にする。予備の値 (`var(--x, #fff)`) は付けない。`src/__tests__/styleVariables.test.ts` が、直接書いた色・書体と、定義の無い変数を見つける。
+
+CSS の変数を読めない所は、同じ値を自分で持つ: Monaco (`src/monacoThemes.ts`)、ターミナル (`packages/code-runtime/src/terminal/terminalThemes.ts`)、CSS より先に出るエディタの起動中の表示 (`packages/editor/index.html`)、ブラウザの枠の色 (`theme-color`)。検証 Web のグラフの系列の色 (`packages/verify/src/charts/`) は、データの種類を見分けるもので、画面の部品の色ではない。
 
 標準のテーマから変えた所:
 

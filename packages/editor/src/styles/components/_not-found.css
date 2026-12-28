@@ -9,8 +9,8 @@
   justify-content: center;
   padding: 32px 16px;
   overflow-y: auto;
-  background: var(--bg-primary, #1e1e1e);
-  color: var(--text-primary, #ccc);
+  background: var(--bg-primary);
+  color: var(--text-primary);
 }
 
 .not-found-content {
@@ -35,23 +35,5 @@
   margin: 10px 0 24px;
   font-size: 13.5px;
   line-height: 1.6;
-  color: var(--text-secondary, #999);
-}
-
-.not-found-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 18px;
-  border-radius: 6px;
-  background: var(--accent-primary);
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.not-found-link:hover,
-.not-found-link:focus-visible {
-  filter: brightness(1.08);
+  color: var(--text-secondary);
 }

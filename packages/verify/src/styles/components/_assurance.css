@@ -24,15 +24,15 @@
 }
 
 .assurance-chip.success .assurance-chip-value {
-  color: var(--badge-success-text);
+  color: var(--text-success);
 }
 
 .assurance-chip.warning .assurance-chip-value {
-  color: var(--badge-warning-text);
+  color: var(--text-warning);
 }
 
 .assurance-chip.error .assurance-chip-value {
-  color: var(--badge-error-text);
+  color: var(--text-danger);
 }
 
 /* 著述性は advisory — 判定色 (緑/赤) を使わず中立に保つ (ADR-0020) */

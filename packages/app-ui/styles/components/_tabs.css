@@ -24,10 +24,6 @@
   height: 3px;
 }
 
-.editor-tabs::-webkit-scrollbar-thumb {
-  background: var(--bg-active);
-}
-
 /* 足すボタン (.icon-btn)。タブの右に続き、タブがあふれると右端に残る。下を通るタブが透けないように地を塗る */
 .add-tab-btn {
   position: sticky;
@@ -113,11 +109,11 @@
 }
 
 .tab-verification.verified {
-  background: #6fdc6f;
+  background: var(--accent-success);
 }
 
 .tab-verification.failed {
-  background: #f14c4c;
+  background: var(--accent-danger);
 }
 
 /* 閉じる印 (.icon-btn)。選んでいるタブと、ポインタかフォーカスのあるタブにだけ見せる */
@@ -156,7 +152,7 @@
   opacity: 0.9;
   pointer-events: none;
   z-index: 10000;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-md);
   white-space: nowrap;
 }
 

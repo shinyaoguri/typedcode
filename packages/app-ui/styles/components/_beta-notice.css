@@ -17,10 +17,10 @@
 .beta-notice-badge {
   flex: none;
   padding: 0 6px;
-  border: 1px solid #9a6700;
+  border: 1px solid var(--beta-border);
   border-radius: var(--radius-sm);
-  background: #ffd33d;
-  color: #1f1f1f;
+  background: var(--beta-bg);
+  color: var(--on-bright);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;

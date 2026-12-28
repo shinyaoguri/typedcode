@@ -112,7 +112,7 @@
   margin: 0 0 8px;
   color: var(--text-primary);
   font-size: 13px;
-  font-family: monospace;
+  font-family: var(--font-mono);
   overflow-wrap: anywhere;
 }
 
@@ -160,7 +160,7 @@
   min-width: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 
 .program-sources-error {
@@ -176,7 +176,7 @@
   min-height: 0;
   overflow: hidden;
   padding: 0;
-  background: var(--bg-primary);
+  background: var(--panel-bg);
 }
 
 /* xterm.js container */
@@ -233,25 +233,6 @@
   width: 100%;
   height: 100%;
   border: none;
-  background: #fff;
+  background: var(--drawing-paper);
   color-scheme: light;
-}
-
-/* Terminal Scrollbar */
-.terminal-content::-webkit-scrollbar {
-  width: 10px;
-}
-
-.terminal-content::-webkit-scrollbar-track {
-  background: var(--bg-primary);
-}
-
-.terminal-content::-webkit-scrollbar-thumb {
-  background: var(--bg-hover);
-  border-radius: 5px;
-  border: 2px solid var(--bg-primary);
-}
-
-.terminal-content::-webkit-scrollbar-thumb:hover {
-  background: var(--bg-active);
 }

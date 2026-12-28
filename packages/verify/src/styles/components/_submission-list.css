@@ -222,15 +222,15 @@
 }
 
 [data-tone="ok"] .submission-mark i {
-  color: var(--badge-success-text);
+  color: var(--text-success);
 }
 
 [data-tone="warn"] .submission-mark {
-  color: var(--badge-warning-text);
+  color: var(--text-warning);
 }
 
 [data-tone="fail"] .submission-mark {
-  color: var(--badge-error-text);
+  color: var(--text-danger);
 }
 
 :is([data-tone="warn"], [data-tone="fail"]) .submission-mark i {

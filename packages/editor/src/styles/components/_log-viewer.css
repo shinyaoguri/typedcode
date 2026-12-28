@@ -1,21 +1,3 @@
-/* 行の種別・件数・ハッシュの文字。行の地 (ポインタを載せた行・色の付いた行を含む) の上で 4.5:1 に届く色 (#1301) */
-:root[data-theme="dark"] {
-  --log-type-text: #31a6ff;
-  --log-hash-text: #af9b26;
-  --log-keyinput-text: #16c716;
-  --log-enter-text: #b197e5;
-  --log-delete-text: #f58080;
-  --log-mouseinput-text: #31a6ff;
-}
-:root[data-theme="light"] {
-  --log-type-text: var(--accent-primary);
-  --log-hash-text: #756719;
-  --log-keyinput-text: #0a6e0a;
-  --log-enter-text: #6d3dce;
-  --log-delete-text: #ae2929;
-  --log-mouseinput-text: #0059b3;
-}
-
 /* Log Viewer Panel */
 #log-viewer {
   position: relative;
@@ -63,7 +45,7 @@
   flex: 1;
   overflow-y: auto;
   padding: 8px;
-  font-family: "Courier New", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.4;
   background-color: var(--bg-primary);
@@ -93,21 +75,21 @@
 }
 
 .log-entry.log-type-selectionChange {
-  border-left-color: #d4a520;
+  border-left-color: var(--chart-orange);
 }
 
 .log-entry.log-type-externalInput {
   border-left-color: var(--accent-danger);
-  background-color: rgba(241, 76, 76, 0.08);
+  background-color: var(--tint-danger);
 }
 
 .log-entry.log-type-mousePositionChange {
-  border-left-color: #9370db;
+  border-left-color: var(--chart-purple);
 }
 
 .log-entry.log-type-visibilityChange,
 .log-entry.log-type-focusChange {
-  border-left-color: #778899;
+  border-left-color: var(--text-tertiary);
 }
 
 .log-entry-header {
@@ -130,7 +112,7 @@
 }
 
 .log-entry-type {
-  color: var(--log-type-text);
+  color: var(--link-text);
   font-weight: 600;
   font-size: 10px;
   display: inline;
@@ -150,7 +132,7 @@
 }
 
 .log-entry-hash {
-  color: var(--log-hash-text); /* #1301: opacity で薄めない (4.5:1 のため) */
+  color: var(--text-secondary);
   font-size: 9px;
   margin-top: 2px;
   word-break: break-all;
@@ -173,27 +155,13 @@
   min-width: 18px;
   height: 14px;
   padding: 0 4px;
-  background: var(--accent-primary);
-  color: #ffffff;
+  background: var(--badge-bg);
+  color: var(--badge-fg);
   font-size: 9px;
   font-weight: 600;
   border-radius: 7px;
   flex-shrink: 0;
   margin-right: 4px;
-}
-
-.log-entry-grouped.log-type-mousePositionChange .log-entry-count {
-  background: #9370db;
-}
-
-.log-entry-grouped.log-type-cursorPositionChange .log-entry-count {
-  background: var(--accent-warning);
-}
-
-.log-entry-grouped.log-type-visibilityChange .log-entry-count,
-.log-entry-grouped.log-type-focusChange .log-entry-count {
-  background: #778899;
-  color: #1a1e22; /* #1301: この地では白が 4.5:1 に届かない */
 }
 
 /* Key input group subcounts */
@@ -203,8 +171,8 @@
   gap: 4px;
   font-size: 9px;
   font-weight: 600;
-  color: var(--log-keyinput-text);
-  background: rgba(78, 192, 95, 0.15);
+  color: var(--text-success);
+  background: var(--tint-success);
   padding: 1px 6px;
   border-radius: 8px;
   flex-shrink: 0;
@@ -217,12 +185,12 @@
 
 /* Enter key group */
 .log-entry-enter {
-  border-left-color: #9370db;
+  border-left-color: var(--chart-purple);
 }
 
 .log-entry-enter .log-entry-subcounts {
-  color: var(--log-enter-text);
-  background: rgba(147, 112, 219, 0.15);
+  color: var(--text-primary);
+  background: var(--bg-active);
 }
 
 /* Delete key group */
@@ -231,8 +199,8 @@
 }
 
 .log-entry-delete .log-entry-subcounts {
-  color: var(--log-delete-text);
-  background: rgba(241, 76, 76, 0.15);
+  color: var(--text-danger);
+  background: var(--tint-danger);
 }
 
 .log-entry-mouseinput {
@@ -240,37 +208,14 @@
 }
 
 .log-entry-mouseinput .log-entry-subcounts {
-  color: var(--log-mouseinput-text);
-  background: rgba(0, 120, 212, 0.15);
-}
-
-/* Log Content Scrollbar */
-.log-content::-webkit-scrollbar {
-  width: 10px;
-}
-
-.log-content::-webkit-scrollbar-track {
-  background: var(--bg-primary);
-}
-
-.log-content::-webkit-scrollbar-thumb {
-  background: var(--bg-hover);
-  border-radius: 5px;
-  border: 2px solid var(--bg-primary);
-}
-
-.log-content::-webkit-scrollbar-thumb:hover {
-  background: var(--bg-active);
+  color: var(--link-text);
+  background: var(--tint-info);
 }
 
 /* Screenshot Entry */
 .log-entry-screenshot {
-  border-left-color: #00bcd4;
-  background-color: rgba(0, 188, 212, 0.08);
-}
-
-.log-entry-screenshot:hover {
-  background-color: rgba(0, 188, 212, 0.15);
+  border-left-color: var(--accent-info);
+  background-color: var(--tint-info);
 }
 
 .log-entry-screenshot-icon {
@@ -323,7 +268,7 @@
   width: 100%;
   max-height: 300px;
   object-fit: contain;
-  background: #000;
+  background: var(--bg-primary);
   border-radius: 4px;
 }
 

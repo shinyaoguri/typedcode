@@ -2,77 +2,39 @@
    同じ名前をここに書き直さない (#1432) */
 
 :root[data-theme="dark"] {
-  /* Common semantic colors (for verification progress UI) */
-  --accent-color: var(--accent-primary);
-  --accent-hover: var(--accent-secondary);
-  --accent-rgb: 0, 120, 212;
-  --success-color: #4caf50;
-  --success-rgb: 76, 175, 80;
-  --error-color: #f44336;
-  --error-rgb: 244, 67, 54;
-  --warning-color: #ffc107;
-  --warning-rgb: 255, 193, 7;
-
-  /* Welcome Panel */
-  --welcome-bg: var(--bg-primary);
-  --dropzone-border: #616161;
-  --dropzone-border-hover: var(--accent-primary);
-  --dropzone-bg-hover: rgba(0, 120, 212, 0.12);
-
-  /* Cards */
-  --card-bg: var(--bg-primary);
-  --card-border: var(--border-input);
-  --card-header-bg: var(--bg-secondary);
-
-  /* 結果カードの文字。バッジは自前の淡い地の上、見出しの hover も含めて 4.5:1 に届く色 (#971) */
-  --badge-success-text: #84ca87;
-  --badge-warning-text: #ffc107;
-  --badge-error-text: #f99891;
-  --badge-pending-text: #bdbdbd;
-
   /* コードの行番号。エディタと作問画面の Monaco (app-ui の monacoThemes.ts) と同じ値 (#1489) */
   --line-number-fg: #8b8b8b;
 
-  /* Scrollbar */
-  --scrollbar-track: transparent;
-  --scrollbar-thumb: rgba(121, 121, 121, 0.4);
-  --scrollbar-thumb-hover: rgba(100, 100, 100, 0.7);
+  /* コードの色分け (_syntax-highlight.css)。VS Code の標準テーマ */
+  --syntax-keyword: #569cd6;
+  --syntax-string: #ce9178;
+  --syntax-type: #4ec9b0;
+  --syntax-variable: #9cdcfe;
+  --syntax-builtin: #dcdcaa;
+  --syntax-number: #b5cea8;
+  --syntax-comment: #6a9955;
+  --syntax-operator: #d4d4d4;
+  --syntax-attribute: #9cdcfe;
+  --syntax-tag: #808080;
+  --syntax-tag-name: #569cd6;
+  --syntax-regexp: #d16969;
 }
 
 :root[data-theme="light"] {
-  /* Common semantic colors (for verification progress UI) */
-  --accent-color: var(--accent-primary);
-  --accent-hover: var(--accent-secondary);
-  --accent-rgb: 0, 95, 184;
-  --success-color: #388e3c;
-  --success-rgb: 56, 142, 60;
-  --error-color: #d32f2f;
-  --error-rgb: 211, 47, 47;
-  --warning-color: #ffa000;
-  --warning-rgb: 255, 160, 0;
-
-  /* Welcome Panel */
-  --welcome-bg: var(--bg-primary);
-  --dropzone-border: #cecece;
-  --dropzone-border-hover: var(--accent-primary);
-  --dropzone-bg-hover: rgba(0, 95, 184, 0.06);
-
-  /* Cards */
-  --card-bg: var(--bg-primary);
-  --card-border: var(--border-color);
-  --card-header-bg: var(--bg-secondary);
-
-  /* 結果カードの文字。バッジは自前の淡い地の上、見出しの hover も含めて 4.5:1 に届く色 (#971) */
-  --badge-success-text: #29672c;
-  --badge-warning-text: #875400;
-  --badge-error-text: #a62323;
-  --badge-pending-text: #5c5c5c;
-
   /* コードの行番号。Light Modern の editorLineNumber.foreground */
   --line-number-fg: #6e7681;
 
-  /* Scrollbar */
-  --scrollbar-track: transparent;
-  --scrollbar-thumb: rgba(100, 100, 100, 0.4);
-  --scrollbar-thumb-hover: rgba(80, 80, 80, 0.6);
+  /* コードの色分け (_syntax-highlight.css)。VS Code の標準テーマ */
+  --syntax-keyword: #0000ff;
+  --syntax-string: #a31515;
+  --syntax-type: #267f99;
+  --syntax-variable: #001080;
+  --syntax-builtin: #795e26;
+  --syntax-number: #098658;
+  --syntax-comment: #008000;
+  --syntax-operator: #000000;
+  --syntax-attribute: #ff0000;
+  --syntax-tag: #800000;
+  --syntax-tag-name: #800000;
+  --syntax-regexp: #811f3f;
 }

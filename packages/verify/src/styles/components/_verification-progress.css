@@ -15,7 +15,7 @@
   min-height: 400px;
 }
 
-/* #1301: 小さい文字は、地の色 (そのままの --accent-color など) では 4.5:1 に届かないので、結果カードと同じ文字用の色を使う */
+/* #1301: 小さい文字は、地の色 (そのままの --accent-primary など) では 4.5:1 に届かないので、結果カードと同じ文字用の色を使う */
 
 /* Header */
 .vp-header {
@@ -31,12 +31,12 @@
   width: 48px;
   height: 48px;
   border-radius: 12px;
-  background: var(--accent-color);
+  background: var(--accent-primary);
   display: flex;
   align-items: center;
   justify-content: center;
   --codicon-size: 24px;
-  color: white;
+  color: var(--on-accent);
   flex-shrink: 0;
   animation: vp-pulse 2s ease-in-out infinite;
 }
@@ -100,31 +100,10 @@
 
 .vp-overall-fill {
   height: 100%;
-  background: linear-gradient(90deg, var(--accent-color), var(--accent-hover));
+  background: var(--accent-primary);
   border-radius: 4px;
   width: 0%;
   transition: width 0.3s ease;
-  position: relative;
-}
-
-.vp-overall-fill::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
-  animation: vp-shimmer 1.5s ease-in-out infinite;
-}
-
-@keyframes vp-shimmer {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(100%);
-  }
 }
 
 .vp-overall-info {
@@ -185,26 +164,26 @@
 }
 
 .vp-step-icon.running {
-  background: var(--accent-color);
-  color: white;
-  border: 2px solid var(--accent-color);
+  background: var(--accent-primary);
+  color: var(--on-accent);
+  border: 2px solid var(--accent-primary);
   animation: vp-icon-pulse 1s ease-in-out infinite;
 }
 
 @keyframes vp-icon-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.4);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-primary) 40%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 8px rgba(var(--accent-rgb), 0);
+    box-shadow: 0 0 0 8px transparent;
   }
 }
 
 .vp-step-icon.success {
-  background: var(--success-color);
-  color: white;
-  border: 2px solid var(--success-color);
+  background: var(--accent-success);
+  color: var(--bg-primary);
+  border: 2px solid var(--accent-success);
 }
 
 .vp-step-icon.success i {
@@ -224,9 +203,9 @@
 }
 
 .vp-step-icon.error {
-  background: var(--error-color);
-  color: white;
-  border: 2px solid var(--error-color);
+  background: var(--accent-danger);
+  color: var(--bg-primary);
+  border: 2px solid var(--accent-danger);
 }
 
 .vp-step-icon.skipped {
@@ -244,7 +223,7 @@
 }
 
 .vp-step.completed .vp-step-line {
-  background: var(--success-color);
+  background: var(--accent-success);
 }
 
 .vp-step:last-child .vp-step-line {
@@ -290,18 +269,18 @@
 }
 
 .vp-step[data-status="running"] .vp-step-status {
-  background: rgba(var(--accent-rgb), 0.15);
+  background: var(--tint-info);
   color: var(--link-text);
 }
 
 .vp-step[data-status="success"] .vp-step-status {
-  background: rgba(var(--success-rgb), 0.15);
-  color: var(--badge-success-text);
+  background: var(--tint-success);
+  color: var(--text-success);
 }
 
 .vp-step[data-status="error"] .vp-step-status {
-  background: rgba(var(--error-rgb), 0.15);
-  color: var(--badge-error-text);
+  background: var(--tint-danger);
+  color: var(--text-danger);
 }
 
 .vp-step-desc {
@@ -329,7 +308,7 @@
 
 .vp-step-fill {
   height: 100%;
-  background: var(--accent-color);
+  background: var(--accent-primary);
   border-radius: 2px;
   width: 0%;
   transition: width 0.15s ease;
