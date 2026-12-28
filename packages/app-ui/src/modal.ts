@@ -6,7 +6,7 @@
  */
 
 import { attachDialogA11y } from './dialogA11y.js';
-import { iconClass, sharedIcon } from './icons.js';
+import { sharedIcon } from './icons.js';
 
 export interface ModalButton {
   /** Button text */
@@ -17,7 +17,7 @@ export interface ModalButton {
   onClick?: () => boolean | undefined | Promise<boolean | undefined>;
   /** Whether button is disabled */
   disabled?: boolean;
-  /** Optional icon: a Font Awesome solid name (such as `fa-pen`) or full classes (such as `codicon codicon-edit`) */
+  /** Optional icon: full classes (such as `codicon codicon-edit`) */
   icon?: string;
   /** 状態契約の `data-action` に出す値 (E2E がボタンを翻訳テキストに依らず選ぶため) */
   action?: string;
@@ -30,7 +30,7 @@ export interface ModalOptions {
   content: string;
   /** Modal style variant */
   variant?: 'default' | 'danger' | 'info' | 'terms';
-  /** Header icon: a Font Awesome solid name (such as `fa-pen`) or full classes (such as `codicon codicon-edit`) */
+  /** Header icon: full classes (such as `codicon codicon-edit`) */
   icon?: string;
   /** Footer buttons */
   buttons?: ModalButton[];
@@ -98,7 +98,7 @@ export async function showModal(options: ModalOptions): Promise<void> {
     // Build dialog HTML
     dialog.innerHTML = `
       <div class="modal-header">
-        <i class="${iconClass(icon)}" aria-hidden="true"></i>
+        <i class="${icon}" aria-hidden="true"></i>
         <h3>${title}</h3>
       </div>
       <div class="modal-body">
@@ -121,7 +121,7 @@ export async function showModal(options: ModalOptions): Promise<void> {
       if (btn.disabled) {
         button.disabled = true;
       }
-      button.innerHTML = btn.icon ? `<i class="${iconClass(btn.icon)}" aria-hidden="true"></i> ${btn.text}` : btn.text;
+      button.innerHTML = btn.icon ? `<i class="${btn.icon}" aria-hidden="true"></i> ${btn.text}` : btn.text;
 
       button.addEventListener('click', async () => {
         // 実行中は全ボタンを disabled にするので、再クリックはここに届かない

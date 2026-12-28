@@ -20,10 +20,9 @@ editor・`/author`・検証 Web (verify) が共有する、画面まわりの内
 | `src/dropdownMenu.ts` | `DropdownMenu` (ボタンで開くメニューの開閉・Escape・`aria-expanded`。項目の HTML はアプリが書き、見た目は `styles/components/_activitybar.css`。3 つのアプリの設定メニューと、editor のエクスプローラーの「…」。#1551) |
 | `src/findWidget.ts` | `isInFindWidget` (要素が Monaco の検索・置換の窓の中にあるか)、`isInEditorOverlay` (要素が、コードに重なって出る部品の中にあるか) など |
 | `styles/variables/_colors.css` | 3 つのアプリの色の正本 (VS Code の標準テーマの値。決まりは [docs/workbench-look.md](docs/workbench-look.md)) |
-| `src/icons.ts` | 共有する部品が自分で出すアイコンの組。既定は Font Awesome で、`/author` と検証 Web が起動時に `useCodicons()` を呼んで Codicons に替える |
-| `styles/icons/_font-awesome.css` | editor のアイコン (Font Awesome Free)。CSS の先頭で読み、自分の配信物に含める (CDN からは読まない) |
-| `styles/icons/_codicons.css` | 3 つのアプリのアイコン (VS Code の Codicons。#1446。editor は左端のバーとメニューだけ。#1551)。読み方は同じ。どの意味にどのアイコンを使うかは [docs/workbench-look.md](docs/workbench-look.md#アイコン) |
-| `vite.ts` | `fontAwesomeLicense` (Font Awesome を取り込む editor の Vite 設定が使う。CSS の圧縮で消えるライセンスのコメントを付け直す)、`thirdPartyLicenses` (配信物に入る外部のソフトウェアのライセンスの一覧 `third-party-licenses.txt` を出す。#1415) |
+| `src/icons.ts` | 共有する部品が自分で出すアイコン (Codicons) のクラス |
+| `styles/icons/_codicons.css` | 3 つのアプリのアイコン (VS Code の Codicons。#1446 / #1556)。CSS の先頭で読み、自分の配信物に含める (CDN からは読まない)。どの意味にどのアイコンを使うかは [docs/workbench-look.md](docs/workbench-look.md#アイコン) |
+| `vite.ts` | `thirdPartyLicenses` (配信物に入る外部のソフトウェアのライセンスの一覧 `third-party-licenses.txt` を出す。#1415) |
 | `styles/` のほか | editor と `/author` が共有する CSS 部品 (`_activitybar`・`_statusbar`・`_beta-notice` と `utilities/_visually-hidden` は検証 Web も使う。`layout/_titlebar` は作問画面だけ。`layout/_titlebar`・`layout/_main`・`components/_activitybar`・`_statusbar`・`_tabs`・`_markdown`・`_modals`・`_problem-panel`・`_external-text-drop`・`_beta-notice`・`_file-tree`) |
 
 ## 使い方
@@ -51,8 +50,7 @@ npm run test:coverage -w @typedcode/app-ui
 
 | パッケージ | 用途 |
 |---------|---------|
-| @fortawesome/fontawesome-free | editor のアイコンの CSS と font (版は固定する) |
-| @vscode/codicons | `/author` と検証 Web のアイコンの CSS と font (版は固定する) |
+| @vscode/codicons | 3 つのアプリのアイコンの CSS と font (版は固定する) |
 | dompurify | markdown 描画のサニタイズ |
 | marked | markdown 描画 |
 | monaco-editor | Monaco の worker 設定・外からの文字列のドロップ (peerDependencies。アプリが持つ) |

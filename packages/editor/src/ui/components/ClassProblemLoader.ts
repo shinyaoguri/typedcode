@@ -156,7 +156,7 @@ export class ClassProblemLoader {
   private render(): string {
     return `
       <div class="exam-gate-content">
-        <i class="fas fa-book-open fa-3x exam-gate-icon"></i>
+        <i class="codicon codicon-book exam-gate-icon"></i>
         <h2 id="class-loader-title">${escapeHtml(t('class.loader.title'))}</h2>
         <p class="exam-gate-desc">${escapeHtml(t('class.loader.description'))}</p>
 
@@ -164,7 +164,7 @@ export class ClassProblemLoader {
           <label id="class-loader-package-label">${escapeHtml(t('class.loader.packageLabel'))}</label>
           <div class="exam-gate-dropzone" id="class-loader-dropzone" role="button" tabindex="0"
                aria-labelledby="class-loader-package-label class-loader-filename">
-            <i class="fas fa-file-arrow-up"></i>
+            <i class="codicon codicon-inbox"></i>
             <span id="class-loader-filename">${escapeHtml(t('class.loader.dropHint'))}</span>
             <input type="file" id="class-loader-file" accept=".tcclass,application/json" hidden>
           </div>
@@ -174,7 +174,7 @@ export class ClassProblemLoader {
 
         <div class="class-loader-actions">
           <button class="btn btn-primary exam-gate-start" id="class-loader-load" disabled>
-            <i class="fas fa-play"></i> ${escapeHtml(t('class.loader.loadButton'))}
+            <i class="codicon codicon-play"></i> ${escapeHtml(t('class.loader.loadButton'))}
           </button>
           <button class="btn btn-secondary" id="class-loader-skip">
             ${escapeHtml(t('class.loader.skipButton'))}

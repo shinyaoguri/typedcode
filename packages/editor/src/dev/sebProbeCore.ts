@@ -217,16 +217,16 @@ export function buildProbeReport(sections: Record<string, unknown>, location: st
   return { kind: 'typedcode-seb-probe', issue: 1043, generatedAt: now.toISOString(), location, sections };
 }
 
-// --- 6. 部品 (別 origin の部品と、自分の配信物の Font Awesome・Pyodide) / 7. Turnstile (#1046) ---
+// --- 6. 部品 (別 origin の部品と、自分の配信物の Codicons・Pyodide) / 7. Turnstile (#1046) ---
 
-/** Font Awesome の solid の font を読ませるときの指定 (`document.fonts.load` / `check`) */
-export const FONT_AWESOME_FONT = '900 16px "Font Awesome 6 Free"';
+/** アイコン (Codicons) の font を読ませるときの指定 (`document.fonts.load` / `check`) */
+export const CODICONS_FONT = '16px "codicon"';
 
 /** PyPI の JSON API で引く小さなパッケージ (届くかだけを見る) */
 export const PYPI_PROBE_PACKAGE = 'six';
 
-/** 部品の名前。`fontAwesome`・`pyodide`・`python` は自分の配信物で、ほかは別 origin (#1413 / #1414)。`python` だけは別のボタン (Pyodide の本体 約 10 MB を読む) */
-export type PartId = 'fontAwesome' | 'clang' | 'pyodide' | 'pypi' | 'python';
+/** 部品の名前。`codicons`・`pyodide`・`python` は自分の配信物で、ほかは別 origin (#1413 / #1414)。`python` だけは別のボタン (Pyodide の本体 約 10 MB を読む) */
+export type PartId = 'codicons' | 'clang' | 'pyodide' | 'pypi' | 'python';
 
 /** 部品の確かめ方が返す値。`ok` は届いて使えたか */
 export interface PartCheck {

@@ -7,5 +7,5 @@ export type LanguageIcon = { src: string } | { className: string };
 export function languageIcon(language: string, basePath: string): LanguageIcon {
   return getLanguageDefinition(language)?.hasSvgIcon
     ? { src: `${basePath}icons/${language}.svg` }
-    : { className: 'fas fa-file-code' };
+    : { className: 'codicon codicon-file-code' };
 }

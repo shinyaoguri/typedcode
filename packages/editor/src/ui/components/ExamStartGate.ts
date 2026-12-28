@@ -151,16 +151,16 @@ export class ExamStartGate {
     section.dataset.attestationState = state;
     section.hidden = state === 'off';
     const messages: Record<Exclude<ExamGateAttestationState, 'off'>, { icon: string; text: string }> = {
-      pending: { icon: 'fa-spinner fa-spin', text: t('exam.gate.attestationPending') },
-      verified: { icon: 'fa-circle-check', text: t('exam.gate.attestationVerified') },
-      failed: { icon: 'fa-circle-exclamation', text: t('exam.gate.attestationFailed') },
+      pending: { icon: 'codicon codicon-loading codicon-modifier-spin', text: t('exam.gate.attestationPending') },
+      verified: { icon: 'codicon codicon-pass', text: t('exam.gate.attestationVerified') },
+      failed: { icon: 'codicon codicon-warning', text: t('exam.gate.attestationFailed') },
     };
     if (state === 'off') {
       status.textContent = '';
       return;
     }
     const { icon, text } = messages[state];
-    status.innerHTML = `<i class="fas ${icon}" aria-hidden="true"></i> ${escapeHtml(text)}`;
+    status.innerHTML = `<i class="${icon}" aria-hidden="true"></i> ${escapeHtml(text)}`;
   }
 
   /**
@@ -380,7 +380,7 @@ export class ExamStartGate {
     const originalLabel = startBtn.innerHTML;
     this.busy = true;
     startBtn.disabled = true;
-    startBtn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> ${escapeHtml(t('exam.gate.unlocking'))}`;
+    startBtn.innerHTML = `<i class="codicon codicon-loading codicon-modifier-spin"></i> ${escapeHtml(t('exam.gate.unlocking'))}`;
 
     try {
       if (loaded.format !== 'legacy') {
@@ -445,7 +445,7 @@ export class ExamStartGate {
     const isFileStep = step === 'file';
     return `
       <div class="exam-gate-content">
-        <i class="fas fa-lock fa-3x exam-gate-icon"></i>
+        <i class="codicon codicon-lock exam-gate-icon"></i>
         <h2 id="exam-gate-title">${escapeHtml(t(isFileStep ? 'exam.gate.fileStepTitle' : 'exam.gate.title'))}</h2>
         <p class="exam-gate-desc">${escapeHtml(t(isFileStep ? 'exam.gate.fileStepDescription' : 'exam.gate.description'))}</p>
 
@@ -453,7 +453,7 @@ export class ExamStartGate {
           <label id="exam-gate-package-label">${escapeHtml(t('exam.gate.packageLabel'))}</label>
           <div class="exam-gate-dropzone" id="exam-gate-dropzone" role="button" tabindex="0"
                aria-labelledby="exam-gate-package-label exam-gate-filename">
-            <i class="fas fa-file-arrow-up"></i>
+            <i class="codicon codicon-inbox"></i>
             <span id="exam-gate-filename">${escapeHtml(t('exam.gate.dropHint'))}</span>
             <input type="file" id="exam-gate-file" accept=".tcexam,application/json" hidden>
           </div>
@@ -487,7 +487,7 @@ export class ExamStartGate {
         <p class="exam-gate-error" id="exam-gate-error" hidden></p>
 
         <button class="btn btn-primary exam-gate-start" id="exam-gate-start" disabled>
-          <i class="fas fa-play"></i> ${escapeHtml(t('exam.gate.startButton'))}
+          <i class="codicon codicon-play"></i> ${escapeHtml(t('exam.gate.startButton'))}
         </button>
     `;
   }

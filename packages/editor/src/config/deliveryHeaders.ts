@@ -34,7 +34,7 @@
  * - `frame-src 'self'`: runner のページ (同じ origin。sandbox で opaque origin になる)
  * - `data:` (img-src): Monaco の波線の SVG と xterm
  * - `style-src 'unsafe-inline'`: index.html の inline の `<style>`、Monaco・xterm の style 属性
- * - `font-src 'self'`: アイコン (Font Awesome) の CSS と font は自分の配信物から読む (#1413。`@typedcode/app-ui` の `styles/icons/`)
+ * - `font-src 'self'`: アイコン (Codicons) の CSS と font は自分の配信物から読む (#1413。`@typedcode/app-ui` の `styles/icons/`)
  * - Pyodide の取得元と PyPI は入れない: Python は runner のページの中でだけ動き、その許可は runner の CSP が持つ (#897。
  *   srcdoc だった間は継承のために要った)
  * - Cloudflare Web Analytics: Pages が配信のときに beacon を差し込む (#655)

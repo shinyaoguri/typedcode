@@ -37,8 +37,8 @@ macOS の Safe Exam Browser (SEB) が、ページに何を見せるか (UA・JS 
 
    入れた鍵は前後の空白を除いて小文字にしてから使い、sessionStorage に残す (下の nonce の読み込み直しの後も入ったまま)
 5. **URL の nonce (候補 B)**: URL ごとに値が変わることを使えるかを見る。「pushState で nonce を付ける」は `history.pushState` で `?nonce=<乱数>` を付け、`updateKeys` を呼び直してから JS の値を読み、4 を新しい URL で照合し直す (SEB が URL の変化に追従して値を計算し直すか)。「nonce を付けて読み込み直す」は新しい nonce の URL を読み込み直す (トップレベルの遷移なら値が新しい URL のものになるか)
-6. **部品** (#1046): editor が別 origin から読む部品と、自分の配信物から読む Font Awesome (#1413)・Pyodide (#1414) が、この文書の COEP で読めるかを見る。ボタンを押すまで何も読まない (外部が落ちていても 1〜5 は変わらない)。「部品を読む」は次を 1 つずつ確かめ、部品ごとに結果 (`ok` / 失敗・HTTP の状態・補足・エラー・掛かった ms) を出す
-   - **Font Awesome**: editor の `main.css` が読むのと同じアイコンの CSS (`@typedcode/app-ui` の `styles/icons/_font-awesome.css`。dev サーバ自身が配る) を `<link>` で入れ、`document.fonts.load(FONT_AWESOME_FONT)` が返した font face の数と `document.fonts.check` を見る (`check` は合う face が無いときも true なので、数も見る)
+6. **部品** (#1046): editor が別 origin から読む部品と、自分の配信物から読む Codicons (#1413)・Pyodide (#1414) が、この文書の COEP で読めるかを見る。ボタンを押すまで何も読まない (外部が落ちていても 1〜5 は変わらない)。「部品を読む」は次を 1 つずつ確かめ、部品ごとに結果 (`ok` / 失敗・HTTP の状態・補足・エラー・掛かった ms) を出す
+   - **Codicons**: editor の `main.css` が読むのと同じアイコンの CSS (`@typedcode/app-ui` の `styles/icons/_codicons.css`。dev サーバ自身が配る) を `<link>` で入れ、`document.fonts.load(CODICONS_FONT)` が返した font face の数と `document.fonts.check` を見る (`check` は合う face が無いときも true なので、数も見る)
    - **clang の bundle**: `CLANG_BUNDLE_URL` (`packages/code-runtime/src/origins.ts`) へ `HEAD` の fetch。HTTP の状態と、読めれば `content-length`
    - **Pyodide の JS**: 自分の配信物 (`/runner/python/pyodide-<版>/`。#1414) の `pyodide.js` を `crossorigin="anonymous"` の `<script>` で入れ、`typeof loadPyodide` を見る
    - **PyPI**: `PYPI_ORIGINS` の先頭の JSON API (`/pypi/<PYPI_PROBE_PACKAGE>/json`) へ fetch して HTTP の状態を見る
@@ -72,4 +72,4 @@ SEB のクリップボードは SEB の中に閉じていて、外のアプリ�
 ## 関連
 
 - コード: `packages/editor/seb-probe.html`、`packages/editor/src/dev/sebProbe.ts` (DOM の配線)、`packages/editor/src/dev/sebProbeCore.ts` (純関数。ユニットテストは `src/dev/__tests__/sebProbeCore.test.ts`)、`packages/editor/vite.config.ts` の `dev-cross-origin-headers` (COEP の切り替え)、`packages/workers/src/sebProbe.ts`
-- E2E: `packages/e2e/tests/seb-probe.spec.ts` (`window.SafeExamBrowser` の偽物で配線を確かめる。実物の SEB は動かさない。別 origin の部品と Turnstile は `page.route` で差し替え (Font Awesome は dev サーバの実物を読む)、外部の配信元に繋がない。`route.fulfill` の応答は CORS / CORP の検査に掛からないので、本物の配信元が `require-corp` の文書に読めるかはこの spec では分からない。editor の入口で読めることは nightly の `seb-entry-runtime.spec.ts` が WebKit で見て、SEB そのものは実機で見る)
+- E2E: `packages/e2e/tests/seb-probe.spec.ts` (`window.SafeExamBrowser` の偽物で配線を確かめる。実物の SEB は動かさない。別 origin の部品と Turnstile は `page.route` で差し替え (Codicons は dev サーバの実物を読む)、外部の配信元に繋がない。`route.fulfill` の応答は CORS / CORP の検査に掛からないので、本物の配信元が `require-corp` の文書に読めるかはこの spec では分からない。editor の入口で読めることは nightly の `seb-entry-runtime.spec.ts` が WebKit で見て、SEB そのものは実機で見る)

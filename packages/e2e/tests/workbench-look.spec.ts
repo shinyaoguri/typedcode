@@ -385,3 +385,83 @@ test('editor: the buttons at the right end of the tabs open and close the termin
     await expect(page.locator(panel)).not.toHaveClass(/\bvisible\b/);
   }
 });
+
+test('editor: every icon on the screen is a codicon, 16px in the workbench and 24px in a dialog header (#1556)', async ({
+  page,
+}) => {
+  await new EditorApp(page).openCasualFresh();
+  await page.locator('#toggle-explorer-btn').click();
+  await page.locator('#toggle-terminal-btn').click();
+  await page.locator('#toggle-log-btn').click();
+  await settle(page);
+  const drawn = (scope: string) =>
+    page.locator(`${scope} i:visible`).evaluateAll((icons) =>
+      icons.map((icon) => {
+        const { fontFamily, fontSize } = getComputedStyle(icon);
+        return `${icon.className.replace(/^codicon codicon-(\S+).*$/, '$1')}: ${fontFamily} ${fontSize}`;
+      })
+    );
+  for (const scope of ['.editor-tabs-container', '#explorer', '#terminal-panel', '#log-viewer', '.statusbar']) {
+    const icons = await drawn(scope);
+    expect.soft(icons.length, scope).toBeGreaterThan(0);
+    expect
+      .soft(
+        icons.filter((icon) => !icon.endsWith(': codicon 16px')),
+        scope
+      )
+      .toEqual([]);
+  }
+
+  await page.locator('#settings-btn').click();
+  await page.locator('#reset-btn').click();
+  await expect(page.locator('#reset-dialog')).toBeVisible();
+  expect(await drawn('#reset-dialog .modal-header')).toEqual(['warning: codicon 24px']);
+  expect((await drawn('#reset-dialog .modal-body')).filter((icon) => !icon.endsWith(': codicon 16px'))).toEqual([]);
+});
+
+test('editor: a dialog step and the compiler dialog show exactly the icon of their state (#1556)', async ({ page }) => {
+  await new EditorApp(page).openCasualFresh();
+  // Codicons の CSS は `display` も決める。隠す指定がそれに負けると、待ち・処理中・完了のアイコンが並んで出る
+  const shown = await page.evaluate(() => {
+    const visible = (parent: Element) =>
+      [...parent.querySelectorAll('i')].filter((icon) => getComputedStyle(icon).display !== 'none');
+    const names = (icons: Element[]) =>
+      icons.map((icon) => /codicon-(\S+)/.exec(icon.className)?.[1] ?? icon.className).join(' ');
+    const result: Record<string, string> = {};
+    for (const kind of ['verification-step', 'export-progress-step']) {
+      // 書き出しの段階は、書き出すときにだけ同じ中身で作られるので、写しのクラスを替えて見る
+      const step = document.querySelector('.verification-step')?.cloneNode(true) as HTMLElement;
+      step.className = kind;
+      document.body.append(step);
+      for (const status of ['pending', 'active', 'done']) {
+        step.dataset.status = status;
+        result[`${kind} ${status}`] = names(visible(step.querySelector('.step-indicator') as Element));
+      }
+      step.remove();
+    }
+    const overlay = document.querySelector('#clang-loading-overlay') as HTMLElement;
+    const header = overlay.querySelector('.modal-header') as Element;
+    result['clang loading'] = names(visible(header));
+    overlay.dataset.clangPhase = 'failed';
+    result['clang failed'] = names(visible(header));
+    delete overlay.dataset.clangPhase;
+    return result;
+  });
+  expect(shown).toEqual({
+    'verification-step pending': 'circle-large-outline',
+    'verification-step active': 'loading',
+    'verification-step done': 'check',
+    'export-progress-step pending': 'circle-large-outline',
+    'export-progress-step active': 'loading',
+    'export-progress-step done': 'check',
+    'clang loading': 'loading',
+    'clang failed': 'warning',
+  });
+
+  // 待っている印は回り、動きを減らす設定では止まる
+  const spinner = page.locator('#clang-loading-overlay .codicon-loading');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(spinner).toHaveCSS('animation-name', 'codicon-spin');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(spinner).toHaveCSS('animation-name', 'none');
+});

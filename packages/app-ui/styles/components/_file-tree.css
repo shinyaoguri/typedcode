@@ -30,9 +30,7 @@
 }
 
 .file-tree-chevron {
-  width: 10px;
   flex-shrink: 0;
-  font-size: 10px;
   color: var(--text-secondary);
 }
 
@@ -40,9 +38,6 @@
   width: 16px;
   height: 16px;
   flex-shrink: 0;
-  font-size: 13px;
-  line-height: 16px;
-  text-align: center;
   object-fit: contain;
   color: var(--text-secondary);
 }

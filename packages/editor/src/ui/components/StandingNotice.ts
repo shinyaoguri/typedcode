@@ -39,7 +39,7 @@ export function showStandingNotice(name: StandingNoticeName): HTMLElement {
   banner.setAttribute('aria-labelledby', `${id}-text`);
   // 言語を切り替えたら data-i18n で訳し直される
   banner.innerHTML = `
-    <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+    <i class="codicon codicon-warning" aria-hidden="true"></i>
     <span id="${id}-text" data-i18n="${MESSAGE_KEYS[name]}">${escapeHtml(t(MESSAGE_KEYS[name]))}</span>
   `;
 

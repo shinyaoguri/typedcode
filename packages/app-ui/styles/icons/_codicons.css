@@ -1,15 +1,14 @@
-/* アイコン (VS Code の Codicons)。3 つのアプリが (editor は左端のバーとメニューだけ。#1551)、自分の配信物として読む (#1446。CDN からは読まない)。
+/* アイコン (VS Code の Codicons)。3 つのアプリが自分の配信物として読む (#1446 / #1556。CDN からは読まない)。
 
    - 各アプリの CSS の先頭で読む。版は app-ui の package.json で固定する
    - 大きさは VS Code と同じ 16px。違う大きさにする所は、親に `--codicon-size` を付ける (`.親 i { font-size }` では変わらない)
-   - 掛けるのは `<i>` だけ。`/author` では Monaco も `codicon` のクラスと font を使うので、その部品 (`<i>` ではない) には触らない。
-     同じ名前の font が 2 つ宣言され、`/author` では後に読む Monaco の方が使われる。名前と文字の対応は同じ
+   - 掛けるのは `<i>` だけ。`/author` と editor では Monaco も `codicon` のクラスと font を使うので、その部品 (`<i>` ではない) には触らない。
+     同じ名前の font が 2 つ宣言され、そこでは後に読む Monaco の方が使われる。名前と文字の対応は同じ
      (`src/__tests__/codicons.test.ts`) で、使っているアイコンの形の違いは `close` と `lightbulb` の余白だけ */
 
 @import "@vscode/codicons/dist/codicon.css";
 
-/* クラスを重ねて書くのは、font-family と一緒に大きさを決める `.codicon[class*='codicon-']` と、
-   共有の CSS の `.statusbar .status-item > i` (editor の大きさ) に勝たせるため */
+/* クラスを重ねて書くのは、font-family と一緒に大きさを決める `.codicon[class*='codicon-']` に勝たせるため */
 i.codicon.codicon[class*="codicon-"] {
   flex-shrink: 0;
   font-size: var(--codicon-size, 16px);

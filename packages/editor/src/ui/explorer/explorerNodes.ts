@@ -70,7 +70,7 @@ export function explorerTree(
   const folder = (
     key: readonly string[],
     rest: Omit<FileTreeNode, 'id' | 'icon'> & { children: FileTreeNode[] }
-  ): FileTreeNode => node(key, { kind: 'folder' }, { icon: { className: 'fas fa-folder' }, ...rest });
+  ): FileTreeNode => node(key, { kind: 'folder' }, { icon: { className: 'codicon codicon-folder' }, ...rest });
 
   const sourceNode = ({ tabId, filename, language, open, active }: SourceEntry, problemId?: string): FileTreeNode =>
     node(
@@ -86,7 +86,7 @@ export function explorerTree(
               actions: [
                 {
                   id: 'delete',
-                  icon: 'fas fa-trash',
+                  icon: 'codicon codicon-trash',
                   label: t('explorer.delete', { name: visibleFileName(filename) }),
                 },
               ],
@@ -143,7 +143,7 @@ export function explorerTree(
               ? { description: `${formatBytes(bytes.length)} ・ ${topOwner}` }
               : {}),
             title: [visibleFileName(path), owner].filter(Boolean).join('\n'),
-            icon: { className: 'fas fa-file-export' },
+            icon: { className: 'codicon codicon-export' },
             dataset: { explorerItem: 'output', path, size: String(bytes.length), ownerTabId },
             actions: [action('download', path), ...(removable ? [action('remove', path)] : [])],
           }
@@ -160,7 +160,7 @@ export function explorerTree(
         { kind: 'input', path },
         {
           ...fileLabel(path, path, bytes.length),
-          icon: { className: 'fas fa-file-import' },
+          icon: { className: 'codicon codicon-go-to-file' },
           dataset: { explorerItem: 'input', path, size: String(bytes.length) },
           actions: [action('remove', path)],
         }
@@ -195,7 +195,7 @@ export function explorerTree(
               {
                 ...fileLabel(path, path, size),
                 title: t('runFiles.materials.readOnly', { name: visibleFileName(path) }),
-                icon: { className: 'fas fa-lock' },
+                icon: { className: 'codicon codicon-lock' },
                 dataset: { explorerItem: 'material', path, size: String(size), problemId },
                 actions: [action('download', path)],
               }
@@ -239,6 +239,8 @@ const fileLabel = (name: string, path: string, size: number) => ({
 });
 
 function action(id: 'add' | 'remove' | 'download', path = ''): FileTreeAction {
-  const icon = { add: 'fas fa-plus', remove: 'fas fa-times', download: 'fas fa-download' }[id];
+  const icon = { add: 'codicon codicon-add', remove: 'codicon codicon-close', download: 'codicon codicon-download' }[
+    id
+  ];
   return { id, icon, label: t(`runFiles.${id}`, { name: visibleFileName(path) }) };
 }

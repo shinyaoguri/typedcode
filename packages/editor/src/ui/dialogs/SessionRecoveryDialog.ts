@@ -72,7 +72,7 @@ function generateTabListHtml(tabs: TabSummary[]): string {
       const eventCountText = t('sessionRecovery.eventCount').replace('${count}', String(tab.eventCount));
       return `
         <li class="session-tab-item">
-          <i class="fas fa-file-code"></i>
+          <i class="codicon codicon-file-code"></i>
           <span class="session-tab-name">${escapeHtml(tab.filename)}</span>
           <span class="session-tab-events">${eventCountText}</span>
         </li>
@@ -121,7 +121,7 @@ export function showSessionRecoveryDialog(
           <p class="session-fresh-message">${t('sessionRecovery.freshMessage')}</p>
           <p class="session-fresh-hint">${t('sessionRecovery.keepHint')}</p>
           <p class="session-fresh-hint session-fresh-delete-hint">
-            <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+            <i class="codicon codicon-warning" aria-hidden="true"></i>
             ${t('sessionRecovery.deleteHint')}
           </p>
         </div>`
@@ -132,11 +132,11 @@ export function showSessionRecoveryDialog(
             ${t('sessionRecovery.back')}
           </button>
           <button id="session-fresh-delete-btn" class="modal-btn modal-btn-danger" data-action="fresh-delete" hidden>
-            <i class="fas fa-trash" aria-hidden="true"></i>
+            <i class="codicon codicon-trash" aria-hidden="true"></i>
             ${t('sessionRecovery.deleteAll')}
           </button>
           <button id="session-fresh-keep-btn" class="modal-btn modal-btn-primary" data-action="fresh-keep" hidden>
-            <i class="fas fa-box-archive" aria-hidden="true"></i>
+            <i class="codicon codicon-archive" aria-hidden="true"></i>
             ${t('sessionRecovery.keepPrevious')}
           </button>`
       : '';
@@ -150,7 +150,7 @@ export function showSessionRecoveryDialog(
     overlay.innerHTML = `
       <div class="modal-dialog modal-info session-recovery-dialog">
         <div class="modal-header">
-          <i class="fas fa-history"></i>
+          <i class="codicon codicon-history"></i>
           <h3>${t('sessionRecovery.title')}</h3>
         </div>
         <div class="modal-body">
@@ -171,13 +171,13 @@ export function showSessionRecoveryDialog(
               </div>
 
               <div class="session-total-events">
-                <i class="fas fa-list"></i>
+                <i class="codicon codicon-list-unordered"></i>
                 <span>${t('sessionRecovery.eventCount').replace('${count}', String(totalEvents))}</span>
               </div>
             </div>
 
             <div class="session-recovery-warning">
-              <i class="fas fa-exclamation-triangle"></i>
+              <i class="codicon codicon-warning"></i>
               <span>${t(offerKeep ? 'sessionRecovery.warningKeep' : 'sessionRecovery.warning')}</span>
             </div>
           </div>
@@ -185,11 +185,11 @@ export function showSessionRecoveryDialog(
         </div>
         <div class="modal-footer">
           <button id="session-fresh-btn" class="modal-btn ${offerKeep ? 'modal-btn-cancel' : 'modal-btn-danger'}" data-action="fresh">
-            <i class="fas ${offerKeep ? 'fa-file-circle-plus' : 'fa-trash'}"></i>
+            <i class="${offerKeep ? 'codicon codicon-new-file' : 'codicon codicon-trash'}"></i>
             ${t('sessionRecovery.startFresh')}
           </button>
           <button id="session-resume-btn" class="modal-btn modal-btn-primary" data-action="resume">
-            <i class="fas fa-play"></i>
+            <i class="codicon codicon-play"></i>
             ${t('sessionRecovery.resume')}
           </button>
           ${freshStepButtons}
@@ -237,7 +237,7 @@ export function showSessionRecoveryDialog(
             : choice === 'fresh-keep'
               ? t('sessionRecovery.starting')
               : t('sessionRecovery.clearing');
-        button.innerHTML = `<i class="fas fa-spinner fa-spin"></i> ${label}`;
+        button.innerHTML = `<i class="codicon codicon-loading codicon-modifier-spin"></i> ${label}`;
       }
       cleanup();
       resolve({ choice });

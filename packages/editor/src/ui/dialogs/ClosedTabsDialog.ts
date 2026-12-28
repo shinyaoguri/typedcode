@@ -55,11 +55,11 @@ export async function showClosedTabsDialog(
             data-archived-at="${tab.archivedAt}"
             data-event-count="${tab.eventCount}">
           <span class="closed-tab-text">
-            <span class="closed-tab-name"><i class="fas fa-file-code" aria-hidden="true"></i> ${escapeHtml(filename)}</span>
+            <span class="closed-tab-name"><i class="codicon codicon-file-code" aria-hidden="true"></i> ${escapeHtml(filename)}</span>
             <span class="closed-tab-meta">${escapeHtml(meta)}</span>
           </span>
           <button type="button" class="modal-btn modal-btn-primary" data-action="reopen">
-            <i class="fas fa-rotate-left" aria-hidden="true"></i> ${t('closedTabs.reopen')}
+            <i class="codicon codicon-discard" aria-hidden="true"></i> ${t('closedTabs.reopen')}
           </button>
         </li>
       `;
@@ -73,7 +73,7 @@ export async function showClosedTabsDialog(
 
   const closed = showModal({
     title: t('closedTabs.title'),
-    icon: 'fa-box-archive',
+    icon: 'codicon codicon-archive',
     variant: 'info',
     className: 'closed-tabs-dialog',
     dialogName: 'closed-tabs',

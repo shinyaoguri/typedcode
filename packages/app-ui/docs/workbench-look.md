@@ -94,12 +94,12 @@ CSS は [`styles/components/_activitybar.css`](../styles/components/_activitybar
 
 ## アイコン
 
-作問画面と検証 Web、エディタの左端のバー・メニュー・パネルの開閉は、VS Code と同じ [Codicons](https://github.com/microsoft/vscode-codicons) を使う (#1446)。CSS は [`styles/icons/_codicons.css`](../styles/icons/_codicons.css)、一覧は [Codicons の一覧](https://microsoft.github.io/vscode-codicons/dist/codicon.html)。エディタのほかの所は、まだ Font Awesome (#1550 の 2 段目で替える)。
+3 つのアプリとも、VS Code と同じ [Codicons](https://github.com/microsoft/vscode-codicons) だけを使う (#1446 / #1556)。CSS は [`styles/icons/_codicons.css`](../styles/icons/_codicons.css)、一覧は [Codicons の一覧](https://microsoft.github.io/vscode-codicons/dist/codicon.html)。
 
-- **大きさは 16px、アクティビティバーとダイアログの見出しは 24px**。違う大きさにする所は、親に `--codicon-size` を付ける (`.親 i { font-size }` は Codicons の指定に負けて効かない)
+- **大きさは 16px、アクティビティバーとダイアログの見出しは 24px**。違う大きさにするのは、案内の画面で絵として見せる所だけで、その `i` か親に `--codicon-size` を付ける (`.親 i { font-size }` は Codicons の指定に負けて効かない)
 - **名前は `codicon codicon-save` のように完全な文字列で書く**。分けて組み立てると、`src/__tests__/codicons.test.ts` が実物の一覧と照合できない
 - 飾りなので `aria-hidden="true"` を付け、意味は文言か `aria-label` で伝える
-- 共有する部品 (`src/modal.ts`・`aboutDialog.ts`・`fileTree.ts`) が自分で出すアイコンは `src/icons.ts` から取る。既定は Font Awesome で、作問画面と検証 Web が起動時に `useCodicons()` を呼んで替える
+- 共有する部品 (`src/modal.ts`・`aboutDialog.ts`・`fileTree.ts`) が自分で出すアイコンは `src/icons.ts` から取る
 
 同じ意味には同じアイコンを使う。
 
@@ -117,7 +117,10 @@ CSS は [`styles/components/_activitybar.css`](../styles/components/_activitybar
 | 新しいファイル / 新しいフォルダ / ファイルを開く / 投入欄 | `new-file` / `new-folder` / `go-to-file` / `inbox` |
 | 問題 / 本文 / コード / ヒント / 解答例 / テストケース | `notebook` / `file-text` / `file-code` / `lightbulb` / `check` / `checklist` |
 | 試験 / 授業 / 持ち込み資料 / 提出物の一覧 | `mortar-board` / `book` / `attach` / `table` |
-| 表示言語 / テーマ / ライセンス / 鍵 / 外へのリンク | `globe` / `color-mode` / `law` / `key` / `link-external` |
+| 表示言語 / テーマ / ライセンス・利用規約 / 鍵 / 外へのリンク | `globe` / `color-mode` / `law` / `key` / `link-external` |
+| 操作ログ / イベント数 / ハッシュチェーン / 保存の状態 | `output` / `list-ordered` / `link` / `database` |
+| プログラムの引数 / 一緒にコンパイルするファイル / 入力の終わり / 実行環境のリセット | `symbol-parameter` / `layers` / `debug-disconnect` / `debug-restart` |
+| 画面共有 / 画面共有なし / 削除したファイル / 差分 / コピー | `device-desktop` / `eye-closed` / `archive` / `diff` / `copy` |
 
 状態:
 
@@ -126,6 +129,7 @@ CSS は [`styles/components/_activitybar.css`](../styles/components/_activitybar
 | 合格・一致 / 不一致・誤り | `pass` / `error` |
 | 注意・指摘 / 情報 | `warning` / `info` |
 | まだ確かめていない / 判断できない | `circle-large-outline` / `question` |
+| 段階の進み具合: いま進めている段階 (回さないとき) | `record` |
 | 確かめている | `loading` と `codicon-modifier-spin` (動きを減らす設定では回さない) |
 | 取り消した・確かめられない / 止めた | `circle-slash` / `stop-circle` |
 | 前回の結果 (今の内容ではない) | `history` |

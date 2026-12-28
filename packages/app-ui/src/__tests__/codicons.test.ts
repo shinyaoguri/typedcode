@@ -1,6 +1,7 @@
 /**
- * 3 つのアプリが書く Codicons の名前 (#1446 / #1551)。Codicons に無い名前や、読み込んでいない Font Awesome のクラスは、画面では
- * 空白になるだけで気づきにくいので、3 つのアプリと app-ui が書いている名前を、入れた版の実物と照合する。
+ * 3 つのアプリが書く Codicons の名前 (#1446 / #1551 / #1556)。Codicons に無い名前や、読み込んでいない別の組 (以前の
+ * Font Awesome) のクラスは、画面では空白になるだけで気づきにくいので、3 つのアプリと app-ui が書いている名前を、入れた版の
+ * 実物と照合する。
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -22,8 +23,7 @@ function sources(app: string): { file: string; text: string }[] {
   }));
 }
 
-const APPS = [...sources('author'), ...sources('verify')];
-const ALL = [...APPS, ...sources('editor'), ...sources('app-ui')];
+const ALL = [...sources('author'), ...sources('verify'), ...sources('editor'), ...sources('app-ui')];
 
 const find = (files: typeof ALL, pattern: RegExp): string[] =>
   files.flatMap(({ file, text }) => [...text.matchAll(pattern)].map((match) => `${file}: ${match[1] ?? match[0]}`));
@@ -55,8 +55,8 @@ it('every codicon name comes with the base class that selects the font', () => {
   expect(find(markup, /(?<!\bcodicon )\bcodicon-(?!modifier-)[a-z0-9-]*/g)).toEqual([]);
 });
 
-it('the author app and the verify app name no Font Awesome class', () => {
-  expect(find(APPS, /(?<![\w-])(?:fas|fab|fa-[a-z][\w-]*)\b|font-?awesome/gi)).toEqual([]);
+it('the three apps and the shared parts name no Font Awesome class', () => {
+  expect(find(ALL, /(?<![\w-])(?:fas|fab|fa-[a-z][\w-]*)\b|font-?awesome/gi)).toEqual([]);
 });
 
 // /author と editor では Monaco が同じ font-family 名 `codicon` で自分の font を宣言し、後に宣言した方が使われる

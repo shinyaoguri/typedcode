@@ -30,7 +30,7 @@ export class NotFoundPage {
         <h1 class="not-found-title">${escapeHtml(t('notFound.title'))}</h1>
         <p class="not-found-body">${escapeHtml(t('notFound.body'))}</p>
         <a class="not-found-link" href="${this.entryPrefix}/" data-action="open-editor">
-          <i class="fas fa-pen" aria-hidden="true"></i>
+          <i class="codicon codicon-edit" aria-hidden="true"></i>
           ${escapeHtml(t('notFound.openEditor'))}
         </a>
       </div>`;
