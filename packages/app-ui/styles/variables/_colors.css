@@ -20,6 +20,29 @@
   --font-ui:
     -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
 
+  /* 等幅の書体。コード・ハッシュ・鍵の指紋に使う */
+  --font-mono: "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+
+  /* 色の付いた地の上の文字と印: 濃い地 (アクセント・危険) には白、明るい地 (注意・beta の印) には黒 */
+  --on-accent: #ffffff;
+  --on-bright: #1f1f1f;
+
+  /* 意味を示す淡い地 */
+  --tint-info: color-mix(in srgb, var(--accent-primary) 12%, transparent);
+  --tint-success: color-mix(in srgb, var(--accent-success) 12%, transparent);
+  --tint-warning: color-mix(in srgb, var(--accent-warning) 12%, transparent);
+  --tint-danger: color-mix(in srgb, var(--accent-danger) 12%, transparent);
+
+  /* ダイアログの後ろの幕 */
+  --backdrop: rgba(0, 0, 0, 0.4);
+
+  /* beta の印 */
+  --beta-bg: #ffd33d;
+  --beta-border: #9a6700;
+
+  /* p5.js の描画の紙面 */
+  --drawing-paper: #ffffff;
+
   /* 危険のボタン。白い文字と 4.5:1 以上になる赤 (暗いテーマの --accent-danger では 3.7:1) */
   --button-danger-bg: #d13b3b;
   --button-danger-hover-bg: #b02020;
@@ -67,6 +90,22 @@
   --accent-warning: #cca700;
   --accent-danger: #f85149;
   --accent-danger-hover: #d13b3b;
+
+  /* 意味を示す文字。淡い地 (--tint-*) と、ポインタを載せた行の上でも 4.5:1 に届く色 (#971 / #1301) */
+  --text-success: #84ca87;
+  --text-warning: #ffc107;
+  --text-danger: #f99891;
+
+  /* 種別を見分ける印 (VS Code の charts.*)。文字には使わない */
+  --chart-red: #f14c4c;
+  --chart-orange: #d18616;
+  --chart-yellow: #cca700;
+  --chart-green: #89d185;
+  --chart-purple: #b180d7;
+
+  /* スクロールバーのつまみ */
+  --scrollbar-thumb: rgba(121, 121, 121, 0.4);
+  --scrollbar-thumb-hover: rgba(100, 100, 100, 0.7);
 
   /* 副のボタンと、アイコンだけのボタンの hover */
   --button-secondary-bg: #313131;
@@ -145,6 +184,22 @@
   --accent-warning: #bf8803;
   --accent-danger: #d32f2f;
   --accent-danger-hover: #b02020;
+
+  /* 意味を示す文字。淡い地 (--tint-*) と、ポインタを載せた行の上でも 4.5:1 に届く色 (#971 / #1301) */
+  --text-success: #29672c;
+  --text-warning: #875400;
+  --text-danger: #a62323;
+
+  /* 種別を見分ける印 (VS Code の charts.*)。文字には使わない */
+  --chart-red: #e51400;
+  --chart-orange: #d18616;
+  --chart-yellow: #bf8803;
+  --chart-green: #388a34;
+  --chart-purple: #652d90;
+
+  /* スクロールバーのつまみ */
+  --scrollbar-thumb: rgba(100, 100, 100, 0.4);
+  --scrollbar-thumb-hover: rgba(80, 80, 80, 0.6);
 
   /* 副のボタンと、アイコンだけのボタンの hover */
   --button-secondary-bg: #e5e5e5;

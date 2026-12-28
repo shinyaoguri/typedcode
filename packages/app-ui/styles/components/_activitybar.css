@@ -160,7 +160,7 @@
 .dropdown-item:hover,
 .dropdown-item:focus-visible {
   background: var(--accent-primary);
-  color: #ffffff;
+  color: var(--on-accent);
   outline: none;
   text-decoration: none;
 }

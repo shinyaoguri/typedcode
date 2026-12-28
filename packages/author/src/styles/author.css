@@ -8,6 +8,7 @@
 @import "@typedcode/app-ui/styles/variables/_colors.css";
 
 /* editor クロムの再利用 (同じクラス名で DOM を組む) */
+@import "@typedcode/app-ui/styles/components/_scrollbar.css";
 @import "@typedcode/app-ui/styles/components/_controls.css";
 @import "@typedcode/app-ui/styles/layout/_titlebar.css";
 @import "@typedcode/app-ui/styles/layout/_main.css";
@@ -596,7 +597,7 @@ body {
 .author-terminal-wrap {
   flex: 1;
   min-height: 0;
-  background: #1f1f1f; /* 端末の地 (code-runtime の CTerminal.ts と同じ。明るいテーマでも暗い) */
+  background: var(--panel-bg); /* 端末の地 (code-runtime の terminalThemes.ts) と同じ */
 }
 .author-terminal-wrap[hidden] {
   display: none;
@@ -737,7 +738,7 @@ body {
 .author-verify-diff {
   width: 100%;
   table-layout: fixed;
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-family: var(--font-mono);
 }
 .author-verify-diff th {
   overflow-wrap: anywhere;
@@ -790,7 +791,7 @@ body {
   background: var(--bg-tertiary);
   border-radius: var(--radius-sm);
   white-space: pre-wrap;
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-family: var(--font-mono);
 }
 /* 幅が足りないとき (狭い画面) は、タブを印だけにし、表を違いの下に置く */
 @container (max-width: 420px) {
@@ -874,7 +875,7 @@ body {
   padding-left: 1.4em;
   max-height: 12em;
   overflow-y: auto;
-  font-family: "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
@@ -1018,7 +1019,7 @@ body {
   padding: var(--spacing-md);
   overflow-x: auto;
   font-size: 12px;
-  font-family: "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   margin: 0 0 var(--spacing-sm);
 }
 
@@ -1091,7 +1092,7 @@ body {
   margin-bottom: var(--spacing-sm);
 }
 .author-token-value {
-  font-family: "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 28px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -1115,7 +1116,7 @@ body {
   margin: 0;
 }
 .author-meta code {
-  font-family: "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 .author-hash {
   word-break: break-all;

@@ -5,7 +5,7 @@
   justify-content: center;
   width: 100%;
   height: 100%;
-  background-color: var(--welcome-bg);
+  background-color: var(--bg-primary);
 }
 
 .welcome-content {
@@ -50,7 +50,7 @@
   justify-content: center;
   width: 100%;
   padding: 40px;
-  border: 2px dashed var(--dropzone-border);
+  border: 2px dashed var(--text-quaternary);
   border-radius: 4px;
   background-color: transparent;
   transition:
@@ -61,8 +61,8 @@
 
 .drop-zone:hover,
 .drop-zone.dragover {
-  border-color: var(--dropzone-border-hover);
-  background-color: var(--dropzone-bg-hover);
+  border-color: var(--accent-primary);
+  background-color: var(--tint-info);
 }
 
 .drop-zone-icon {
@@ -113,7 +113,7 @@
   background-color: var(--bg-tertiary);
   border: 1px solid var(--border-color);
   border-radius: 4px;
-  font-family: "Consolas", "Monaco", monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-primary);
 }

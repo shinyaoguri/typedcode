@@ -58,11 +58,11 @@
 
 /* 確かめられなかった画像。言葉に添える色と線は、検査の行と同じ重さにする */
 .screen-record[data-state="missing"] .screen-record-state {
-  color: var(--badge-warning-text);
+  color: var(--text-warning);
 }
 
 .screen-record[data-state="mismatch"] .screen-record-state {
-  color: var(--badge-error-text);
+  color: var(--text-danger);
 }
 
 .screen-record:is([data-state="missing"], [data-state="unverified"]) .screen-record-thumb {

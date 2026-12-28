@@ -7,8 +7,8 @@
   padding: 8px 10px;
   margin-bottom: 10px;
   border-radius: 6px;
-  background: var(--bg-tertiary, rgba(255, 255, 255, 0.04));
-  color: var(--text-secondary, #9da5b4);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -24,20 +24,20 @@
   padding: 8px 10px;
   margin-bottom: 10px;
   border-radius: 6px;
-  border-left: 3px solid #fbbf24;
-  background: rgba(251, 191, 36, 0.08);
-  color: var(--text-primary, #d7dae0);
+  border-left: 3px solid var(--accent-warning);
+  background: var(--tint-warning);
+  color: var(--text-primary);
   font-size: 12px;
   line-height: 1.5;
 }
 
 .analysis-unavailable-note i {
   margin-top: 2px;
-  color: #fbbf24;
+  color: var(--accent-warning);
 }
 
 .analysis-no-signals {
-  color: var(--text-secondary, #9da5b4);
+  color: var(--text-secondary);
   font-size: 13px;
   padding: 4px 2px;
 }
@@ -54,12 +54,12 @@
 .analysis-signal {
   padding: 8px 10px;
   border-radius: 6px;
-  border-left: 3px solid var(--text-secondary, #9da5b4);
-  background: var(--bg-tertiary, rgba(255, 255, 255, 0.03));
+  border-left: 3px solid var(--text-secondary);
+  background: var(--bg-tertiary);
 }
 
 .analysis-signal.warning {
-  border-left-color: #fbbf24;
+  border-left-color: var(--accent-warning);
 }
 
 .analysis-signal-header {
@@ -76,17 +76,13 @@
   letter-spacing: 0.05em;
   padding: 1px 6px;
   border-radius: 4px;
-  background: rgba(157, 165, 180, 0.2);
-  color: #5f5f5f; /* #971: 文字のコントラスト 4.5:1 のため */
-}
-
-:where(:root[data-theme="dark"]) .analysis-severity {
-  color: #b4b4b4;
+  background: var(--badge-bg);
+  color: var(--badge-fg);
 }
 
 .analysis-severity.warning {
-  background: rgba(251, 191, 36, 0.15);
-  color: #fbbf24;
+  background: var(--tint-warning);
+  color: var(--text-warning);
 }
 
 .analysis-dimension {
@@ -96,7 +92,7 @@
 
 .analysis-scores {
   font-size: 11px;
-  color: var(--text-secondary, #9da5b4);
+  color: var(--text-secondary);
   margin-left: auto;
 }
 
@@ -115,29 +111,29 @@
 
 .analysis-evidence-label {
   font-size: 11px;
-  color: var(--text-secondary, #9da5b4);
+  color: var(--text-secondary);
 }
 
 .analysis-evidence-link {
   font-size: 11px;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   padding: 1px 8px;
   border-radius: 10px;
-  border: 1px solid var(--border-color, rgba(255, 255, 255, 0.15));
+  border: 1px solid var(--border-color);
   background: transparent;
   color: var(--link-text);
   cursor: pointer;
 }
 
 .analysis-evidence-link:hover {
-  background: rgba(79, 193, 255, 0.12);
+  background: var(--toolbar-hover-bg);
 }
 
 /* 分析の材料 (#721)。所見でも判定でもないので、警告色を使わない */
 .analysis-coverage {
   margin-top: 12px;
   padding-top: 10px;
-  border-top: 1px solid var(--border-color, rgba(255, 255, 255, 0.15));
+  border-top: 1px solid var(--border-color);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -154,7 +150,7 @@
 
 .analysis-coverage .analysis-coverage-note {
   margin-bottom: 8px;
-  color: var(--text-secondary, #9da5b4);
+  color: var(--text-secondary);
 }
 
 .analysis-coverage-shares {
@@ -170,7 +166,7 @@
 }
 
 .analysis-coverage-share dt {
-  color: var(--text-secondary, #9da5b4);
+  color: var(--text-secondary);
 }
 
 .analysis-coverage-share dd {
@@ -181,15 +177,9 @@
 .analysis-versions {
   margin-top: 10px;
   font-size: 10px;
-  color: var(--text-secondary, #9da5b4); /* #971: opacity で薄めない (4.5:1 のため) */
+  color: var(--text-secondary); /* #971: opacity で薄めない (4.5:1 のため) */
 }
 
 .analysis-analyzer.unavailable {
-  color: #fbbf24;
-}
-
-/* #1301: 明るい地では、上の黄色の文字が 4.5:1 に届かない */
-:root[data-theme="light"] .analysis-severity.warning,
-:root[data-theme="light"] .analysis-analyzer.unavailable {
-  color: var(--badge-warning-text);
+  color: var(--text-warning);
 }

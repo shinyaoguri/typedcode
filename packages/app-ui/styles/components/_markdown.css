@@ -44,7 +44,7 @@
   margin: 0.2em 0;
 }
 .markdown-rendered code {
-  font-family: "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.9em;
   background: var(--bg-tertiary);
   padding: 0.15em 0.4em;

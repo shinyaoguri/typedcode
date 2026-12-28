@@ -204,10 +204,10 @@ export async function getTurnstileToken(action: string, options?: GetTurnstileTo
       fallbackContainer.style.left = '50%';
       fallbackContainer.style.transform = 'translate(-50%, -50%)';
       fallbackContainer.style.zIndex = '20002';
-      fallbackContainer.style.background = 'var(--bg-secondary, #1e1e1e)';
+      fallbackContainer.style.background = 'var(--bg-secondary)';
       fallbackContainer.style.padding = '24px';
       fallbackContainer.style.borderRadius = '8px';
-      fallbackContainer.style.boxShadow = '0 4px 20px rgba(0, 0, 0, 0.5)';
+      fallbackContainer.style.boxShadow = 'var(--shadow-lg)';
       document.body.appendChild(fallbackContainer);
 
       const title = document.createElement('div');

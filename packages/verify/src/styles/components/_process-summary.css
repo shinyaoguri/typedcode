@@ -14,7 +14,7 @@
 
 .process-stat-label {
   font-size: 11px;
-  color: var(--text-secondary, #9da5b4);
+  color: var(--text-secondary);
 }
 
 .process-stat-value {
@@ -23,7 +23,7 @@
 
 .process-moments-title {
   font-size: 11px;
-  color: var(--text-secondary, #9da5b4);
+  color: var(--text-secondary);
   margin: 8px 0 6px;
 }
 
@@ -48,13 +48,13 @@
 }
 
 .process-moment-value {
-  color: var(--text-secondary, #9da5b4);
+  color: var(--text-secondary);
 }
 
 .process-moment-jump {
   margin-left: auto;
   font-size: 11px;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   padding: 1px 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);
@@ -77,9 +77,9 @@
   font-size: 12px;
   line-height: 1.6;
   padding: 8px 10px;
-  border-left: 3px solid #4fc1ff;
+  border-left: 3px solid var(--accent-info);
   border-radius: 4px;
-  background: var(--bg-tertiary, rgba(255, 255, 255, 0.03));
+  background: var(--bg-tertiary);
   white-space: pre-wrap;
 }
 
@@ -88,14 +88,14 @@
 .coverage-intervals {
   margin-top: 12px;
   padding-top: 4px;
-  border-top: 1px solid var(--border-color, rgba(255, 255, 255, 0.15));
+  border-top: 1px solid var(--border-color);
 }
 
 .coverage-intervals-note {
   margin: 0 0 6px;
   font-size: 12px;
   line-height: 1.6;
-  color: var(--text-secondary, #9da5b4);
+  color: var(--text-secondary);
 }
 
 .replay-candidates {
@@ -115,7 +115,7 @@
   display: block;
   font-size: 11px;
   line-height: 1.6;
-  color: var(--text-secondary, #9da5b4);
+  color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
 
@@ -124,7 +124,7 @@
 .recorded-operations-note {
   margin: 0 0 6px;
   font-size: 12px;
-  color: var(--text-secondary, #9da5b4);
+  color: var(--text-secondary);
 }
 
 /* 「累計 … / 残り …」が 1 行に収まる幅にする */
@@ -134,7 +134,7 @@
 
 .character-origin-source {
   font-size: 11px;
-  color: var(--text-secondary, #9da5b4);
+  color: var(--text-secondary);
 }
 
 .recorded-operation {
@@ -159,8 +159,8 @@
 .recorded-text {
   padding: 1px 4px;
   border-radius: 4px;
-  background: var(--bg-tertiary, rgba(255, 255, 255, 0.06));
-  font-family: var(--font-mono, monospace);
+  background: var(--bg-tertiary);
+  font-family: var(--font-mono);
   white-space: pre-wrap;
   unicode-bidi: isolate;
 }

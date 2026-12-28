@@ -31,6 +31,9 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  * 練習・授業・課題のエディタの枠も同じ色で、赤い線とステータスバーは試験だけにあること。上端の帯 (知らせ・規約の通知・beta の
  * 印) が同じ枠であること (#1565)。
  *
+ * ターミナルがテーマに従い、ハッシュと版の値が等幅で出ること (#1567)。CSS に直接書いた色と、定義の無い変数は、app-ui の
+ * ユニットテスト (styleVariables.test.ts) が見る。
+ *
  * 色の決まりと出典は packages/app-ui/docs/workbench-look.md。ここの値は CSS から読まずに書き写す (同じ間違いを両側に作らない)。
  * 見た目そのものは比べない (ADR-0034)。目で見る証跡は shots.spec.ts。
  */
@@ -698,6 +701,40 @@ for (const theme of ['dark', 'light'] as const) {
       await page.locator('.file-item').first().hover();
       await page.locator('.file-item-remove').first().click();
       await expectSharedDialog(page, theme, 'remove-file');
+    });
+
+    test(`editor and /author (${theme}): the terminal follows the theme, and hashes and keys are in the code font (#1567)`, async ({
+      page,
+    }) => {
+      const other = theme === 'dark' ? 'light' : 'dark';
+      const font = (target: Locator) => target.evaluate((el) => getComputedStyle(el).fontFamily);
+      await page.addInitScript((theme) => localStorage.setItem('typedcode-theme', theme), theme);
+      await new EditorApp(page).openCasualFresh();
+      await showTerminal(page);
+      const terminal = page.locator('#xterm-container');
+      const look = async () => [
+        await color(terminal.locator('.xterm-scrollable-element'), 'background-color'),
+        await color(terminal.locator('.xterm-rows'), 'color'),
+        // 行の後ろ。行の高さで割り切れない下端に見える
+        await color(terminal.locator('.xterm-viewport'), 'background-color'),
+      ];
+      const expected = (theme: keyof typeof THEMES) => [THEMES[theme].bar, THEMES[theme].statusText, THEMES[theme].bar];
+      await expect.poll(look).toEqual(expected(theme));
+      expect(await font(page.locator('.hash-status'))).toContain('monospace');
+
+      await page.locator('#settings-btn').click();
+      await page.locator('#theme-toggle-btn').click();
+      await expect.poll(look, 'after switching the theme').toEqual(expected(other));
+
+      await page.locator('#settings-btn').click();
+      await page.locator('#about-btn').click();
+      expect(await font(page.locator('.about-info-value').first())).toContain('monospace');
+
+      await page.evaluate((theme) => localStorage.setItem('typedcode-theme', theme), theme);
+      await openAuthorFolder(page, 'terminal', TWO_PROBLEMS);
+      await page.keyboard.press('ControlOrMeta+j');
+      await page.locator('#author-bottom [data-action="bottom-terminal"]').click();
+      expect(await color(page.locator('#author-terminal-wrap'), 'background-color')).toBe(THEMES[theme].bar);
     });
 
     test(`/author (${theme}): the workbench has the colors and the icons of VS Code and no color of its own`, async ({

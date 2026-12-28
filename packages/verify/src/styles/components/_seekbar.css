@@ -32,8 +32,8 @@
   flex-basis: 100%;
   margin: 0;
   padding: 6px 10px;
-  border-left: 3px solid var(--warning-color);
-  background-color: rgba(var(--warning-rgb), 0.08);
+  border-left: 3px solid var(--accent-warning);
+  background-color: var(--tint-warning);
   color: var(--text-primary);
   font-size: 12px;
 }
@@ -123,7 +123,7 @@
 /* Seek time display */
 .seek-time {
   font-size: 12px;
-  font-family: "Consolas", "Monaco", monospace;
+  font-family: var(--font-mono);
   color: var(--text-secondary);
   min-width: 40px;
   text-align: center;
@@ -158,8 +158,8 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  border: 1px solid var(--bg-primary, #1e1e1e);
-  background: #4fc1ff;
+  border: 1px solid var(--bg-primary);
+  background: var(--accent-info);
   padding: 0;
   cursor: pointer;
   pointer-events: auto;
@@ -170,26 +170,26 @@
 }
 
 .seek-marker-first-run {
-  background: #22c55e;
+  background: var(--chart-green);
 }
 .seek-marker-longest-pause {
-  background: #9da5b4;
+  background: var(--text-tertiary);
 }
 .seek-marker-largest-deletion {
-  background: #f97316;
+  background: var(--chart-orange);
 }
 .seek-marker-largest-insertion {
-  background: #a78bfa;
+  background: var(--chart-purple);
 }
 .seek-marker-focus-return-burst {
-  background: #fbbf24;
+  background: var(--chart-yellow);
 }
 .seek-marker-external-input {
-  background: #ef4444;
+  background: var(--chart-red);
 }
 .seek-marker-first-failed-run {
-  background: #dc2626;
+  background: var(--chart-red);
 }
 .seek-marker-first-success-after-failure {
-  background: #16a34a;
+  background: var(--chart-green);
 }

@@ -68,11 +68,11 @@
 }
 
 .lightbox-info-value.verified {
-  color: var(--badge-success-text); /* #1340: 文字のコントラスト 4.5:1 のため */
+  color: var(--text-success); /* #1340: 文字のコントラスト 4.5:1 のため */
 }
 
 .lightbox-info-value.unverified {
-  color: var(--badge-warning-text); /* #1340: 文字のコントラスト 4.5:1 のため */
+  color: var(--text-warning); /* #1340: 文字のコントラスト 4.5:1 のため */
 }
 
 /* ============================================================================

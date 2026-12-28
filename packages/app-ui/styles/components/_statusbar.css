@@ -103,7 +103,7 @@
 }
 
 .statusbar .hash-status {
-  font-family: "Courier New", monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
 }
 
@@ -137,7 +137,7 @@
    保存の失敗 (#543) と、検証の結果に合わない所か読めない所があるとき (#282) */
 .statusbar .sync-status.degraded {
   background: var(--accent-warning);
-  color: #0b0a02;
+  color: var(--on-bright);
 }
 
 .statusbar .status-item:is(.failed, .has-failure) {

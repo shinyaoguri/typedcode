@@ -7,7 +7,7 @@
   min-width: 0;
   overflow: hidden;
   position: relative;
-  border-right: 1px solid var(--border-color, #333);
+  border-right: 1px solid var(--border-color);
   background: var(--sidebar-bg);
 }
 
@@ -34,7 +34,7 @@
 
 .problem-resize-handle:hover,
 .problem-resize-handle.dragging {
-  background: var(--accent-primary, #2d6cdf);
+  background: var(--accent-primary);
 }
 
 .problem-content {
@@ -59,7 +59,7 @@
 .problem-examples {
   margin-top: 16px;
   padding-top: 12px;
-  border-top: 1px solid var(--border-color, #333);
+  border-top: 1px solid var(--border-color);
   font-size: 13px;
 }
 
@@ -79,7 +79,7 @@
 .problem-example {
   margin-bottom: 12px;
   padding: 8px 10px;
-  border: 1px solid var(--border-color, #333);
+  border: 1px solid var(--border-color);
   border-radius: 5px;
 }
 
@@ -107,9 +107,9 @@
   padding: 6px 8px;
   max-height: 160px;
   overflow: auto;
-  background: var(--bg-primary, #111);
+  background: var(--bg-primary);
   border-radius: 4px;
-  font-family: "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.5;
   white-space: pre;
@@ -123,13 +123,13 @@
 }
 
 .problem-example-copy.copied {
-  border-color: var(--accent-primary, #2d6cdf);
+  border-color: var(--accent-primary);
 }
 
 .problem-footer {
   flex: 0 0 auto;
   padding: 10px 12px;
-  border-top: 1px solid var(--border-color, #333);
+  border-top: 1px solid var(--border-color);
 }
 
 .exam-submit-note {
