@@ -186,12 +186,17 @@ describe('mode badge', () => {
     document.body.innerHTML = '<div class="titlebar-left"></div>';
   });
 
-  it('shows the current mode as data-mode in the titlebar without any button or menu', () => {
-    const badge = renderModeBadge('exam');
+  it('shows the exam mode as data-mode in the titlebar without any button or menu', () => {
+    const badge = renderModeBadge('exam')!;
     expect(badge.parentElement?.className).toBe('titlebar-left');
     expect(badge.dataset.mode).toBe('exam');
     expect(badge.querySelectorAll('button, a, [role="menu"], [role="menuitem"]')).toHaveLength(0);
     expect(badge.tagName).not.toBe('BUTTON');
+  });
+
+  it.each(['casual', 'class', 'assignment'] as const)('adds nothing to the titlebar in %s (#1548)', (mode) => {
+    expect(renderModeBadge(mode)).toBeNull();
+    expect(document.querySelector('.titlebar-left')!.childElementCount).toBe(0);
   });
 });
 

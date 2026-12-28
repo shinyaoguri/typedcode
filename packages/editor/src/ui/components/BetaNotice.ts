@@ -9,7 +9,7 @@ import { getBuildInfo, isBetaVersion } from '@typedcode/shared';
 import { t } from '../../i18n/index.js';
 
 /**
- * beta のビルドなら、titlebar の左端 (ロゴとモード表示) の次に印を足して返す。beta でなければ何も足さずに null を返す。
+ * beta のビルドなら、titlebar の左端 (ロゴと、試験の札) の次に印を足して返す。beta でなければ何も足さずに null を返す。
  *
  * @param allowsPageExits 別のページへ移る導線を出してよいか (`core/mode.ts` の `allowsPageExits`)。Safe Exam Browser 用の入口
  *   (`/seb/…`) と SEB モード (#1054) には戻るボタンが無いので、安定版へのリンクを出さない

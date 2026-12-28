@@ -238,7 +238,7 @@ const pageExitsAllowed = allowsPageExits(editorLocation.entryPrefix, sebMode);
 setSebContract(sebMode, pageExitsAllowed);
 if (!pageExitsAllowed) blockPageExits();
 
-// 今のモードの表示 (#644): titlebar に現在モードの名前とアイコンを出すだけ (別モードへの切替メニューは持たない)。
+// 試験のときだけ、titlebar に「試験」の札を出す (#1548。ほかのモードの名前は出さない)。
 renderModeBadge(mode);
 // beta のビルドなら、その印と安定版へのリンクを titlebar に出す (#1103)
 renderBetaNotice(pageExitsAllowed);
