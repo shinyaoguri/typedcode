@@ -20,6 +20,7 @@
           - "packages/verify/**"
           - "packages/verify-cli/**"
           - "packages/verifier/**"
+          - "packages/structure-history/**"
 
 "pkg:workers":
   - changed-files:
