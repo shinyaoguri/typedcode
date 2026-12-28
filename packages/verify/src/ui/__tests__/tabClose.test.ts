@@ -76,7 +76,7 @@ function openFiles(app: App, ids: string[]): void {
 }
 
 function closeTab(id: string): void {
-  document.querySelector<HTMLElement>(`#tabbar .tab[data-id="${id}"] .tab-close`)!.click();
+  document.querySelector<HTMLElement>(`#tabbar .editor-tab[data-id="${id}"] .tab-close-btn`)!.click();
 }
 
 /** 結果パネルに本文が出ているファイルの id (`addFile` が付けた名前から読む)。何も出していなければ null */
@@ -253,11 +253,11 @@ describe('removing a nested folder', () => {
 
     app.tabController.removeFolder('f1');
 
-    expect(document.querySelectorAll('#tabbar .tab')).toHaveLength(1);
+    expect(document.querySelectorAll('#tabbar .editor-tab')).toHaveLength(1);
     for (const id of ['b', 'c', 'd']) {
       expect(app.tabBar.hasTab(id)).toBe(false);
       expect(app.tabManager.hasTab(id)).toBe(false);
-      expect(document.querySelector(`#tabbar .tab[data-id="${id}"]`)).toBeNull();
+      expect(document.querySelector(`#tabbar .editor-tab[data-id="${id}"]`)).toBeNull();
     }
     expect(actives(app)).toEqual({ tabBar: 'a', tabManager: 'a', sidebar: 'a', displayed: 'a' });
     expect(app.sidebar.getFileCount()).toBe(1);
@@ -300,10 +300,10 @@ describe('active state contract (data-active)', () => {
     for (const id of ['a', 'b', 'c']) addFile(app, id);
     openFiles(app, ['a', 'b', 'c']);
 
-    expect(activeIds('#tabbar .tab')).toEqual(['c']);
+    expect(activeIds('#tabbar .editor-tab')).toEqual(['c']);
     expect(activeIds('#file-list .file-item')).toEqual(['c']);
     // 非アクティブには属性自体を付けない ("false" も付けない)
-    expect(document.querySelector('#tabbar .tab[data-id="a"]')?.hasAttribute('data-active')).toBe(false);
+    expect(document.querySelector('#tabbar .editor-tab[data-id="a"]')?.hasAttribute('data-active')).toBe(false);
     expect(document.querySelector('#file-list .file-item[data-id="a"]')?.hasAttribute('data-active')).toBe(false);
   });
 
@@ -313,7 +313,7 @@ describe('active state contract (data-active)', () => {
 
     closeTab('c');
 
-    expect(activeIds('#tabbar .tab')).toEqual(['a']);
+    expect(activeIds('#tabbar .editor-tab')).toEqual(['a']);
     expect(activeIds('#file-list .file-item')).toEqual(['a']);
   });
 });

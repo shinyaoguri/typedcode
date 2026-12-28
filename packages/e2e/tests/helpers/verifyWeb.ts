@@ -56,7 +56,7 @@ export interface VerifyVerdict extends VerifyFileState {
   inputOrigin: string | null;
   /** `#result-status-icon[data-level]`: verified / noted / partial / failed (TrustCalculator) */
   level: string | null;
-  /** `#tabbar .tab[data-filename]` の `data-status` (サイドバーと同じ値のはず)。タブが無ければ null。 */
+  /** `#tabbar .editor-tab[data-filename]` の `data-status` (サイドバーと同じ値のはず)。タブが無ければ null。 */
   tabStatus: VerifyFileStatus | null;
 }
 
@@ -606,7 +606,7 @@ export class VerifyWebApp {
     if (UNSETTLED.has(status)) throw new Error(`${filename} is still ${status}; call waitSettled() first`);
 
     await item.click();
-    const tab = this.page.locator(`#tabbar .tab[data-filename="${cssEscape(filename)}"]`);
+    const tab = this.page.locator(`#tabbar .editor-tab[data-filename="${cssEscape(filename)}"]`);
     await expect(tab).toHaveCount(1);
 
     if (status !== 'error') {
@@ -648,7 +648,7 @@ export class VerifyWebApp {
    */
   async statusMarks(filename: string): Promise<{ row: boolean; tab: boolean | null }> {
     const row = this.page.locator(`#file-list .file-item[data-filename="${cssEscape(filename)}"] .file-item-status`);
-    const tab = this.page.locator(`#tabbar .tab[data-filename="${cssEscape(filename)}"] .tab-status`);
+    const tab = this.page.locator(`#tabbar .editor-tab[data-filename="${cssEscape(filename)}"] .tab-status`);
     return {
       row: (await row.locator('i').count()) > 0,
       tab:
@@ -1056,12 +1056,12 @@ export class VerifyWebApp {
     const item = this.page.locator(`#file-list .file-item[data-filename="${cssEscape(filename)}"]`);
     await expect(item).toHaveCount(1);
     await item.click();
-    await expect(this.page.locator(`#tabbar .tab[data-filename="${cssEscape(filename)}"]`)).toHaveCount(1);
+    await expect(this.page.locator(`#tabbar .editor-tab[data-filename="${cssEscape(filename)}"]`)).toHaveCount(1);
   }
 
   /** `filename` のタブの閉じるボタンを押す (ファイルはサイドバーに残る)。 */
   async closeTab(filename: string): Promise<void> {
-    await this.page.locator(`#tabbar .tab[data-filename="${cssEscape(filename)}"] .tab-close`).click();
+    await this.page.locator(`#tabbar .editor-tab[data-filename="${cssEscape(filename)}"] .tab-close-btn`).click();
   }
 
   /** 提出物の一覧 (#1443) に見えている行を、上から順に返す。絞り込みで隠れた行は入らない */
@@ -1096,9 +1096,9 @@ export class VerifyWebApp {
     return { total: Number(total), checking: Number(checking), intact: Number(intact) };
   }
 
-  /** `#tabbar .tab[data-active="true"]` の表示名。アクティブなタブが無ければ null。 */
+  /** `#tabbar .editor-tab[data-active="true"]` の表示名。アクティブなタブが無ければ null。 */
   async activeTabFilename(): Promise<string | null> {
-    return this.singleFilename('#tabbar .tab[data-active="true"]');
+    return this.singleFilename('#tabbar .editor-tab[data-active="true"]');
   }
 
   /** `#file-list .file-item[data-active="true"]` の表示名。アクティブな行が無ければ null。 */

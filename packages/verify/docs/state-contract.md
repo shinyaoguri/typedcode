@@ -64,10 +64,10 @@ E2E (`packages/e2e`) は判定を翻訳テキストや色クラスではなく�
 | `#trust-issues-list .trust-issue-item` | `data-component` / `data-severity` | `TrustIssueComponent` (`metadata` / `version` / `chain` / `posw` / `screenshots` / `source` / `anchoring` / `exam` / `typing`) / `error` / `warning` / `note` | 信頼バッジの issue 1 件。重い順に並ぶ。`error` = 検査が落ちた、`warning` = 証拠があるのに合わない・足りない、`note` = 確かめていないことか入力の仕方の事実 (中立色。#1441)。区分は [verification.md](verification.md)。リストは issue が 0 件なら無い。`version` は対応していない版・仕様、または版が読めない proof (#223 / #995) で、常に error。このとき proof の検査ごとの issue は並ばない。**`VerificationController` の status はこの結果から決まる** |
 | `#file-list .file-item` | `data-status` | `pending` / `verifying` / `success` / `noted` / `warning` / `error` / `cancelled` | ファイルの検証状態。proof では `data-level` と 1 対 1 (`verified`→`success`・`noted`→`noted`・`partial`→`warning`・`failed`→`error`)。proof でない行 (同梱ソース・README・画像) の `success` は「読み込めた」だけで何も確かめていないので、属性は付くが**印 (アイコン・タブの点) は出さない** (#1441)。`cancelled` = 利用者が検証をキャンセルした (未検証。判定ではないので `error` と区別し、色も中立色にする。#331) |
 | `#file-list .file-item` | `data-filename` | 表示名 | どのファイルの行か |
-| `#tabbar .tab` | `data-status` / `data-filename` | `.file-item` と同じ | タブの検証状態 |
-| `#tabbar .tab` | `data-active` | `true` (アクティブ時のみ。それ以外は属性なし) | アクティブなタブ (#281) |
+| `#tabbar .editor-tab` | `data-status` / `data-filename` | `.file-item` と同じ | タブの検証状態 |
+| `#tabbar .editor-tab` | `data-active` | `true` (アクティブ時のみ。それ以外は属性なし) | アクティブなタブ (#281) |
 | `#file-list .file-item` | `data-active` | `true` (アクティブ時のみ。それ以外は属性なし) | アクティブなファイル行 (#281) |
-| `#tabbar .tab[data-id="submission-list"]` | `data-active` | `.tab` と同じ | 提出物の一覧のタブ (#1443)。提出物が 2 件以上のときだけある。検証の状態もファイル名も持たないので、`data-status` / `data-filename` は**無い** |
+| `#tabbar .editor-tab[data-id="submission-list"]` | `data-active` | `.editor-tab` と同じ | 提出物の一覧のタブ (#1443)。提出物が 2 件以上のときだけある。検証の状態もファイル名も持たないので、`data-status` / `data-filename` は**無い** |
 | `#submission-summary` | `data-total` / `data-checking` / `data-intact` | 0 以上の整数 (10 進文字列。3 つ同時に付く) | 提出物の件数、検証の終わっていない件数、中の proof がどれも検査を通って記録に合わない所の無い件数 (#1443)。検査していないものは `data-intact` に数えない |
 | `#submission-rows .submission-row` | `data-submission` / `data-files` | 提出物の名前 (未信頼。属性には文字のまま入る) / 1 以上の整数 (10 進文字列) | 提出物の一覧の 1 行と、中の proof の数。絞り込みで隠れた行は `hidden` |
 | 〃 | `data-status` | `.file-item` と同じ | 中の proof の `data-status` のうち、いちばん重いもの |

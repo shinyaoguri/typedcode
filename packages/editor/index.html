@@ -152,9 +152,9 @@
 
       <!-- エクスプローラー (#1394)。drop の検出の範囲 (.workbench) の外に置く (packages/editor/docs/invariants.md の 4) -->
       <aside id="explorer" data-open="false" aria-labelledby="explorer-title">
-        <div class="explorer-header">
-          <h2 id="explorer-title" data-i18n="explorer.title">Explorer</h2>
-          <div class="explorer-actions">
+        <div class="pane-header">
+          <h2 class="pane-title" id="explorer-title" data-i18n="explorer.title">Explorer</h2>
+          <div class="pane-actions">
             <!-- ファイルの操作 (#1513。app/explorerFileActions.ts)。VS Code と同じく、よく使うものだけを出して残りは「…」に入れる。試験では取り除く -->
             <button type="button" class="icon-btn" id="new-file-btn" data-i18n-title="explorer.newFile" title="New File">
               <i class="codicon codicon-new-file" aria-hidden="true"></i>
@@ -196,8 +196,8 @@
           <!-- Problem Panel (Exam Mode, 左) — ?exam=1 のときのみ表示 -->
           <div id="problem-panel" data-open="false">
             <div id="problem-resize-handle" class="problem-resize-handle"></div>
-            <div class="problem-header">
-              <h2><i class="codicon codicon-mortar-board"></i> <span id="problem-panel-title">Problem</span></h2>
+            <div class="pane-header">
+              <h2 class="pane-title" id="problem-panel-title">Problem</h2>
               <button id="close-problem-btn" class="icon-btn" data-i18n-title="common.close" title="Close">
                 <i class="codicon codicon-close"></i>
               </button>
@@ -223,7 +223,7 @@
             <div class="editor-tabs-container">
               <div class="editor-tabs" id="editor-tabs">
                 <!-- タブは動的に生成される -->
-                <button class="add-tab-btn" id="add-tab-btn" data-i18n-title="activityBar.newTab" title="New Tab">
+                <button class="icon-btn add-tab-btn" id="add-tab-btn" data-i18n-title="activityBar.newTab" title="New Tab">
                   <i class="codicon codicon-add"></i>
                 </button>
               </div>
@@ -251,7 +251,7 @@
               <p data-i18n="noOpenFile.description">書いたファイルは残っていて、提出にも入ります。一覧から選ぶと、続きから記録されます。</p>
               <button type="button" class="btn btn-primary" data-action="open-explorer" data-i18n="noOpenFile.openList">ファイルの一覧を開く</button>
             </div>
-            <button id="copy-code-btn" class="copy-code-btn" data-i18n-title="activityBar.copyCode" title="コードをコピー">
+            <button id="copy-code-btn" class="icon-btn copy-code-btn" data-i18n-title="activityBar.copyCode" title="コードをコピー">
               <i class="codicon codicon-copy"></i>
             </button>
             <div id="editor"></div>
@@ -260,9 +260,9 @@
           <!-- Log Viewer Panel -->
           <div id="log-viewer" data-open="false">
             <div id="log-resize-handle" class="log-resize-handle"></div>
-            <div class="log-viewer-header">
-              <h2><i class="codicon codicon-output"></i> Log</h2>
-              <div class="log-controls">
+            <div class="pane-header">
+              <h2 class="pane-title">Log</h2>
+              <div class="pane-actions">
                 <button id="close-log-btn" class="icon-btn" data-i18n-title="common.close" title="Close">
                   <i class="codicon codicon-close"></i>
                 </button>
@@ -277,13 +277,11 @@
         <!-- Terminal Panel (Bottom) -->
         <div id="terminal-panel">
           <div id="terminal-resize-handle" class="terminal-resize-handle"></div>
-          <div class="terminal-header">
-            <div class="terminal-tabs">
-              <button class="terminal-tab active">
-                <i class="codicon codicon-terminal"></i> Terminal
-              </button>
+          <div class="panel-header">
+            <div class="panel-tabs">
+              <h2 class="panel-tab active">Terminal</h2>
             </div>
-            <div class="terminal-controls">
+            <div class="pane-actions">
               <!-- 実行中のプログラムが stdin を読めるあいだだけ出す (#707。CTerminal の stdin の状態で main.ts が付け外しする) -->
               <button id="stdin-eof-btn" class="icon-btn icon-btn-text" hidden data-i18n-title="terminal.endInputTitle" title="End input (EOF)">
                 <i class="codicon codicon-debug-disconnect" aria-hidden="true"></i>
@@ -293,13 +291,13 @@
               <button id="run-args-btn" type="button" class="icon-btn icon-btn-text" data-run-args-count="0" data-run-args-supported="false" disabled>
                 <i class="codicon codicon-symbol-parameter" aria-hidden="true"></i>
                 <span data-i18n="runArgs.button">Args</span>
-                <span class="run-args-count" data-role="count">0</span>
+                <span class="count-badge" data-role="count">0</span>
               </button>
               <!-- 一緒にコンパイルするファイル (#713)。自由利用のときだけ ProgramSourcesButton が hidden を外し、数と押せるか (C の .c のタブだけ) をアクティブなタブに合わせる -->
               <button id="program-sources-btn" type="button" class="icon-btn icon-btn-text" data-program-sources-count="0" data-program-sources-supported="false" disabled hidden>
                 <i class="codicon codicon-layers" aria-hidden="true"></i>
                 <span data-i18n="programSources.button">Sources</span>
-                <span class="program-sources-count" data-role="count">0</span>
+                <span class="count-badge" data-role="count">0</span>
               </button>
               <button id="reset-runtime-btn" class="icon-btn" data-i18n-title="terminal.resetRuntime" title="Reset Runtime">
                 <i class="codicon codicon-debug-restart"></i>
@@ -315,7 +313,7 @@
             <section id="drawing-panel" data-drawing-state="idle" data-i18n-aria="terminal.drawing" aria-label="Drawing" hidden>
               <div class="drawing-header">
                 <span data-i18n="terminal.drawing">Drawing</span>
-                <div class="terminal-controls">
+                <div class="pane-actions">
                   <button type="button" class="icon-btn icon-btn-text" data-action="save-image" data-save-state="idle" disabled>
                     <i class="codicon codicon-download" aria-hidden="true"></i>
                     <span data-i18n="drawing.saveImage">Save image</span>

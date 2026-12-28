@@ -24,37 +24,10 @@
   border-right-color: transparent;
 }
 
-.sidebar.collapsed .sidebar-header,
+.sidebar.collapsed .pane-header,
 .sidebar.collapsed .sidebar-content {
   opacity: 0;
   pointer-events: none;
-}
-
-/* Sidebar header */
-.sidebar-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 35px;
-  padding: 0 8px 0 12px;
-  flex-shrink: 0;
-}
-
-.sidebar-header h3 {
-  font-size: 11px;
-  font-weight: 400;
-  text-transform: uppercase;
-  color: var(--text-primary);
-  margin: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.sidebar-actions {
-  display: flex;
-  gap: 4px;
-  flex-shrink: 0;
 }
 
 /* Sidebar content - file list */

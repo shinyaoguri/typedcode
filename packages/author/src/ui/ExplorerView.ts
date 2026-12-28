@@ -91,9 +91,9 @@ export class ExplorerView {
     el.id = 'author-explorer';
     el.setAttribute('aria-label', t('author.explorer.heading'));
     el.innerHTML = `
-      <div class="author-explorer-head">
-        <span class="author-explorer-title" id="author-explorer-folder"></span>
-        <span class="author-explorer-tools">
+      <div class="pane-header">
+        <span class="pane-title pane-title-name" id="author-explorer-folder"></span>
+        <span class="pane-actions">
           ${iconButton('new-problem', t('author.explorer.newProblem'), 'codicon codicon-notebook')}
           ${iconButton('new-exam', t('author.explorer.newExam'), 'codicon codicon-mortar-board')}
           ${iconButton('new-file', t('author.explorer.newFile'), 'codicon codicon-new-file')}

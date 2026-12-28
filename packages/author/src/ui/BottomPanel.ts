@@ -13,16 +13,16 @@ import { tabIndexAfterKey } from './tabKeys.js';
 
 export type BottomView = 'issues' | 'terminal' | 'verify';
 
-const TABS: readonly { view: BottomView; icon: string; label: string }[] = [
-  { view: 'issues', icon: 'codicon codicon-warning', label: 'author.findings.tab' },
-  { view: 'terminal', icon: 'codicon codicon-terminal', label: 'author.run.terminal' },
-  { view: 'verify', icon: 'codicon codicon-beaker', label: 'author.verify.tab' },
+const TABS: readonly { view: BottomView; label: string }[] = [
+  { view: 'issues', label: 'author.findings.tab' },
+  { view: 'terminal', label: 'author.run.terminal' },
+  { view: 'verify', label: 'author.verify.tab' },
 ];
 
 export class BottomPanel {
   readonly element: HTMLElement;
   private readonly tabs = new Map<BottomView, HTMLButtonElement>();
-  private readonly count = el('span', 'author-badge');
+  private readonly count = el('span', 'count-badge');
 
   constructor(
     private readonly panels: Readonly<Record<BottomView, HTMLElement>>,
@@ -31,12 +31,12 @@ export class BottomPanel {
     const root = el('div', 'author-bottom');
     root.id = 'author-bottom';
     root.hidden = true;
-    const head = el('div', 'author-bottom-tabs');
-    const tablist = el('div', 'author-bottom-tablist');
+    const head = el('div', 'panel-header');
+    const tablist = el('div', 'panel-tabs');
     tablist.setAttribute('role', 'tablist');
     tablist.setAttribute('aria-label', t('author.findings.panels'));
-    for (const { view, icon, label } of TABS) {
-      const tab = el('button', 'author-bottom-tab');
+    for (const { view, label } of TABS) {
+      const tab = el('button', 'panel-tab');
       tab.type = 'button';
       tab.id = `author-bottom-tab-${view}`;
       tab.setAttribute('role', 'tab');
@@ -45,10 +45,8 @@ export class BottomPanel {
       tab.setAttribute('aria-controls', panel.id);
       panel.setAttribute('role', 'tabpanel');
       if (!panel.hasAttribute('aria-labelledby')) panel.setAttribute('aria-labelledby', tab.id);
-      const glyph = el('i', icon);
-      glyph.setAttribute('aria-hidden', 'true');
-      tab.append(glyph, ' ', el('span', 'author-bottom-tab-label', t(label)));
-      if (view === 'issues') tab.append(' ', this.count);
+      tab.append(t(label));
+      if (view === 'issues') tab.append(this.count);
       tab.addEventListener('click', () => this.show(view));
       this.tabs.set(view, tab);
       tablist.append(tab);
@@ -56,7 +54,6 @@ export class BottomPanel {
     tablist.addEventListener('keydown', (e) => this.onKeyDown(e));
     const close = iconButton('close-bottom', t('common.close'), 'codicon codicon-close', 'toggle-panel');
     close.id = 'author-bottom-close';
-    close.classList.add('author-bottom-close');
     close.addEventListener('click', () => this.show(null));
     head.append(tablist, close);
     root.append(head, ...TABS.map(({ view }) => panels[view]));

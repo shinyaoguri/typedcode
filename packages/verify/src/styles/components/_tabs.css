@@ -1,96 +1,10 @@
-/* Tab bar */
-.tabbar-container {
-  display: flex;
-  background-color: var(--tab-bg);
-  flex-shrink: 0;
-}
+/* タブに出す検証の状態。タブそのものは app-ui の _tabs.css */
 
-.tabbar {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  align-items: stretch;
-  height: 35px;
-  box-shadow: inset 0 -1px var(--border-color); /* 下端の線。選択中のタブの所だけ切れる */
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-
-.tabbar::-webkit-scrollbar {
-  height: 3px;
-}
-
-/* Tab item */
-.tab {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  min-width: 120px;
-  max-width: 200px;
-  background-color: var(--tab-bg);
-  border-right: 1px solid var(--border-color);
-  box-shadow: inset 0 -1px var(--border-color);
-  cursor: grab;
-  position: relative;
-  transition: background-color 0.1s ease;
-  flex-shrink: 0;
-}
-
-.tab:active {
-  cursor: grabbing;
-}
-
-.tab:hover {
-  background-color: var(--tab-bg-active);
-}
-
-.tab.active {
-  background-color: var(--tab-bg-active);
-  box-shadow: none;
-}
-
-.tab.active::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background-color: var(--tab-active-indicator);
-}
-
-/* Tab icon */
-.tab-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  flex-shrink: 0;
-}
-
-.tab-icon i {
-  color: var(--text-secondary);
-}
-
-/* Tab title */
-.tab-title {
-  flex: 1;
-  font-size: 13px;
-  color: var(--tab-fg-active);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tab:not(.active) .tab-title {
-  color: var(--tab-fg);
-}
-
-/* Tab status dot */
+/* 状態の点 */
 .tab-status {
   width: 8px;
   height: 8px;
+  margin: 0 4px 0 6px;
   border-radius: 50%;
   flex-shrink: 0;
 }
@@ -126,34 +40,7 @@
   border: 1px solid var(--text-tertiary);
 }
 
-/* Tab close button */
-.tab-close {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 4px;
-  color: var(--text-tertiary);
-  opacity: 0;
-  transition:
-    opacity 0.1s ease,
-    background-color 0.1s ease,
-    color 0.1s ease;
-  flex-shrink: 0;
-}
-
-.tab:hover .tab-close,
-.tab.active .tab-close {
-  opacity: 1;
-}
-
-.tab-close:hover {
-  background-color: var(--toolbar-hover-bg);
-  color: var(--text-primary);
-}
-
-/* Tab progress bar */
+/* 進み具合の線 */
 .tab-progress {
   position: absolute;
   left: 0;
@@ -169,82 +56,13 @@
   transition: width 0.2s ease;
 }
 
-/* Drag & Drop */
-.tab.dragging {
-  opacity: 0.4;
-  pointer-events: none;
-}
-
-.tab-ghost {
-  position: fixed;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  height: 35px;
-  min-width: 120px;
-  max-width: 200px;
-  background-color: var(--tab-bg-active);
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  box-shadow: 0 4px 12px var(--shadow);
-  pointer-events: none;
-  z-index: 10000;
-  opacity: 0.95;
-}
-
-.tab-ghost .tab-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  flex-shrink: 0;
-}
-
-.tab-ghost .tab-icon i {
-  color: var(--text-secondary);
-}
-
-.tab-ghost .tab-title {
-  flex: 1;
-  font-size: 13px;
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tab-placeholder {
-  width: 2px !important;
-  height: 27px;
-  background: var(--accent-info, var(--accent-primary));
-  border-radius: 1px;
-  flex-shrink: 0;
-  margin: 4px 0;
-  box-shadow: 0 0 4px var(--accent-info, var(--accent-primary));
-}
-
-body.tab-dragging {
-  cursor: grabbing !important;
-  user-select: none;
-}
-
-body.tab-dragging * {
-  cursor: grabbing !important;
-}
-
-/* 他のタブの移動アニメーション */
-.tabbar .tab:not(.dragging) {
-  transition: transform 0.15s ease;
-}
-
 /* 提出物の一覧のタブ (#1443)。動かせないので、掴むカーソルを出さない */
 .tab-submission-list,
 .tab-submission-list:active {
   cursor: pointer;
 }
 
-.tab-submission-list .tab-title {
+.tab-submission-list .tab-filename {
   text-align: left;
   line-height: 24px;
 }

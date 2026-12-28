@@ -375,7 +375,7 @@ describe('BottomPanel', () => {
 
   it('shows the count of issues on the tab only when there are some', () => {
     const { bottom } = mount();
-    const badge = q('.author-badge');
+    const badge = q('.count-badge');
     const empty = badge.hidden;
     bottom.setIssueCount(4);
     expect([empty, badge.hidden, badge.textContent, q('#author-bottom-tab-issues').dataset.count]).toEqual([

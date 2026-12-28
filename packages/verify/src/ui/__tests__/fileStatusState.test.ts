@@ -25,7 +25,7 @@ function fileItem(id = ID): HTMLElement | null {
 }
 
 function tab(id = ID): HTMLElement | null {
-  return document.querySelector<HTMLElement>(`#tabbar .tab[data-id="${id}"]`);
+  return document.querySelector<HTMLElement>(`#tabbar .editor-tab[data-id="${id}"]`);
 }
 
 beforeEach(() => {

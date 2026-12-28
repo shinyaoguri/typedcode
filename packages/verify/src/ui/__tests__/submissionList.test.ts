@@ -113,7 +113,7 @@ describe('when the list of submissions is shown', () => {
     addAll('b');
 
     expect(actives()).toEqual(['a', 'a', 'a']);
-    expect(document.querySelector<HTMLElement>('#tabbar .tab')!.dataset.id).toBe(SUBMISSION_LIST_TAB);
+    expect(document.querySelector<HTMLElement>('#tabbar .editor-tab')!.dataset.id).toBe(SUBMISSION_LIST_TAB);
   });
 
   it('does not bring a closed list back when another submission is added to an open file, but the button does', () => {

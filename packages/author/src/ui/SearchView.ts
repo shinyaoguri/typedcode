@@ -40,8 +40,8 @@ export class SearchView {
     root.id = 'author-search';
     root.setAttribute('aria-label', t('author.search.heading'));
     root.hidden = true;
-    const head = el('div', 'author-explorer-head');
-    head.append(el('h2', 'author-explorer-title', t('author.search.heading')));
+    const head = el('div', 'pane-header');
+    head.append(el('h2', 'pane-title', t('author.search.heading')));
 
     const { input, summary } = this;
     input.type = 'text';

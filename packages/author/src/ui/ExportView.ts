@@ -108,8 +108,8 @@ export class ExportView {
     root.hidden = true;
     this.element = root;
 
-    const head = el('div', 'author-explorer-head');
-    head.append(el('h2', 'author-explorer-title', t('author.export.heading')));
+    const head = el('div', 'pane-header');
+    head.append(el('h2', 'pane-title', t('author.export.heading')));
 
     this.empty = el('div', 'author-export-block');
     const create = button(

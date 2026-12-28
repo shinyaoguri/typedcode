@@ -1,0 +1,113 @@
+/* サイドバーと下のパネルの枠 (#1561)。3 つのアプリの見出しとタブを同じ寸法にする。
+   決まりは docs/workbench-look.md の「見出しと下のパネル」 */
+
+/* ===== サイドバー・横のパネルの見出し ===== */
+.pane-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  height: 35px;
+  padding: 0 6px 0 12px;
+}
+
+.pane-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* フォルダの名前など、利用者が付けた名前は書いてあるとおりに出す */
+.pane-title-name {
+  text-transform: none;
+}
+
+/* 見出しの右端の .icon-btn の並び */
+.pane-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+}
+
+/* ===== 下のパネルの上端。タブの列と、右端の .pane-actions ===== */
+.panel-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  height: 35px;
+  padding-right: 6px;
+}
+
+.panel-tabs {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+  height: 35px;
+  padding: 0 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.panel-header > .panel-tabs {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+/* 中身が 1 つしか無いパネルでは、押せない見出し (.active) にする */
+.panel-tab {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 8px;
+  border: solid transparent;
+  border-width: 1px 0;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 400;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+button.panel-tab {
+  cursor: pointer;
+}
+
+.panel-tab:is(:hover, .active, [aria-selected="true"]) {
+  color: var(--text-primary);
+}
+
+.panel-tab:is(.active, [aria-selected="true"]) {
+  border-bottom-color: var(--tab-active-indicator);
+}
+
+.panel-tab:focus-visible {
+  outline: 1px solid var(--focus-border);
+  outline-offset: -1px;
+}
+
+/* ===== 件数の印 ===== */
+.count-badge {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.count-badge[hidden] {
+  display: none;
+}

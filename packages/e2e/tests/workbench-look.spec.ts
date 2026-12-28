@@ -20,6 +20,9 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  *
  * ボタンと入力欄の高さ・角丸・文字・色と、キーボードのフォーカスの枠が、3 つのアプリで同じであること (#1558。下の `readControls`)。
  *
+ * サイドバーの見出し・ファイルのタブ・下のパネルのタブ・件数の印が、3 つのアプリで同じであること (#1561。下の
+ * `expectSharedPanes`)。
+ *
  * 色の決まりと出典は packages/app-ui/docs/workbench-look.md。ここの値は CSS から読まずに書き写す (同じ間違いを両側に作らない)。
  * 見た目そのものは比べない (ADR-0034)。目で見る証跡は shots.spec.ts。
  */
@@ -378,6 +381,63 @@ async function expectSharedControls(page: Page, theme: keyof typeof THEMES): Pro
   return [...new Set(controls.map((it) => it.kind as ControlKind | null))].filter((kind) => kind !== null).sort();
 }
 
+/** 見出し・ファイルのタブ・下のパネルのタブ・件数の印の、文字と地の色 */
+const PANES = {
+  dark: { text: '#cccccc', activeTab: '#ffffff', badge: '#616161 #f8f8f8' },
+  light: { text: '#3b3b3b', activeTab: '#3b3b3b', badge: '#cccccc #3b3b3b' },
+} as const;
+
+/** 見えている見出しとタブが、どの画面でも決まりどおり。`parts` は、その画面に出ているはずの部品 */
+async function expectSharedPanes(
+  page: Page,
+  theme: keyof typeof THEMES,
+  parts: { title: number; tab: number; panelTab: number; badge: number }
+): Promise<void> {
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+  await page.mouse.move(0, 0);
+  await settle(page);
+  const found = await page.evaluate(() => {
+    const hex = (value: string) => {
+      const rgb = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(value)?.slice(1);
+      return rgb ? `#${rgb.map((part) => Number(part).toString(16).padStart(2, '0')).join('')}` : 'transparent';
+    };
+    const read = (selector: string, look: (el: HTMLElement, style: CSSStyleDeclaration) => string) =>
+      [...document.querySelectorAll<HTMLElement>(selector)]
+        .filter((el) => el.checkVisibility() && el.getBoundingClientRect().height > 0)
+        .map((el) => look(el, getComputedStyle(el)));
+    const text = (style: CSSStyleDeclaration) => `${style.fontSize} ${style.fontWeight} ${hex(style.color)}`;
+    const size = (el: Element) => el.getBoundingClientRect().height;
+    return {
+      title: read('.pane-title', (el, style) => {
+        const header = el.closest('.pane-header')!;
+        return `${size(header)} ${el.getBoundingClientRect().left - header.getBoundingClientRect().left} ${text(style)} ${getComputedStyle(header).borderBottomWidth}`;
+      }),
+      tab: read('.editor-tab.active', (el, style) => {
+        const close = el.querySelector('.tab-close-btn')!;
+        const right = el.getBoundingClientRect().right - close.getBoundingClientRect().right;
+        return `${size(el)} ${text(style)} ${size(close)} ${right} ${getComputedStyle(close).opacity}`;
+      }),
+      panelTab: read(
+        '.panel-tab:is(.active, [aria-selected="true"])',
+        (el, style) => `${size(el)} ${text(style)} ${style.textTransform} ${hex(style.borderBottomColor)}`
+      ),
+      badge: read(
+        '.count-badge',
+        (el, style) => `${size(el)} ${style.fontSize} ${hex(style.backgroundColor)} ${hex(style.color)}`
+      ),
+    };
+  });
+  const { text, activeTab, badge } = PANES[theme];
+  const { accent } = THEMES[theme];
+  const same = (count: number, look: string) => Array.from({ length: count }, () => look);
+  expect(found).toEqual({
+    title: same(parts.title, `35 12 11px 400 ${text} 0px`),
+    tab: same(parts.tab, `35 13px 400 ${activeTab} 22 7 1`),
+    panelTab: same(parts.panelTab, `35 11px 400 ${text} uppercase ${accent}`),
+    badge: same(parts.badge, `16 11px ${badge}`),
+  });
+}
+
 test.use({ locale: 'en-US' });
 
 for (const theme of ['dark', 'light'] as const) {
@@ -394,7 +454,7 @@ for (const theme of ['dark', 'light'] as const) {
       await expectStandardLook(page, theme, {
         sidebar: page.locator('#sidebar'),
         editor: page.locator('#code-preview'),
-        activeTab: page.locator('#tabbar .tab[data-active="true"]'),
+        activeTab: page.locator('#tabbar .editor-tab[data-active="true"]'),
         name: 'TypedCode Verify',
       });
       await expectCodicons(page);
@@ -462,6 +522,35 @@ for (const theme of ['dark', 'light'] as const) {
         verify: ['icon'],
         'verify: dialog': ['danger', 'icon', 'secondary'],
       });
+    });
+
+    test(`editor, /author and verify (${theme}): the pane headers, the file tabs and the panel tabs look the same (#1561)`, async ({
+      page,
+    }) => {
+      await page.addInitScript((theme) => localStorage.setItem('typedcode-theme', theme), theme);
+      await new EditorApp(page).openCasualFresh();
+      if ((await page.locator('#explorer').getAttribute('data-open')) !== 'true') {
+        await page.locator('#toggle-explorer-btn').click();
+      }
+      await showTerminal(page);
+      await openRunArgsDialog(page);
+      await page.locator('[data-dialog="run-args"] [data-action="add"]').click();
+      await page.locator('[data-dialog="run-args"] input').fill('1');
+      await page.locator('[data-dialog="run-args"] .btn-primary').click();
+      await page.locator('#toggle-log-btn').click();
+      // エクスプローラーとログ、引数の数
+      await expectSharedPanes(page, theme, { title: 2, tab: 1, panelTab: 1, badge: 1 });
+
+      await openAuthorFolder(page, 'panes', TWO_PROBLEMS);
+      await openFromExplorer(page, 'p1.md');
+      await page.keyboard.press('ControlOrMeta+j');
+      await expectSharedPanes(page, theme, { title: 1, tab: 1, panelTab: 1, badge: 1 });
+
+      const web = new VerifyWebApp(page);
+      await web.open('fast');
+      await web.load([writeFrozenProof('casual', test.info().outputPath('frozen'), 'v2_proof.json')]);
+      await web.readVerdict('v2_proof.json');
+      await expectSharedPanes(page, theme, { title: 1, tab: 1, panelTab: 1, badge: 0 });
     });
 
     test(`/author (${theme}): the workbench has the colors and the icons of VS Code and no color of its own`, async ({
