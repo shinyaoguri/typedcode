@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { CLANG_BUNDLE_URL, PYODIDE_CDN_URL, PYPI_ORIGINS } from '../../code-runtime/src/origins.js';
 import { TURNSTILE_ORIGIN } from '../../editor/src/config/deliveryHeaders.js';
-import { FONT_AWESOME_FONT, PYPI_PROBE_PACKAGE } from '../../editor/src/dev/sebProbeCore.js';
+import { CODICONS_FONT, PYPI_PROBE_PACKAGE } from '../../editor/src/dev/sebProbeCore.js';
 import { EditorApp, readProofEvents } from './helpers/app.js';
 import {
   FIRST_RUN_TIMEOUT_MS,
@@ -20,7 +20,7 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  *
  * - C・C++・Python の hello が動き、export した proof が verify-cli (fast) を通る。Python は `input()` も通す。WebKit でも
  *   Python が動くのは、runner が isolation を文書の値ではなく検査用の Worker 同士の受け渡しで確かめるから (#1050)
- * - editor が別 origin から読む部品 (Turnstile・clang・Pyodide の追加ライブラリ・PyPI) と、自分の配信物の Font Awesome (#1413) が
+ * - editor が別 origin から読む部品 (Turnstile・clang・Pyodide の追加ライブラリ・PyPI) と、自分の配信物の Codicons (#1413) が
  *   `require-corp` の文書で読める。
  *   `page.route` で差し替えた応答は CORS / CORP の検査に掛からないので、**本物の配信元に繋ぐ** (差し替えない)
  *
@@ -91,7 +91,7 @@ test('python: @nightly SEB 用の入口で hello と input() が実行され、e
   await expectExportPasses(app);
 });
 
-test('@nightly SEB 用の入口で、本物の Turnstile・clang・Pyodide の追加ライブラリ・PyPI と、自分の配信物の Font Awesome が読める (#1049 / #1413)', async ({
+test('@nightly SEB 用の入口で、本物の Turnstile・clang・Pyodide の追加ライブラリ・PyPI と、自分の配信物の Codicons が読める (#1049 / #1413)', async ({
   page,
 }) => {
   const app = await openSebEntry(page);
@@ -124,7 +124,7 @@ test('@nightly SEB 用の入口で、本物の Turnstile・clang・Pyodide の�
       };
     },
     {
-      font: FONT_AWESOME_FONT,
+      font: CODICONS_FONT,
       clang: CLANG_BUNDLE_URL,
       pyodidePackage: `${PYODIDE_CDN_URL}micropip-0.8.0-py3-none-any.whl`,
       pypiJson: `${pypi}/pypi/${PYPI_PROBE_PACKAGE}/json`,

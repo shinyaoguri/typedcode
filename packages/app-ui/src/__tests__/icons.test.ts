@@ -1,21 +1,16 @@
 // @vitest-environment happy-dom
-/** 共有する部品が出すアイコンの組 (#1446)。editor は Font Awesome のまま、作問画面と検証 Web は Codicons にする */
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-
-beforeEach(() => {
-  vi.resetModules();
-});
+/** 共有する部品が出すアイコン (#1446 / #1556) */
+import { afterEach, expect, it } from 'vitest';
+import { openAboutDialog } from '../aboutDialog.js';
+import { FileTree } from '../fileTree.js';
+import { showModal } from '../modal.js';
 
 afterEach(() => {
   document.body.innerHTML = '';
 });
 
 /** ダイアログ・About・ファイルの木を出し、部品が自分で選んだアイコンのクラスを並べる */
-async function drawnIcons(codicons: boolean): Promise<string[]> {
-  if (codicons) (await import('../icons.js')).useCodicons();
-  const { showModal } = await import('../modal.js');
-  const { openAboutDialog } = await import('../aboutDialog.js');
-  const { FileTree } = await import('../fileTree.js');
+function drawnIcons(): string[] {
   void showModal({ title: 'T', content: '' });
   openAboutDialog({
     appName: 'A',
@@ -35,20 +30,8 @@ async function drawnIcons(codicons: boolean): Promise<string[]> {
   return [...document.querySelectorAll('i')].map(({ className }) => className);
 }
 
-it('the shared parts draw Font Awesome icons unless the app asks for another set', async () => {
-  expect(await drawnIcons(false)).toEqual([
-    'fas fa-info-circle',
-    'fas fa-times',
-    'fab fa-github',
-    'fab fa-github',
-    'fas fa-scale-balanced',
-    'fas fa-chevron-down file-tree-chevron',
-    'fas fa-chevron-right file-tree-chevron',
-  ]);
-});
-
-it('the shared parts draw only codicons after the app chose them', async () => {
-  expect(await drawnIcons(true)).toEqual([
+it('the shared parts draw their own icons as codicons', () => {
+  expect(drawnIcons()).toEqual([
     'codicon codicon-info',
     'codicon codicon-close',
     'codicon codicon-github',
@@ -59,15 +42,8 @@ it('the shared parts draw only codicons after the app chose them', async () => {
   ]);
 });
 
-it('a dialog takes the icons of its caller as a bare Font Awesome name or as full classes', async () => {
-  const { showModal } = await import('../modal.js');
-  for (const icon of ['fa-pen', 'codicon codicon-edit']) {
-    void showModal({ title: 'T', content: '', icon, buttons: [{ text: 'OK', type: 'primary', icon }] });
-  }
-  expect([...document.querySelectorAll('i')].map(({ className }) => className)).toEqual([
-    'fas fa-pen',
-    'fas fa-pen',
-    'codicon codicon-edit',
-    'codicon codicon-edit',
-  ]);
+it('a dialog draws the icons of its caller as the classes it was given', () => {
+  const icon = 'codicon codicon-edit';
+  void showModal({ title: 'T', content: '', icon, buttons: [{ text: 'OK', type: 'primary', icon }] });
+  expect([...document.querySelectorAll('i')].map(({ className }) => className)).toEqual([icon, icon]);
 });

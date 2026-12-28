@@ -77,10 +77,10 @@ export async function showUnprovenContentDialog(
           <span class="unproven-summary">${escapeHtml(summary)}</span>
           <span class="unproven-actions">
             <button type="button" class="modal-btn modal-btn-cancel" data-action="show-diff">
-              <i class="fas fa-code-compare" aria-hidden="true"></i> ${t('unprovenContent.showDiff')}
+              <i class="codicon codicon-diff" aria-hidden="true"></i> ${t('unprovenContent.showDiff')}
             </button>
             <button type="button" class="modal-btn modal-btn-cancel" data-action="download">
-              <i class="fas fa-download" aria-hidden="true"></i> ${t('unprovenContent.download')}
+              <i class="codicon codicon-download" aria-hidden="true"></i> ${t('unprovenContent.download')}
             </button>
           </span>
         </li>
@@ -90,7 +90,7 @@ export async function showUnprovenContentDialog(
 
   const closed = showModal({
     title: t('unprovenContent.title'),
-    icon: 'fa-exclamation-triangle',
+    icon: 'codicon codicon-warning',
     variant: 'info',
     className: 'unproven-content-dialog',
     dialogName: 'unproven-content',

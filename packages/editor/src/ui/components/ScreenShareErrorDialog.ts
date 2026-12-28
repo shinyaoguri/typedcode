@@ -67,61 +67,61 @@ const ERROR_INFO_MAP: Record<ScreenShareErrorType, ErrorInfo> = {
     titleKey: 'errorNotAllowed',
     descKey: 'errorNotAllowedDesc',
     solutionKeys: ['solutionCheckPermissions', 'solutionRefresh'],
-    icon: 'fa-ban',
+    icon: 'codicon codicon-circle-slash',
   },
   NotSupportedError: {
     titleKey: 'errorNotSupported',
     descKey: 'errorNotSupportedDesc',
     solutionKeys: ['solutionUseChrome'],
-    icon: 'fa-browser',
+    icon: 'codicon codicon-browser',
   },
   NotReadableError: {
     titleKey: 'errorNotReadable',
     descKey: 'errorNotReadableDesc',
     solutionKeys: ['solutionRestartBrowser', 'solutionRefresh'],
-    icon: 'fa-desktop',
+    icon: 'codicon codicon-device-desktop',
   },
   OverconstrainedError: {
     titleKey: 'errorOverconstrained',
     descKey: 'errorOverconstrainedDesc',
     solutionKeys: ['solutionRefresh', 'solutionRestartBrowser'],
-    icon: 'fa-sliders-h',
+    icon: 'codicon codicon-settings',
   },
   AbortError: {
     titleKey: 'errorAborted',
     descKey: 'errorAbortedDesc',
     solutionKeys: ['solutionRefresh', 'solutionRestartBrowser'],
-    icon: 'fa-times-circle',
+    icon: 'codicon codicon-error',
   },
   SecurityError: {
     titleKey: 'errorSecurityError',
     descKey: 'errorSecurityErrorDesc',
     solutionKeys: ['solutionCheckHttps', 'solutionCheckPermissions'],
-    icon: 'fa-shield-alt',
+    icon: 'codicon codicon-shield',
   },
   OutOfMemoryError: {
     titleKey: 'errorOutOfMemory',
     descKey: 'errorOutOfMemoryDesc',
     solutionKeys: ['solutionCloseOtherTabs', 'solutionFreeMemory', 'solutionRestartBrowser'],
-    icon: 'fa-memory',
+    icon: 'codicon codicon-chip',
   },
   monitor_required: {
     titleKey: 'errorMonitorRequired',
     descKey: 'errorMonitorRequiredDesc',
     solutionKeys: ['solutionSelectMonitor'],
-    icon: 'fa-tv',
+    icon: 'codicon codicon-device-desktop',
   },
   storage_init_failed: {
     titleKey: 'errorStorageInitFailed',
     descKey: 'errorStorageInitFailedDesc',
     solutionKeys: ['solutionClearBrowserData', 'solutionRefresh'],
-    icon: 'fa-database',
+    icon: 'codicon codicon-database',
   },
   unknown: {
     titleKey: 'errorNotReadable',
     descKey: 'errorNotReadableDesc',
     solutionKeys: ['solutionRefresh', 'solutionRestartBrowser'],
-    icon: 'fa-exclamation-triangle',
+    icon: 'codicon codicon-warning',
   },
 };
 
@@ -227,7 +227,7 @@ export async function showScreenShareErrorDialog(
       <div class="solutions-section">
         <h4 aria-level="3">${solutionTitle}</h4>
         <ul class="solutions-list">
-          ${solutions.map((s) => `<li><i class="fas fa-check"></i> ${s}</li>`).join('')}
+          ${solutions.map((s) => `<li><i class="codicon codicon-check"></i> ${s}</li>`).join('')}
         </ul>
       </div>
   `;
@@ -258,7 +258,7 @@ export async function showScreenShareErrorDialog(
     buttons.push({
       text: t('common.retry') ?? 'Retry',
       type: 'primary' as const,
-      icon: 'fa-redo',
+      icon: 'codicon codicon-refresh',
       onClick: () => {
         shouldRetry = true;
         return true;

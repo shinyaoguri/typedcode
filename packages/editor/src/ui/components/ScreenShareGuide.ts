@@ -34,7 +34,7 @@ export class ScreenShareGuide {
           ${t('screenCapture.guideHint')}
         </div>
         <div class="screen-share-guide-arrow">
-          <i class="fa-solid fa-arrow-down"></i>
+          <i class="codicon codicon-arrow-down"></i>
         </div>
       </div>
     `;

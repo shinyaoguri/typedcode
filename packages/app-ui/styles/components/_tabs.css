@@ -96,7 +96,6 @@
 
 .editor-tab .tab-icon {
   margin-right: 5px;
-  font-size: 14px;
   color: #e8ab53;
   flex-shrink: 0;
   width: 16px;
@@ -216,7 +215,7 @@
 }
 
 .copy-code-btn.copied i::before {
-  content: "\f00c";
+  content: "\eab2"; /* check */
 }
 
 /* ========================================
@@ -250,7 +249,6 @@
 
 .editor-tab-ghost .tab-icon {
   margin-right: 5px;
-  font-size: 14px;
   color: #e8ab53;
   width: 16px;
   height: 16px;

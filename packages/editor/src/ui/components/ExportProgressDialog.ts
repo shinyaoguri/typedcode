@@ -45,7 +45,7 @@ export class ExportProgressDialog {
     this.overlay.innerHTML = `
       <div class="modal-dialog modal-info export-progress-modal">
         <div class="modal-header">
-          <i class="fas fa-file-export"></i>
+          <i class="codicon codicon-export"></i>
           <h3>${t('export.progressTitle')}</h3>
         </div>
         <div class="modal-body">
@@ -53,9 +53,9 @@ export class ExportProgressDialog {
           <div class="export-progress-steps">
             <div class="export-progress-step" id="export-step-verification" data-status="pending">
               <div class="step-indicator">
-                <i class="fas fa-circle-notch fa-spin step-icon-loading"></i>
-                <i class="fas fa-check step-icon-done"></i>
-                <i class="fas fa-circle step-icon-pending"></i>
+                <i class="codicon codicon-loading codicon-modifier-spin step-icon-loading"></i>
+                <i class="codicon codicon-check step-icon-done"></i>
+                <i class="codicon codicon-circle-large-outline step-icon-pending"></i>
               </div>
               <div class="step-content">
                 <span class="step-label">${t('export.phaseVerification')}</span>
@@ -63,9 +63,9 @@ export class ExportProgressDialog {
             </div>
             <div class="export-progress-step" id="export-step-preparing" data-status="pending">
               <div class="step-indicator">
-                <i class="fas fa-circle-notch fa-spin step-icon-loading"></i>
-                <i class="fas fa-check step-icon-done"></i>
-                <i class="fas fa-circle step-icon-pending"></i>
+                <i class="codicon codicon-loading codicon-modifier-spin step-icon-loading"></i>
+                <i class="codicon codicon-check step-icon-done"></i>
+                <i class="codicon codicon-circle-large-outline step-icon-pending"></i>
               </div>
               <div class="step-content">
                 <span class="step-label">${t('export.phasePreparing')}</span>
@@ -73,9 +73,9 @@ export class ExportProgressDialog {
             </div>
             <div class="export-progress-step" id="export-step-screenshots" data-status="pending">
               <div class="step-indicator">
-                <i class="fas fa-circle-notch fa-spin step-icon-loading"></i>
-                <i class="fas fa-check step-icon-done"></i>
-                <i class="fas fa-circle step-icon-pending"></i>
+                <i class="codicon codicon-loading codicon-modifier-spin step-icon-loading"></i>
+                <i class="codicon codicon-check step-icon-done"></i>
+                <i class="codicon codicon-circle-large-outline step-icon-pending"></i>
               </div>
               <div class="step-content">
                 <span class="step-label">${t('export.phaseScreenshots')}</span>
@@ -83,9 +83,9 @@ export class ExportProgressDialog {
             </div>
             <div class="export-progress-step" id="export-step-generating" data-status="pending">
               <div class="step-indicator">
-                <i class="fas fa-circle-notch fa-spin step-icon-loading"></i>
-                <i class="fas fa-check step-icon-done"></i>
-                <i class="fas fa-circle step-icon-pending"></i>
+                <i class="codicon codicon-loading codicon-modifier-spin step-icon-loading"></i>
+                <i class="codicon codicon-check step-icon-done"></i>
+                <i class="codicon codicon-circle-large-outline step-icon-pending"></i>
               </div>
               <div class="step-content">
                 <span class="step-label">${t('export.phaseGenerating')}</span>

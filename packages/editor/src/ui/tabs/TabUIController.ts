@@ -120,7 +120,7 @@ export class TabUIController {
     // 見える文字 (name + extension) と data-filename は同じ分け方から作る (#828)
     const parts = tabDisplayParts(tab);
 
-    // SVGアイコンがあればimgタグ、なければFont Awesomeのデフォルトアイコン
+    // SVGアイコンがあればimgタグ、なければ既定のアイコン
     const icon = languageIcon(tab.language, this.basePath);
     const iconHtml =
       'src' in icon
@@ -135,7 +135,7 @@ export class TabUIController {
       <span class="tab-filename">${escapeHtml(parts.name)}</span>
       <span class="tab-extension">${escapeHtml(parts.extension)}</span>
       ${verificationIndicator}
-      <button class="tab-close-btn" title="Close Tab"><i class="fas fa-times"></i></button>
+      <button class="tab-close-btn" title="Close Tab"><i class="codicon codicon-close"></i></button>
     `;
 
     // 閉じるボタン

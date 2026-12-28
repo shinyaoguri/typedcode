@@ -77,8 +77,8 @@ import { loadClassPackage, waitDialogOpen } from './helpers/scenario.js';
  * 配布物の作業スペースの深い URL (`/w/class/…`) で記録と TS の実行が動くこと (#646)、試験の作業スペースの URL
  * (`/w/exam/…`) で解錠のゲートまで起動すること (#889)。
  *
- * アイコン (#1413 / #1446): 3 つのアプリとも自分の origin の font で描き、CDN へ要求しないこと。editor は Font Awesome と、左端のバーの Codicons (#1551) (配信する CSS に
- * ライセンスのコメントが残る)、検証 Web と作問画面は Codicons で、Font Awesome を配らないこと。
+ * アイコン (#1413 / #1446): 3 つのアプリとも自分の origin の font で描き、CDN へ要求しないこと。どれも Codicons で、
+ * Font Awesome を配らないこと (editor は #1556 で替えた)。
  *
  * 配信中の版 (#1506): 3 つのアプリとも `/version.json` が、画面に埋め込んだ版とコミットを、別の origin から読めてキャッシュされない形で
  * 返すこと。開発者向けの状況ページ (`/status/`) は、開発版だけに渡す環境変数の無いこのビルドには含まれないこと。
@@ -384,8 +384,7 @@ for (const { app, dist, kept } of [
 }
 
 /**
- * アイコンは 3 つのアプリとも自分の配信物から読む (#1413)。editor は Font Awesome と Codicons (左端のバーとメニュー。#1551)、
- * 検証 Web と作問画面は Codicons (#1446)。
+ * アイコンは 3 つのアプリとも自分の配信物の Codicons で描く (#1413 / #1446 / #1556)。
  * CDN を止めるネットワークでアイコンだけのボタンが空にならないことと、画面を開いたことが CDN に伝わらないことの検査。font は使う
  * 文字が画面にあるときだけ読まれるので、`document.fonts` で loaded になれば、最初の画面のアイコンが自分の origin の font で描けている。
  * CSP の違反 0 件は afterEach が見る。
@@ -412,64 +411,34 @@ async function openAndWaitForIcons(page: Page, url: string, family: string, weig
   return requested.map((url) => new URL(url));
 }
 
-test('production build: editor のアイコンは自分の配信物の Font Awesome で描かれ、cdnjs へは要求しない (#1413)', async ({
-  page,
-}) => {
-  const urls = await openAndWaitForIcons(page, `${EDITOR_ORIGIN}/casual`, 'Font Awesome 6 Free', '900');
-  expect(urls.filter((url) => url.hostname === 'cdnjs.cloudflare.com').map(String)).toEqual([]);
-  const solidOrigins = urls.filter((url) => /fa-solid-900.*\.woff2$/.test(url.pathname)).map((url) => url.origin);
-  expect(solidOrigins, urls.join('\n')).toEqual([EDITOR_ORIGIN]);
-});
-
-test('production build: editor の左端のバーのアイコンは自分の配信物の Codicons で描かれる (#1551)', async ({
-  page,
-}) => {
-  const urls = await openAndWaitForIcons(page, `${EDITOR_ORIGIN}/casual`, 'codicon', 'normal');
-  const fonts = urls.filter((url) => /\/codicon[^/]*\.ttf$/.test(url.pathname));
-  expect([...new Set(fonts.map((url) => url.origin))], urls.join('\n')).toEqual([EDITOR_ORIGIN]);
-  await expect(page.locator('#toggle-explorer-btn i')).toHaveCSS('font-family', 'codicon');
-});
-
-test('production build: editor の配信する CSS に Font Awesome Free のライセンスのコメントが残る (#1413)', () => {
-  const styles = readdirSync(join(EDITOR_DIST, 'assets'))
-    .filter((name) => name.endsWith('.css'))
-    .map((name) => ({ name, css: readFileSync(join(EDITOR_DIST, 'assets', name), 'utf8') }))
-    .filter(({ css }) => /@font-face\s*\{[^}]*Font Awesome/.test(css));
-  expect(styles.length, 'Font Awesome の font を宣言する CSS が dist に無い').toBeGreaterThan(0);
-  for (const { name, css } of styles) {
-    const license = (css.match(/\/\*![\s\S]*?\*\//g) ?? []).find((text) => text.includes('Font Awesome Free'));
-    expect(license, name).toContain('https://fontawesome.com/license/free');
-    expect(license, name).toContain('Copyright');
-  }
-});
-
-for (const { app, origin, dist } of [
-  { app: 'verify', origin: VERIFY_ORIGIN, dist: VERIFY_DIST },
-  { app: 'author', origin: AUTHOR_ORIGIN, dist: AUTHOR_DIST },
+for (const { app, origin, dist, path } of [
+  { app: 'editor', origin: EDITOR_ORIGIN, dist: EDITOR_DIST, path: '/casual' },
+  { app: 'verify', origin: VERIFY_ORIGIN, dist: VERIFY_DIST, path: '/' },
+  { app: 'author', origin: AUTHOR_ORIGIN, dist: AUTHOR_DIST, path: '/' },
 ]) {
-  test(`production build: ${app} のアイコンは自分の配信物の Codicons で描かれ、Font Awesome は読まない (#1446)`, async ({
+  test(`production build: ${app} のアイコンは自分の配信物の Codicons で描かれ、Font Awesome は読まない (#1446 / #1556)`, async ({
     page,
   }) => {
-    const urls = await openAndWaitForIcons(page, `${origin}/`, 'codicon', 'normal');
+    const urls = await openAndWaitForIcons(page, `${origin}${path}`, 'codicon', 'normal');
     const fonts = urls.filter((url) => /\/codicon[^/]*\.ttf$/.test(url.pathname));
     expect([...new Set(fonts.map((url) => url.origin))], urls.join('\n')).toEqual([origin]);
     const fontAwesome = /font-?awesome|\/fa-(?:solid|regular|brands)|cdnjs\.cloudflare\.com/i;
     expect(urls.map(String).filter((url) => fontAwesome.test(url))).toEqual([]);
   });
 
-  test(`production build: ${app} の配信物に Font Awesome の CSS と font が入らない (#1446)`, () => {
-    const contents = (root: string) => {
+  test(`production build: ${app} の配信物に Font Awesome の CSS と font が入らない (#1446 / #1556)`, () => {
+    const contents = (root: string, mark: RegExp) => {
       const names = readdirSync(root, { recursive: true, encoding: 'utf8' });
       return names
         .filter((name) => /\.(?:css|txt)$/.test(name))
         .map((name) => readFileSync(join(root, name), 'utf8'))
         .concat(names)
-        .filter((text) => /font ?-?awesome|(?:^|\/)fa-(?:solid|regular|brands)-/i.test(text))
+        .filter((text) => mark.test(text))
         .map((text) => text.slice(0, 80));
     };
-    // 目印が今も当たることを、使っている editor の配信物で確かめる
-    expect(contents(EDITOR_DIST).length).toBeGreaterThan(1);
-    expect(contents(dist)).toEqual([]);
+    // 見るファイルが実際にあること (置き場が変わって空振りしていないこと) を、使っている Codicons で確かめる
+    expect(contents(dist, /codicon/i).length).toBeGreaterThan(1);
+    expect(contents(dist, /font ?-?awesome|(?:^|\/)fa-(?:solid|regular|brands)-/i)).toEqual([]);
   });
 }
 
@@ -499,8 +468,8 @@ for (const { app, url, openMenu, listed, notListed } of [
     app: 'editor',
     url: '/casual',
     openMenu: openAbout,
-    listed: { ...CODE_RUNNING_APP_LICENSES, ...CODICONS, '@fortawesome/fontawesome-free': 'SIL OPEN FONT LICENSE' },
-    notListed: ['chart.js', 'vite', 'vitest'],
+    listed: { ...CODE_RUNNING_APP_LICENSES, ...CODICONS },
+    notListed: ['chart.js', 'vite', 'vitest', '@fortawesome/fontawesome-free'],
   },
   {
     app: 'verify',

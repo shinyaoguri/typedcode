@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileTree, type FileTreeNode } from '../fileTree.js';
 
-const icon = { className: 'fas fa-file' };
+const icon = { className: 'codicon codicon-file' };
 const file = (id: string, extra: Partial<FileTreeNode> = {}): FileTreeNode => ({ id, label: id, icon, ...extra });
 const folder = (id: string, children: FileTreeNode[]): FileTreeNode => ({ id, label: id, icon, children });
 
@@ -168,7 +168,7 @@ describe('FileTree', () => {
   });
 
   describe('with action buttons and descriptions', () => {
-    const remove = { id: 'remove', label: 'Remove', icon: 'fas fa-times' };
+    const remove = { id: 'remove', label: 'Remove', icon: 'codicon codicon-close' };
     const input = (id: string) => file(id, { description: '3 B', actions: [remove] });
     const onAction = vi.fn<(id: string, action: string) => void>();
     const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('[data-action="remove"]')];

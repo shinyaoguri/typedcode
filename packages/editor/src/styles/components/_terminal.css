@@ -97,10 +97,6 @@
   color: var(--text-primary);
 }
 
-.terminal-tab i {
-  font-size: 12px;
-}
-
 .terminal-controls {
   display: flex;
   gap: 4px;

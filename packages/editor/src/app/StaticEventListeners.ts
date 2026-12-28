@@ -48,7 +48,7 @@ export function setupStaticEventListeners(ctx: AppContext): void {
     overlay.className = 'template-drop-overlay';
     overlay.innerHTML = `
       <div class="template-drop-content">
-        <i class="fas fa-file-import"></i>
+        <i class="codicon codicon-go-to-file"></i>
         <h3>${t('template.dropTitle') ?? 'テンプレートをドロップ'}</h3>
         <p>${t('template.dropHint') ?? 'YAMLファイルをここにドロップして読み込み'}</p>
       </div>

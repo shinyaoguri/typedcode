@@ -19,7 +19,7 @@ import { PYPI_PROBE_PACKAGE } from '../../editor/src/dev/sebProbeCore.js';
  * ハッシュの定義そのものとサイトキーの分類は editor のユニット `dev/__tests__/sebProbeCore.test.ts` が固定する。
  *
  * 部品と Turnstile の節 (#1046) は、外部の配信元に繋がない: 別 origin の部品と Turnstile の api.js を `page.route` で
- * 差し替え、それ以外の localhost でない要求は止めて数える (0 件であることを見る)。Font Awesome は自分の配信物なので
+ * 差し替え、それ以外の localhost でない要求は止めて数える (0 件であることを見る)。Codicons は自分の配信物なので
  * 差し替えず、dev サーバが配る CSS と font で確かめる (#1413)。確かめるのは配線
  * (要求が出て、結果が `[data-probe-part]` と Turnstile の節と送信する JSON に出て、token の文字列がどこにも出ない) と、
  * `?coep=require-corp` の文書でも節が動くこと。差し替えた応答には本物の配信元と同じく CORS と CORP を付けるが、
@@ -74,7 +74,7 @@ async function stubExternalParts(page: Page): Promise<string[]> {
   return escaped;
 }
 
-const PARTS = ['fontAwesome', 'clang', 'pyodide', 'pypi'] as const;
+const PARTS = ['codicons', 'clang', 'pyodide', 'pypi'] as const;
 const TEST_SITE_KEY = '1x00000000000000000000AA';
 
 const CONFIG_KEY = 'ab'.repeat(32);

@@ -37,11 +37,11 @@ export class WelcomeScreen {
         <div class="welcome-actions">
           <h2>${t('welcome.startSection')}</h2>
           <button class="welcome-action" id="welcome-new-file">
-            <i class="fas fa-file-circle-plus"></i>
+            <i class="codicon codicon-new-file"></i>
             <span>${t('welcome.newFile')}</span>
           </button>
           <button class="welcome-action" id="welcome-import-template">
-            <i class="fas fa-file-import"></i>
+            <i class="codicon codicon-go-to-file"></i>
             <span>${t('welcome.importTemplate')}</span>
           </button>
         </div>

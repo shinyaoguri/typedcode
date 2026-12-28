@@ -5,12 +5,12 @@
  * 各節は `[data-probe-section]` の `data-probe-status` (pending / running / ok / error / skipped) で状態を出し、
  * ハッシュの照合の行は `[data-probe-hash]` の `data-probe-status` (match / mismatch / no-value) で結果を出す
  * (照合の節は、照合に使った `location.href` を `data-probe-url` に、ブラウザ機能の節は文書の COEP を `data-probe-coep` に出す)。
- * 部品 (別 origin の部品と、自分の配信物の Font Awesome・Pyodide) の行は `[data-probe-part]` の `data-probe-status` (ok / error) で、Turnstile の節はサイトキーの分類を
+ * 部品 (別 origin の部品と、自分の配信物の Codicons・Pyodide) の行は `[data-probe-part]` の `data-probe-status` (ok / error) で、Turnstile の節はサイトキーの分類を
  * `data-probe-site-key-kind` に出す (#1046)
  * (docs/state-contract.md の「SEB 調査ページ」)。固定文言は日本語だけで、i18n は通さない (dev 専用)。
  */
 
-import fontAwesomeCssUrl from '@typedcode/app-ui/styles/icons/_font-awesome.css?url';
+import codiconsCssUrl from '@typedcode/app-ui/styles/icons/_codicons.css?url';
 import { pyodideDir } from '@typedcode/code-runtime/delivery-paths';
 import { CLANG_BUNDLE_URL, PYODIDE_VERSION, PYPI_ORIGINS } from '@typedcode/code-runtime/origins';
 import { TURNSTILE_ORIGIN } from '../config/deliveryHeaders.js';
@@ -24,7 +24,7 @@ import {
   compareSebHash,
   classifyTurnstileSiteKey,
   detectSebUserAgent,
-  FONT_AWESOME_FONT,
+  CODICONS_FONT,
   type HashComparison,
   initialTurnstileProbe,
   nonceOf,
@@ -437,7 +437,7 @@ function reloadWithNonce(): void {
   location.assign(withNonce(location.href, randomNonceHex()));
 }
 
-// --- 6. 部品 (別 origin の部品と、自分の配信物の Font Awesome・Pyodide。#1046) ---
+// --- 6. 部品 (別 origin の部品と、自分の配信物の Codicons・Pyodide。#1046) ---
 
 /** 部品の CSS・JS・fetch を待つ上限 */
 const EXTERNAL_LOAD_TIMEOUT_MS = 15000;
@@ -451,7 +451,7 @@ const PYODIDE_SCRIPT_URL = `${PYODIDE_INDEX_URL}pyodide.js`;
 const PYPI_JSON_URL = `${PYPI_ORIGINS[0]}/pypi/${PYPI_PROBE_PACKAGE}/json`;
 
 const PART_LABELS: Record<PartId, string> = {
-  fontAwesome: `Font Awesome (自分の配信物の CSS と font。${fontAwesomeCssUrl})`,
+  codicons: `Codicons (自分の配信物の CSS と font。${codiconsCssUrl})`,
   clang: `clang の bundle (HEAD。${CLANG_BUNDLE_URL})`,
   pyodide: `Pyodide の JS (${PYODIDE_SCRIPT_URL})`,
   pypi: `PyPI の JSON (${PYPI_JSON_URL})`,
@@ -502,19 +502,19 @@ function renderParts(running: boolean): void {
   });
 }
 
-/** editor の `main.css` が読むのと同じアイコンの CSS (自分の配信物。#1413) を入れ、Font Awesome の solid の font が読めるかを見る */
-async function checkFontAwesome(): Promise<PartCheck> {
-  document.getElementById('probe-fa-css')?.remove();
+/** editor の `main.css` が読むのと同じアイコンの CSS (自分の配信物。#1413) を入れ、その font が読めるかを見る */
+async function checkCodicons(): Promise<PartCheck> {
+  document.getElementById('probe-codicons-css')?.remove();
   const link = document.createElement('link');
-  link.id = 'probe-fa-css';
+  link.id = 'probe-codicons-css';
   link.rel = 'stylesheet';
-  link.href = fontAwesomeCssUrl;
-  const loaded = waitForElementLoad(link, 'Font Awesome の CSS');
+  link.href = codiconsCssUrl;
+  const loaded = waitForElementLoad(link, 'Codicons の CSS');
   document.head.append(link);
   await loaded;
   // check() は合う font face が 1 つも無いときも true を返すので、load() が返した face の数も見る
-  const faces = await rejectAfter(document.fonts.load(FONT_AWESOME_FONT), EXTERNAL_LOAD_TIMEOUT_MS, 'font');
-  const checked = document.fonts.check(FONT_AWESOME_FONT);
+  const faces = await rejectAfter(document.fonts.load(CODICONS_FONT), EXTERNAL_LOAD_TIMEOUT_MS, 'font');
+  const checked = document.fonts.check(CODICONS_FONT);
   return { ok: faces.length > 0 && checked, detail: `CSS: 読めた / font face: ${faces.length} 個 / check: ${checked}` };
 }
 
@@ -589,7 +589,7 @@ async function checkPython(): Promise<PartCheck> {
 }
 
 const PART_CHECKS: [Exclude<PartId, 'python'>, () => Promise<PartCheck>][] = [
-  ['fontAwesome', checkFontAwesome],
+  ['codicons', checkCodicons],
   ['clang', checkClang],
   ['pyodide', checkPyodide],
   ['pypi', checkPypi],

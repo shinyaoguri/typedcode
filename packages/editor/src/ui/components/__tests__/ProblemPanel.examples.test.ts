@@ -93,7 +93,7 @@ describe('ProblemPanel.setProblem examples', () => {
     mountPanel().setProblem('# 問題', [
       { name: '<img src=x onerror=alert(1)>', stdin: '<b>1</b>\n', stdout: '<i>2</i>' },
     ]);
-    expect(section()!.querySelector('img, b, i:not(.fas)')).toBeNull();
+    expect(section()!.querySelector('img, b, i:not(.codicon)')).toBeNull();
     expect(section()!.querySelector('pre[data-role="stdin"]')!.textContent).toBe('<b>1</b>');
   });
 

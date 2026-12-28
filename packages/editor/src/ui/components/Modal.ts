@@ -52,7 +52,7 @@ export function showCountdownDialog(options: CountdownDialogOptions): Promise<bo
     message,
     seconds,
     continueButtonText,
-    icon = 'fa-clock',
+    icon = 'codicon codicon-watch',
     dialogId = 'countdown-dialog-overlay',
     countdownLabel = '',
     dialogName,
@@ -80,7 +80,7 @@ export function showCountdownDialog(options: CountdownDialogOptions): Promise<bo
     overlay.innerHTML = `
       <div class="modal-dialog modal-info countdown-dialog">
         <div class="modal-header">
-          <i class="fas ${icon}" aria-hidden="true"></i>
+          <i class="${icon}" aria-hidden="true"></i>
           <h3>${title}</h3>
         </div>
         <div class="modal-body">
@@ -92,7 +92,7 @@ export function showCountdownDialog(options: CountdownDialogOptions): Promise<bo
         </div>
         <div class="modal-footer">
           <button class="modal-btn modal-btn-primary countdown-continue-btn">
-            <i class="fas fa-play"></i>
+            <i class="codicon codicon-play"></i>
             ${continueButtonText}
           </button>
         </div>
@@ -170,7 +170,7 @@ export interface LockOverlayOptions {
   hint?: string;
   /** Button text */
   buttonText: string;
-  /** Icon class (without fa- prefix) */
+  /** Icon: full classes (such as `codicon codicon-debug-pause`) */
   icon?: string;
   /** Callback when button is clicked */
   // biome-ignore lint/suspicious/noConfusingVoidType: コールバックの戻り値として「何も返さない関数」(`() => void`) も受けるため。undefined に置き換えると、呼び出し側の `() => void` 型のハンドラを渡せなくなる
@@ -201,7 +201,7 @@ export function showLockOverlay(options: LockOverlayOptions): { hide: () => void
     description,
     hint,
     buttonText,
-    icon = 'pause-circle',
+    icon = 'codicon codicon-debug-pause',
     onResume,
     className = 'lock-overlay',
     secondaryButtonText,
@@ -223,7 +223,7 @@ export function showLockOverlay(options: LockOverlayOptions): { hide: () => void
   // Build buttons HTML
   let buttonsHtml = `
     <button class="btn btn-primary ${contentClass}-btn">
-      <i class="fas fa-play"></i>
+      <i class="codicon codicon-play"></i>
       ${buttonText}
     </button>
   `;
@@ -231,7 +231,7 @@ export function showLockOverlay(options: LockOverlayOptions): { hide: () => void
   if (secondaryButtonText && onSecondaryAction) {
     buttonsHtml += `
       <button class="btn btn-secondary ${contentClass}-btn-secondary">
-        <i class="fas fa-eye-slash"></i>
+        <i class="codicon codicon-eye-closed"></i>
         ${secondaryButtonText}
       </button>
     `;
@@ -239,7 +239,7 @@ export function showLockOverlay(options: LockOverlayOptions): { hide: () => void
 
   overlay.innerHTML = `
     <div class="${contentClass}">
-      <i class="fas fa-${icon} fa-4x" aria-hidden="true"></i>
+      <i class="${icon}" aria-hidden="true"></i>
       <h2>${title}</h2>
       <p>${description}</p>
       ${hint ? `<p class="${contentClass}-hint">${hint}</p>` : ''}

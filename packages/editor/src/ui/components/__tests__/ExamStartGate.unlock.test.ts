@@ -98,7 +98,7 @@ function enterCode(code: string): void {
 async function settleUnlock(): Promise<void> {
   await vi.waitFor(() => {
     expect(startBtn().disabled).toBe(false);
-    expect(startBtn().innerHTML).not.toContain('fa-spinner');
+    expect(startBtn().innerHTML).not.toContain('codicon-loading');
   }, WAIT);
 }
 

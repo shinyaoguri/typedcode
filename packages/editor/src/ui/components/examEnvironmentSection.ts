@@ -17,9 +17,9 @@ type ExamEnvironmentState = 'idle' | 'checking' | 'none' | 'found' | 'cleared';
 const MIN_CHECKING_MS = 300;
 
 const ICONS: Record<ExamEnvironmentFinding, string> = {
-  'seb-outside': 'fa-triangle-exclamation',
-  'not-checked': 'fa-circle-question',
-  'automation-signs': 'fa-circle-info',
+  'seb-outside': 'codicon codicon-warning',
+  'not-checked': 'codicon codicon-question',
+  'automation-signs': 'codicon codicon-info',
 };
 
 /** 読み上げの領域は、中身を入れる前から DOM に置いておく (後から足すと読み上げられない) */
@@ -116,7 +116,7 @@ const line = (text: string): string => `<p>${escapeHtml(text)}</p>`;
 
 const findingLine = (finding: ExamEnvironmentFinding, text: string): string => `
   <p class="exam-gate-finding" data-finding="${finding}">
-    <i class="fas ${ICONS[finding]}" aria-hidden="true"></i><span>${escapeHtml(text)}</span>
+    <i class="${ICONS[finding]}" aria-hidden="true"></i><span>${escapeHtml(text)}</span>
   </p>`;
 
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));

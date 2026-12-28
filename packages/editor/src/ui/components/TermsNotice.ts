@@ -50,7 +50,7 @@ export function showTermsNotice(options: TermsNoticeOptions): TermsNoticeHandle 
   banner.setAttribute('role', 'status');
   banner.innerHTML = `
     <div class="terms-notice-content">
-      <i class="fas fa-file-contract" aria-hidden="true"></i>
+      <i class="codicon codicon-law" aria-hidden="true"></i>
       <span class="terms-notice-texts">
         <span class="terms-notice-text">${escapeHtml(t('termsNotice.text'))}</span>
         <span class="terms-notice-scope" data-note="scope">${escapeHtml(t('scopeNote.text'))}</span>

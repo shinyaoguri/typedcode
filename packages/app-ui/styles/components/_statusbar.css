@@ -29,10 +29,6 @@
   cursor: default;
 }
 
-.statusbar .status-remote > i {
-  font-size: 11px;
-}
-
 .statusbar .status-item {
   padding: 0 10px;
   display: flex;
@@ -54,10 +50,6 @@
 
 .statusbar .status-item.disabled:hover {
   background: transparent;
-}
-
-.statusbar .status-item > i {
-  font-size: 11px;
 }
 
 /* Proof progress ring */
@@ -101,12 +93,12 @@
 }
 
 .proof-progress-ring i {
-  font-size: 9px;
   z-index: 1;
   transition: opacity 0.2s ease;
 }
 
 .proof-progress-ring.processing i {
+  --codicon-size: 10px; /* 進み具合の輪の内側に収める */
   opacity: 0.6;
 }
 

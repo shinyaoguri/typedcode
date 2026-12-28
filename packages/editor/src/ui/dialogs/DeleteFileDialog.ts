@@ -16,7 +16,7 @@ export async function confirmDeleteFile(filename: string): Promise<boolean> {
   let confirmed = false;
   await showModal({
     title: t('deleteFileDialog.title'),
-    icon: 'fa-triangle-exclamation',
+    icon: 'codicon codicon-warning',
     variant: 'danger',
     dialogName: 'delete-file',
     closeOnOverlayClick: true,
@@ -29,7 +29,7 @@ export async function confirmDeleteFile(filename: string): Promise<boolean> {
       {
         text: t('deleteFileDialog.confirm'),
         type: 'danger',
-        icon: 'fa-trash',
+        icon: 'codicon codicon-trash',
         action: 'delete',
         onClick: () => {
           confirmed = true;

@@ -31,7 +31,7 @@ export function showInstanceConflictOverlay(actions: InstanceConflictActions): v
     description: t('instanceConflict.description'),
     hint: t('instanceConflict.hint'),
     buttonText: t('instanceConflict.rescue'),
-    icon: 'window-restore',
+    icon: 'codicon codicon-multiple-windows',
     className: 'instance-conflict-overlay',
     dialogName: 'instance-conflict',
     // false を返して画面を閉じない (救出の後も記録は止まったまま)
@@ -53,11 +53,11 @@ export function showInstanceConflictOverlay(actions: InstanceConflictActions): v
   if (rescueBtn) {
     rescueBtn.dataset.action = 'rescue';
     const icon = rescueBtn.querySelector('i');
-    if (icon) icon.className = 'fas fa-life-ring';
+    if (icon) icon.className = 'codicon codicon-save-as';
   }
   if (closeBtn) {
     closeBtn.dataset.action = 'close';
     const icon = closeBtn.querySelector('i');
-    if (icon) icon.className = 'fas fa-times';
+    if (icon) icon.className = 'codicon codicon-close';
   }
 }

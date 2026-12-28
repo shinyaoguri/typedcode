@@ -96,7 +96,7 @@ export class TemplateImportDialog {
             ? `
           <div style="background: var(--vscode-inputValidation-warningBackground, #352a05); border: 1px solid var(--vscode-inputValidation-warningBorder, #9d8c00); padding: 10px; border-radius: 4px; margin-bottom: 16px;">
             <p style="margin: 0; color: var(--vscode-inputValidation-warningForeground, #cca700);">
-              <i class="fas fa-exclamation-triangle" style="margin-right: 8px;"></i>
+              <i class="codicon codicon-warning" style="margin-right: 8px;"></i>
               ${t('template.warningExistingTabs')}
             </p>
           </div>

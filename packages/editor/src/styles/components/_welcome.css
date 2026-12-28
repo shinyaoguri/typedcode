@@ -84,10 +84,7 @@
 }
 
 .welcome-action i {
-  width: 24px;
   margin-right: 12px;
-  font-size: 16px;
-  text-align: center;
 }
 
 /* 開いているタブが無く、ファイルは残っているとき (#1311) */
@@ -105,7 +102,7 @@
 }
 
 #no-open-file i {
-  font-size: 40px;
+  --codicon-size: 40px;
 }
 
 #no-open-file h2 {

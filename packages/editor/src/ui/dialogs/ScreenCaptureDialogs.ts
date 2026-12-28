@@ -30,7 +30,7 @@ export async function showScreenShareChoiceDialog(): Promise<ScreenShareChoice> 
 
     dialog.innerHTML = `
       <div class="modal-header">
-        <i class="fas fa-desktop"></i>
+        <i class="codicon codicon-device-desktop"></i>
         <h3>${t('screenCapture.choiceTitle') ?? 'Screen Sharing Settings'}</h3>
       </div>
       <div class="modal-body">
@@ -38,7 +38,7 @@ export async function showScreenShareChoiceDialog(): Promise<ScreenShareChoice> 
         <div class="choice-options">
           <button class="choice-option choice-option-primary" data-choice="share">
             <div class="choice-icon">
-              <i class="fas fa-desktop"></i>
+              <i class="codicon codicon-device-desktop"></i>
             </div>
             <div class="choice-content">
               <span class="choice-title">${t('screenCapture.startScreenShare') ?? 'Start Screen Sharing'}</span>
@@ -47,7 +47,7 @@ export async function showScreenShareChoiceDialog(): Promise<ScreenShareChoice> 
           </button>
           <button class="choice-option choice-option-secondary" data-choice="optOut">
             <div class="choice-icon">
-              <i class="fas fa-eye-slash"></i>
+              <i class="codicon codicon-eye-closed"></i>
             </div>
             <div class="choice-content">
               <span class="choice-title">${t('screenCapture.useWithoutScreenShare') ?? 'Use Without Screen Sharing'}</span>
@@ -103,15 +103,15 @@ export async function showScreenShareOptOutConfirmDialog(): Promise<boolean> {
 
     dialog.innerHTML = `
       <div class="modal-header">
-        <i class="fas fa-exclamation-triangle"></i>
+        <i class="codicon codicon-warning"></i>
         <h3>${t('screenCapture.optOutConfirmTitle') ?? 'Continue Without Screen Sharing'}</h3>
       </div>
       <div class="modal-body">
         <p>${t('screenCapture.optOutConfirmDescription') ?? 'Using without screen sharing means:'}</p>
         <ul class="optout-warnings">
-          <li><i class="fas fa-exclamation-circle"></i> ${t('screenCapture.optOutWarning1') ?? 'Proof trust level will be reduced'}</li>
-          <li><i class="fas fa-link"></i> ${t('screenCapture.optOutWarning2') ?? 'The opt-out will be recorded in the hash chain'}</li>
-          <li><i class="fas fa-check-circle"></i> ${t('screenCapture.optOutWarning3') ?? 'You can enable screen sharing later'}</li>
+          <li><i class="codicon codicon-warning"></i> ${t('screenCapture.optOutWarning1') ?? 'Proof trust level will be reduced'}</li>
+          <li><i class="codicon codicon-link"></i> ${t('screenCapture.optOutWarning2') ?? 'The opt-out will be recorded in the hash chain'}</li>
+          <li><i class="codicon codicon-pass"></i> ${t('screenCapture.optOutWarning3') ?? 'You can enable screen sharing later'}</li>
         </ul>
       </div>
       <div class="modal-footer">
@@ -166,10 +166,10 @@ export function showScreenShareOptOutBanner(onEnableScreenShare: () => Promise<b
 
   banner.innerHTML = `
     <div class="banner-content">
-      <i class="fas fa-exclamation-triangle"></i>
+      <i class="codicon codicon-warning"></i>
       <span class="banner-text" id="screen-share-opt-out-banner-text">${t('screenCapture.optedOutBanner') ?? 'Running without screen sharing'}</span>
       <button class="banner-btn" type="button">
-        <i class="fas fa-desktop"></i>
+        <i class="codicon codicon-device-desktop"></i>
         ${t('screenCapture.enableScreenShare') ?? 'Enable Screen Sharing'}
       </button>
     </div>
@@ -291,7 +291,7 @@ export function showScreenCaptureLockOverlay(
     title: t('screenCapture.lockTitle') ?? '画面共有が停止されました',
     description: t('screenCapture.lockDescription') ?? 'TypedCodeを使用するには画面全体の共有が必要です。',
     buttonText: t('screenCapture.resumeButton') ?? '画面共有を再開',
-    icon: 'desktop',
+    icon: 'codicon codicon-device-desktop',
     className: 'screen-capture-lock-overlay',
     dialogName: 'screen-capture-lock',
     onResume: async () => {

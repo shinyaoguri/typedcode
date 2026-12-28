@@ -59,9 +59,9 @@ const PHASE_OF_STAGE: Record<Exclude<InitializationProgress['stage'], 'ready'>, 
 const STEP_PHASES: readonly ClangLoadingPhase[] = ['downloading', 'loading', 'checking'];
 
 const STEP_ICONS = {
-  done: 'fas fa-circle-check',
-  active: 'fas fa-circle-dot',
-  pending: 'far fa-circle',
+  done: 'codicon codicon-pass',
+  active: 'codicon codicon-record',
+  pending: 'codicon codicon-circle-large-outline',
 } as const;
 
 const FAILURE_KEYS: Record<ClangFetchFailure['kind'], string> = {

@@ -82,10 +82,6 @@
   letter-spacing: 0.5px;
 }
 
-.log-viewer-header h2 i {
-  font-size: 12px;
-}
-
 .log-controls {
   display: flex;
   gap: 4px;

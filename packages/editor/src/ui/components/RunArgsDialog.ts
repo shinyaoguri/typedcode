@@ -49,7 +49,7 @@ export async function showRunArgsDialog(deps: RunArgsDialogDeps): Promise<void> 
 
   const closed = showModal({
     title: t('runArgs.dialogTitle'),
-    icon: 'fa-list-ul',
+    icon: 'codicon codicon-symbol-parameter',
     variant: 'info',
     className: 'run-args-dialog',
     dialogName: 'run-args',
@@ -63,7 +63,7 @@ export async function showRunArgsDialog(deps: RunArgsDialogDeps): Promise<void> 
       <ol class="run-args-list" data-role="list"></ol>
       <p class="run-args-empty" data-role="empty">${escapeHtml(t('runArgs.empty'))}</p>
       <button type="button" class="modal-btn modal-btn-cancel run-args-add" data-action="add">
-        <i class="fas fa-plus" aria-hidden="true"></i> ${escapeHtml(t('runArgs.add'))}
+        <i class="codicon codicon-add" aria-hidden="true"></i> ${escapeHtml(t('runArgs.add'))}
       </button>
       <p class="run-args-error" data-role="error" role="alert" hidden></p>
     `,
@@ -135,7 +135,7 @@ function addRow(overlay: HTMLElement, value: string): HTMLInputElement {
   remove.type = 'button';
   remove.className = 'terminal-control-btn run-args-remove';
   remove.dataset.action = 'remove';
-  remove.innerHTML = '<i class="fas fa-times" aria-hidden="true"></i>';
+  remove.innerHTML = '<i class="codicon codicon-close" aria-hidden="true"></i>';
   remove.addEventListener('click', () => {
     const next = row.nextElementSibling ?? row.previousElementSibling;
     row.remove();

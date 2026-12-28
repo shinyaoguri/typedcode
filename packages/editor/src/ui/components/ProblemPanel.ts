@@ -192,7 +192,7 @@ export class ProblemPanel {
     button.className = 'problem-example-copy';
     button.dataset.action = 'copy-stdin';
     const icon = document.createElement('i');
-    icon.className = 'fas fa-copy';
+    icon.className = 'codicon codicon-copy';
     const label = document.createElement('span');
     label.textContent = t('problemExamples.copy');
     button.append(icon, ' ', label);

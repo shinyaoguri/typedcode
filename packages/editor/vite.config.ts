@@ -22,7 +22,7 @@ import { sebProbeCoepOverride } from './src/dev/sebProbeCore.js';
 // パッケージ名ではなく相対パスで読む (設定ファイルの読み込みで外部の依存として扱われ、TypeScript のまま Node に渡るのを避ける)
 import { codeRuntimeViteConfig } from '../code-runtime/vite.ts';
 // アイコンの CSS のライセンスのコメントを残す補助と、外部のソフトウェアのライセンスの一覧を出す補助 (app-ui)。code-runtime と同じ理由で相対パスで読む
-import { fontAwesomeLicense, thirdPartyLicenses } from '../app-ui/vite.ts';
+import { thirdPartyLicenses } from '../app-ui/vite.ts';
 
 // ビルド情報を取得。版はビルドに渡したタグ名 (TYPEDCODE_VERSION) から決め、リポジトリのファイルからは読まない。
 // 渡されなければ dev+<コミット>、形に合わない値ならビルドを止める (#842 / ADR-0055)
@@ -178,7 +178,6 @@ export default defineConfig({
       buildInfo,
       apiOrigin: (mode) => apiOriginOf(loadEnv(mode, import.meta.dirname, 'VITE_').VITE_API_URL),
     }),
-    fontAwesomeLicense(),
     ...licenses.plugins,
     // vite-plugin-top-level-await は使わない (#255)。このプラグインは
     // チャンクの全エクスポートを先頭の let へ巻き上げて本体を async IIFE で包むため、
