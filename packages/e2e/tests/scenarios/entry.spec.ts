@@ -10,7 +10,7 @@ import { waitDialogClosed, waitDialogOpen } from '../helpers/scenario.js';
  *   証明しないことの注記 (`[data-note="scope"]`。#240) を添える。閉じたら同意として
  *   開いている全タブに termsAccepted を記録し、後から作るタブには #405 の流し直しで載る (どのタブもちょうど 1 件)
  * - `/class` `/assignment` `/exam` の直リンクはそれぞれの最初の画面 (`data-dialog`) になる
- * - titlebar のモード表示 (`.mode-badge[data-mode]`) は表示だけで、押しても別モードへ移るメニューは開かない
+ * - titlebar のモードの札 (`.mode-badge[data-mode]`) は試験だけに出る (#1548)。表示だけで、押すものは入っていない
  *
  * 判定は `html[data-app-state]` / `html[data-mode]` / `data-dialog` / `data-banner` / proof のイベント列と
  * verify-cli の結論だけを読む (翻訳テキストは読まない)。
@@ -172,6 +172,14 @@ for (const mode of ['class', 'assignment', 'exam'] as const) {
     await app.openModeFresh(mode, { waitReady: false });
     await expect(page.locator('html')).toHaveAttribute('data-mode', mode);
     await waitDialogOpen(app, FIRST_SCREEN[mode]);
+    // モードの札は試験だけに出る (#1548)。
+    const badge = page.locator('.titlebar .mode-badge');
+    await expect(badge).toHaveCount(mode === 'exam' ? 1 : 0);
+    if (mode === 'exam') {
+      await expect(badge).toBeVisible();
+      await expect(badge).toHaveAttribute('data-mode', 'exam');
+      await expect(badge.locator('button, a, [role="menu"], [role="menuitem"]')).toHaveCount(0);
+    }
     expect(await app.openDialogs()).not.toContain('terms');
     if (mode === 'assignment') {
       // タブ 0 本のウェルカムでも DOM の状態契約と内部状態が一致する。
@@ -185,28 +193,13 @@ for (const mode of ['class', 'assignment', 'exam'] as const) {
   });
 }
 
-test('titlebar のモード表示を押しても、別モードへ移るメニューは開かない', async ({ page }) => {
+test('/ の titlebar にはモードの札も、別モードへ移る入口も出ない (#1548)', async ({ page }) => {
   const app = new EditorApp(page);
   await app.openCasualFresh();
   await app.waitForSynced();
 
-  const badge = page.locator('.titlebar .mode-badge');
-  await expect(badge).toHaveCount(1);
-  await expect(badge).toHaveAttribute('data-mode', 'casual');
-  const url = page.url();
-
-  await badge.click();
-  await badge.focus();
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('ArrowDown');
-
-  // メニュー (role=menu / menuitem) も、他モードの data-mode を持つ要素も出ない。URL もモードも変わらない。
-  await expect(page.locator('[role="menu"], [role="menuitem"]')).toHaveCount(0);
-  for (const other of ['class', 'assignment', 'exam']) {
-    await expect(page.locator(`.titlebar [data-mode="${other}"]`)).toHaveCount(0);
-  }
-  expect(page.url()).toBe(url);
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'casual');
-  await expect.poll(() => app.appState()).toBe('ready');
-  await app.expectConsistent();
+  await expect(page.locator('.titlebar')).toBeVisible();
+  await expect(page.locator('.titlebar .mode-badge')).toHaveCount(0);
+  await expect(page.locator('.titlebar [data-mode]')).toHaveCount(0);
 });
