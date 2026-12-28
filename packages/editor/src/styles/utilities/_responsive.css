@@ -9,12 +9,9 @@
   }
 
   .activitybar-item {
+    --codicon-size: 20px;
     width: 40px;
     height: 40px;
-  }
-
-  .activitybar-item i {
-    font-size: 18px;
   }
 
   /* 狭い画面では、エディタの幅を取らずに重ねる。コピーのボタン (1000) より上、左のバーのメニューより下 */

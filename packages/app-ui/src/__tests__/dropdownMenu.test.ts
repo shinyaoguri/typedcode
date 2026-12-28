@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 /**
- * Activity Bar の設定メニューのボタン (`#settings-btn`) の a11y (#743)。
+ * 左端のバーの設定メニューのボタン (`#settings-btn`) の a11y (#743 / #1551)。
  * popup を持つことを `aria-haspopup` で示し、`aria-expanded` が開閉 (`.visible`) に追従する。
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { DropdownMenu } from '../DropdownMenu.js';
+import { DropdownMenu } from '../dropdownMenu.js';
 
 const buttonId = 'settings-btn';
 const dropdownId = 'settings-dropdown';

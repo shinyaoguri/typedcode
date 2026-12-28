@@ -1,4 +1,5 @@
-/* Activity Bar */
+/* 左端のアクティビティバーと、その下端の設定メニュー。editor・/author・検証 Web が同じものを使う (#1551)。
+   アプリの CSS に同じクラスの見た目を書き直さない。HTML の形と決まりは docs/workbench-look.md */
 .activitybar {
   box-sizing: content-box; /* 境界線は、項目の幅 (48px) の外に足す */
   width: 48px;
@@ -18,8 +19,10 @@
 }
 
 .activitybar-item {
+  box-sizing: border-box;
   width: 48px;
   height: 48px;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -28,23 +31,31 @@
   color: var(--activitybar-icon);
   cursor: pointer;
   position: relative;
-  transition: color 0.15s;
   text-decoration: none;
 }
 
-.activitybar-item i {
-  font-size: 22px;
-}
-
-.activitybar-item:hover {
-  color: var(--activitybar-icon-hover);
-}
-
-.activitybar-item.active {
+.activitybar-item:hover,
+.activitybar-item:focus-visible,
+.activitybar-item.active,
+.activitybar-item[aria-expanded="true"] {
   color: var(--activitybar-icon-active);
+  text-decoration: none;
 }
 
-.activitybar-item.active::before {
+/* 枠は内側に付ける (画面の端と、隣の境界線に隠れない) */
+.activitybar-item:focus-visible {
+  outline: 1px solid var(--focus-border);
+  outline-offset: -1px;
+}
+
+.activitybar-item:disabled {
+  opacity: 0.4;
+  color: var(--activitybar-icon);
+  cursor: default;
+}
+
+/* 今出しているビューの印 */
+.activitybar-item.active:not(:disabled)::before {
   content: "";
   position: absolute;
   left: 0;
@@ -54,15 +65,7 @@
   background: var(--activitybar-indicator);
 }
 
-/* Activity bar divider */
-.activitybar-divider {
-  width: 24px;
-  height: 1px;
-  background: var(--border-color);
-  margin: 4px auto;
-}
-
-/* Tooltip for activity bar items */
+/* ポインタを載せたときの名前の札 */
 .activitybar-item::after {
   content: attr(title);
   position: absolute;
@@ -73,6 +76,7 @@
   color: var(--text-primary);
   padding: 4px 8px;
   border-radius: 3px;
+  font-family: var(--font-ui);
   font-size: 12px;
   white-space: nowrap;
   opacity: 0;
@@ -87,118 +91,87 @@
   opacity: 1;
 }
 
-/* Activity Bar Menu Container */
+/* メニューを開いている間は、メニューに重ねない */
+.activitybar-item[aria-haspopup][aria-expanded="true"]::after {
+  opacity: 0;
+}
+
+/* ボタンで開くメニュー (src/dropdownMenu.ts)。寸法と色は右クリックのメニュー (_context-menu.css) と同じ */
 .activitybar-menu-container {
   position: relative;
 }
 
 .activitybar-dropdown {
+  box-sizing: border-box;
   position: absolute;
   left: 100%;
   bottom: 0;
-  min-width: 180px;
+  min-width: 200px;
   white-space: nowrap;
   background: var(--bg-primary);
   border: 1px solid var(--border-input);
-  border-radius: 4px;
-  box-shadow: 0 2px 8px var(--shadow);
-  padding: 4px 0;
+  border-radius: 5px;
+  box-shadow: var(--shadow-sm);
+  padding: 4px;
   z-index: 1001;
   opacity: 0;
   visibility: hidden;
-  transform: translateX(-4px);
   transition:
-    opacity 0.15s,
-    transform 0.15s,
-    visibility 0.15s;
-  margin-left: 0;
+    opacity 0.1s,
+    visibility 0.1s;
 }
 
 .activitybar-dropdown.visible {
   opacity: 1;
   visibility: visible;
-  transform: translateX(0);
 }
 
 .dropdown-item {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  padding: 5px 14px;
+  min-height: 24px;
+  padding: 0 10px;
   background: transparent;
   border: none;
+  border-radius: 3px;
   color: var(--text-primary);
+  font: inherit;
   font-size: 13px;
   cursor: pointer;
   text-align: left;
   text-decoration: none;
-  transition: background-color 0.1s;
-}
-
-.dropdown-item:hover {
-  background: var(--bg-hover);
-}
-
-.dropdown-item.disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.dropdown-item.disabled:hover {
-  background: transparent;
-}
-
-.dropdown-item.disabled:hover i {
-  color: var(--text-secondary);
 }
 
 .dropdown-item i {
-  width: 16px;
-  text-align: center;
   color: var(--text-secondary);
-  font-size: 14px;
 }
 
-.dropdown-item:hover i {
-  color: var(--text-primary);
+/* 選んでいる項目の値 (言語など) と、別のタブで開く印は右端に置く */
+.dropdown-item-value,
+.dropdown-item .dropdown-external-icon {
+  margin-left: auto;
+  padding-left: 24px;
+  color: var(--text-secondary);
 }
 
-.dropdown-item-danger {
-  color: var(--text-primary);
+.dropdown-item:hover,
+.dropdown-item:focus-visible {
+  background: var(--accent-primary);
+  color: #ffffff;
+  outline: none;
+  text-decoration: none;
 }
 
-.dropdown-item-danger:hover {
-  background: color-mix(in srgb, var(--accent-danger) 15%, transparent);
-  color: var(--accent-danger);
-}
-
-.dropdown-item-danger:hover i {
-  color: var(--accent-danger);
+.dropdown-item:hover :is(i, .dropdown-item-value),
+.dropdown-item:focus-visible :is(i, .dropdown-item-value) {
+  color: inherit;
 }
 
 .dropdown-divider {
-  height: 1px;
-  background: var(--border-color);
+  height: 0;
   margin: 4px 0;
-}
-
-.dropdown-external-icon {
-  margin-left: auto;
-  font-size: 10px;
-  opacity: 0.6;
-}
-
-.dropdown-item:hover .dropdown-external-icon {
-  opacity: 1;
-}
-
-/* Language toggle value */
-.dropdown-item-value {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--text-secondary);
-  background: var(--bg-secondary);
-  padding: 2px 8px;
-  border-radius: 4px;
+  border-top: 1px solid var(--border-input);
 }

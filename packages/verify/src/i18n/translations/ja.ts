@@ -25,7 +25,7 @@ export const ja: VerifyTranslationKeys = {
   activityBar: {
     explorer: 'エクスプローラー',
     settings: '設定',
-    themeToggle: 'テーマ切替',
+    themeToggle: 'テーマを切り替え',
     openEditor: 'エディタを開く',
     github: 'GitHub',
   },

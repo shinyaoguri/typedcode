@@ -5,8 +5,9 @@
  * Organized by: variables -> base -> layout -> components -> utilities
  */
 
-/* Icons: アプリの CSS が後ろから上書きするので先頭で読む */
+/* Icons: アプリの CSS が後ろから上書きするので先頭で読む。左端のバーとメニューは Codicons、ほかはまだ Font Awesome (#1550) */
 @import "@typedcode/app-ui/styles/icons/_font-awesome.css";
+@import "@typedcode/app-ui/styles/icons/_codicons.css";
 
 /* Variables */
 @import "@typedcode/app-ui/styles/variables/_colors.css";

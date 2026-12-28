@@ -1,4 +1,4 @@
-/* アイコン (VS Code の Codicons)。/author と検証 Web が、自分の配信物として読む (#1446。CDN からは読まない)。
+/* アイコン (VS Code の Codicons)。3 つのアプリが (editor は左端のバーとメニューだけ。#1551)、自分の配信物として読む (#1446。CDN からは読まない)。
 
    - 各アプリの CSS の先頭で読む。版は app-ui の package.json で固定する
    - 大きさは VS Code と同じ 16px。違う大きさにする所は、親に `--codicon-size` を付ける (`.親 i { font-size }` では変わらない)

@@ -13,6 +13,7 @@ export const en: TranslationKeys = {
   },
 
   settings: {
+    title: 'Settings',
     verifyProof: 'Verify Proof',
     licenses: 'Open-source licenses',
     toggleTheme: 'Toggle Theme',

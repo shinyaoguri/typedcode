@@ -1,10 +1,13 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { EditorApp } from './helpers/app.js';
 import { editorGroup, openAuthorFolder, openFromExplorer, tab, TWO_PROBLEMS } from './helpers/author.js';
 import { writeFrozenProof } from './helpers/frozenProofs.js';
 import { settle } from './helpers/uiTour.js';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 
 /**
+ * 左端のバーと設定メニューが、editor・作問画面・検証 Web で同じ見た目と動きであること (#1551。下の `readBar` と `readMenu`)。
+ *
  * 検証 Web と作問画面 (`/author`) の枠の色が、VS Code の標準テーマ (Dark Modern / Light Modern) の値と一致すること (#1432)。
  *
  * - アクティビティバー・サイドバー・エディタの地・選ばれたタブとその上端の線・ステータスバーの、計算後の色 (明暗の両方)
@@ -140,6 +143,117 @@ async function expectCodicons(page: Page): Promise<void> {
   expect(await animation()).toBe('none');
 }
 
+/** 左端のバーの決まり。色のほかは明暗で同じ */
+const BAR = {
+  dark: { icon: '#868686', active: '#d7d7d7' },
+  light: { icon: '#616161', active: '#1f1f1f' },
+} as const;
+
+/** 左端のバーの、見えている項目ごとの見た目と、選ばれた項目の線・フォーカスの枠・名前の札 */
+async function readBar(page: Page) {
+  await page.mouse.move(640, 500);
+  await settle(page);
+  const items = page.locator('.activitybar-item:visible');
+  const looks = [];
+  for (const item of await items.all()) {
+    const box = await item.boundingBox();
+    const icon = await item.locator('i').evaluate((el) => {
+      const { fontFamily, fontSize } = getComputedStyle(el);
+      return `${fontFamily} ${fontSize}`;
+    });
+    looks.push({ size: `${box?.width}x${box?.height}`, icon, color: await color(item, 'color') });
+  }
+  const active = page.locator('.activitybar-item.active');
+  const line = await active.evaluate((el) => getComputedStyle(el, '::before').width);
+
+  const settings = page.locator('#settings-btn');
+  await settings.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(settings).toBeFocused();
+  const focus = await settings.evaluate((el) => {
+    const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(el);
+    return `${outlineStyle} ${outlineWidth} ${outlineOffset}`;
+  });
+
+  await active.hover();
+  const label = () =>
+    active.evaluate((el) => {
+      const { content, opacity } = getComputedStyle(el, '::after');
+      return { opacity, named: content === JSON.stringify(el.getAttribute('title')) };
+    });
+  await expect.poll(label, 'label of the hovered item').toEqual({ opacity: '1', named: true });
+
+  return {
+    activeLook: looks[0],
+    otherLooks: [...new Set(looks.slice(1).map((look) => JSON.stringify(look)))].map((look) => JSON.parse(look)),
+    line: { width: line, color: await color(active, 'background-color', '::before') },
+    focus,
+    bottom: await page
+      .locator('.activitybar-bottom .activitybar-item:visible')
+      .evaluateAll((els) => els.map((e) => e.id)),
+  };
+}
+
+/** 設定メニューの位置と寸法、開閉の伝え方。Escape で閉じ、フォーカスが歯車に戻る */
+async function readMenu(page: Page) {
+  const settings = page.locator('#settings-btn');
+  const menu = page.locator('#settings-dropdown');
+  await expect(settings).toHaveAttribute('aria-expanded', 'false');
+  await settings.click();
+  await expect(menu).toBeVisible();
+  await expect(settings).toHaveAttribute('aria-expanded', 'true');
+  await settle(page);
+  const [button, box] = [await settings.boundingBox(), await menu.boundingBox()];
+  const look = await menu.evaluate((el) => {
+    const { padding, borderRadius, boxShadow, fontFamily } = getComputedStyle(el);
+    const items = [...el.querySelectorAll('.dropdown-item')].filter((item) => item.getClientRects().length > 0);
+    const [first] = items;
+    return {
+      padding,
+      borderRadius,
+      boxShadow,
+      heights: [...new Set(items.map((item) => item.getBoundingClientRect().height))],
+      sameFont: items.every((item) => getComputedStyle(item).fontFamily === fontFamily),
+      fontSize: first && getComputedStyle(first).fontSize,
+      // 並びの初めの 2 つは、どのアプリでも表示言語とテーマ
+      first: items.slice(0, 2).map((item) => item.querySelector('i')?.className),
+    };
+  });
+  await menu.locator('.dropdown-item').first().focus();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(settings).toHaveAttribute('aria-expanded', 'false');
+  await expect(settings).toBeFocused();
+  return {
+    ...look,
+    fromButton: button &&
+      box && { left: box.x - (button.x + button.width), bottom: box.y + box.height - (button.y + button.height) },
+  };
+}
+
+async function expectSharedBar(page: Page, theme: keyof typeof THEMES): Promise<void> {
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+  const look = { size: '48x48', icon: 'codicon 24px' };
+  expect(await readBar(page)).toEqual({
+    activeLook: { ...look, color: BAR[theme].active },
+    otherLooks: [{ ...look, color: BAR[theme].icon }],
+    line: { width: '2px', color: THEMES[theme].accent },
+    focus: 'solid 1px -1px',
+    bottom: ['settings-btn'],
+  });
+  expect(await readMenu(page)).toEqual({
+    padding: '4px',
+    borderRadius: '5px',
+    boxShadow: `rgba(0, 0, 0, ${theme === 'dark' ? '0.5' : '0.15'}) 0px 2px 8px 0px`,
+    heights: [24],
+    sameFont: true,
+    fontSize: '13px',
+    first: ['codicon codicon-globe', 'codicon codicon-color-mode'],
+    fromButton: { left: 0, bottom: 0 },
+  });
+}
+
 test.use({ locale: 'en-US' });
 
 for (const theme of ['dark', 'light'] as const) {
@@ -160,6 +274,23 @@ for (const theme of ['dark', 'light'] as const) {
         name: 'TypedCode Verify',
       });
       await expectCodicons(page);
+    });
+
+    test(`editor, /author and verify (${theme}): the activity bar and its settings menu look and act the same (#1551)`, async ({
+      page,
+    }) => {
+      await page.addInitScript((theme) => localStorage.setItem('typedcode-theme', theme), theme);
+      await new EditorApp(page).openCasualFresh();
+      if ((await page.locator('#explorer').getAttribute('data-open')) !== 'true') {
+        await page.locator('#toggle-explorer-btn').click();
+      }
+      await expectSharedBar(page, theme);
+
+      await openAuthorFolder(page, 'activity-bar', TWO_PROBLEMS);
+      await expectSharedBar(page, theme);
+
+      await new VerifyWebApp(page).open('fast');
+      await expectSharedBar(page, theme);
     });
 
     test(`/author (${theme}): the workbench has the colors and the icons of VS Code and no color of its own`, async ({

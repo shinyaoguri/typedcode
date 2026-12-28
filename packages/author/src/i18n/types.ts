@@ -22,6 +22,7 @@ export interface TranslationKeys {
   };
 
   settings: {
+    title: string;
     verifyProof: string;
     licenses: string;
     toggleTheme: string;

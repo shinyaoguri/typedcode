@@ -111,64 +111,63 @@
         <div class="activitybar-top">
           <!-- ファイルの一覧 (#1394) の開閉。aria-expanded は ExplorerPanel が付ける -->
           <button class="activitybar-item" id="toggle-explorer-btn" data-i18n-title="activityBar.toggleExplorer" title="Explorer">
-            <i class="fas fa-folder-tree"></i>
+            <i class="codicon codicon-files" aria-hidden="true"></i>
           </button>
-          <div class="activitybar-divider"></div>
           <!-- 全タブの証明 ZIP を書き出す (#779)。メニューを持たないので aria-controls は付けない -->
           <button class="activitybar-item" id="download-btn" data-i18n-title="activityBar.download" title="Download proof (ZIP)">
-            <i class="fas fa-download"></i>
+            <i class="codicon codicon-download" aria-hidden="true"></i>
           </button>
-          <div class="activitybar-divider"></div>
           <!-- 問題を読み込む (試験以外で表示。CSS で body.can-load-problem 以外は非表示。ADR-0015) -->
           <button class="activitybar-item" id="load-problem-btn" data-i18n-title="activityBar.loadProblem" title="Load Problem">
-            <i class="fas fa-file-arrow-up"></i>
+            <i class="codicon codicon-go-to-file" aria-hidden="true"></i>
           </button>
           <!-- 問題パネルのトグル (問題表示モードのみ表示。CSS で has-problem-panel 以外は非表示) -->
           <button class="activitybar-item" id="toggle-problem-btn" data-i18n-title="exam.toggleProblem" title="Toggle Problem">
-            <i class="fas fa-book-open"></i>
+            <i class="codicon codicon-notebook" aria-hidden="true"></i>
           </button>
         </div>
         <div class="activitybar-bottom">
           <div class="activitybar-menu-container">
             <button class="activitybar-item" id="settings-btn" aria-controls="settings-dropdown" data-i18n-title="activityBar.settings" title="Settings">
-              <i class="fas fa-gear"></i>
+              <i class="codicon codicon-settings-gear" aria-hidden="true"></i>
             </button>
+            <!-- 並びは 3 つのアプリで同じ: 設定 / アプリだけの操作 / 外へのリンク / バージョン情報 (#1551) -->
             <div class="activitybar-dropdown" id="settings-dropdown">
-              <!-- data-page-exit: 別のページへ移るだけの項目。SEB の中では出さない (#1054。styles/components/_seb.css) -->
-              <a class="dropdown-item" href="%VITE_VERIFY_URL%/" target="_blank" rel="noopener noreferrer" data-page-exit>
-                <i class="fas fa-check-circle"></i>
-                <span data-i18n="settings.verifyProof">Verify Proof</span>
-                <i class="fas fa-external-link-alt dropdown-external-icon"></i>
-              </a>
-              <a class="dropdown-item" href="https://github.com/shinyaoguri/typedcode" target="_blank" rel="noopener noreferrer" data-page-exit>
-                <i class="fab fa-github"></i>
-                <span data-i18n="settings.github">GitHub</span>
-                <i class="fas fa-external-link-alt dropdown-external-icon"></i>
-              </a>
-              <div class="dropdown-divider" data-page-exit></div>
               <button class="dropdown-item" id="language-toggle-btn">
-                <i class="fas fa-globe"></i>
+                <i class="codicon codicon-globe" aria-hidden="true"></i>
                 <span data-i18n="settings.language">Language</span>
                 <span class="dropdown-item-value" id="current-language-label">日本語</span>
               </button>
               <button class="dropdown-item" id="theme-toggle-btn">
-                <i class="fas fa-moon"></i>
+                <i class="codicon codicon-color-mode" aria-hidden="true"></i>
                 <span data-i18n="settings.toggleTheme">Toggle Theme</span>
-              </button>
-              <button class="dropdown-item" id="about-btn">
-                <i class="fas fa-info-circle"></i>
-                <span data-i18n="settings.about">About</span>
               </button>
               <div class="dropdown-divider"></div>
               <!-- 救出 (#544): 証明ではなく、認証・保存・排出待ちを通さずにコードだけを出す (#779 でダウンロードメニューから移した) -->
               <button class="dropdown-item" id="rescue-download-btn">
-                <i class="fas fa-life-ring"></i>
+                <i class="codicon codicon-save-as" aria-hidden="true"></i>
                 <span data-i18n="settings.rescue">Rescue code (not a proof)</span>
               </button>
-              <div class="dropdown-divider"></div>
-              <button class="dropdown-item dropdown-item-danger" id="reset-btn">
-                <i class="fas fa-rotate-left"></i>
+              <button class="dropdown-item" id="reset-btn">
+                <i class="codicon codicon-discard" aria-hidden="true"></i>
                 <span data-i18n="settings.resetAll">Reset This Mode</span>
+              </button>
+              <div class="dropdown-divider" data-page-exit></div>
+              <!-- data-page-exit: 別のページへ移るだけの項目。SEB の中では出さない (#1054。styles/components/_seb.css) -->
+              <a class="dropdown-item" href="%VITE_VERIFY_URL%/" target="_blank" rel="noopener noreferrer" data-page-exit>
+                <i class="codicon codicon-shield" aria-hidden="true"></i>
+                <span data-i18n="settings.verifyProof">Verify Proof</span>
+                <i class="codicon codicon-link-external dropdown-external-icon" aria-hidden="true"></i>
+              </a>
+              <a class="dropdown-item" href="https://github.com/shinyaoguri/typedcode" target="_blank" rel="noopener noreferrer" data-page-exit>
+                <i class="codicon codicon-github" aria-hidden="true"></i>
+                <span data-i18n="settings.github">GitHub</span>
+                <i class="codicon codicon-link-external dropdown-external-icon" aria-hidden="true"></i>
+              </a>
+              <div class="dropdown-divider"></div>
+              <button class="dropdown-item" id="about-btn">
+                <i class="codicon codicon-info" aria-hidden="true"></i>
+                <span data-i18n="settings.about">About</span>
               </button>
             </div>
           </div>
@@ -190,11 +189,11 @@
               </button>
               <div class="activitybar-dropdown explorer-menu" id="explorer-more-menu">
                 <button type="button" class="dropdown-item" id="import-template-btn">
-                  <i class="fas fa-file-import" aria-hidden="true"></i>
+                  <i class="codicon codicon-go-to-file" aria-hidden="true"></i>
                   <span data-i18n="explorer.importTemplate">Import Template</span>
                 </button>
                 <button type="button" class="dropdown-item" id="closed-tabs-btn">
-                  <i class="fas fa-trash-arrow-up" aria-hidden="true"></i>
+                  <i class="codicon codicon-trash" aria-hidden="true"></i>
                   <span data-i18n="explorer.deletedFiles">Deleted files</span>
                 </button>
               </div>

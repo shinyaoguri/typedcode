@@ -95,7 +95,6 @@
   /* Activity Bar */
   --activitybar-bg: #181818;
   --activitybar-icon: #868686;
-  --activitybar-icon-hover: #d7d7d7;
   --activitybar-icon-active: #d7d7d7;
   --activitybar-indicator: #0078d4;
 
@@ -174,7 +173,6 @@
   /* Activity Bar */
   --activitybar-bg: #f8f8f8;
   --activitybar-icon: #616161;
-  --activitybar-icon-hover: #1f1f1f;
   --activitybar-icon-active: #1f1f1f;
   --activitybar-indicator: #005fb8;
 

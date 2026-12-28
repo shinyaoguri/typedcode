@@ -433,15 +433,6 @@ body {
   color: var(--accent-warning);
 }
 
-/* 教材フォルダを開くまで押せないビューのボタン */
-.activitybar-item:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-.activitybar-item:disabled::before {
-  content: none;
-}
-
 /* ワークベンチ (ツールバー + 分割エディタ + ターミナル) */
 .author-workbench {
   flex: 1;
