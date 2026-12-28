@@ -55,10 +55,10 @@ export function showTermsNotice(options: TermsNoticeOptions): TermsNoticeHandle 
         <span class="terms-notice-text">${escapeHtml(t('termsNotice.text'))}</span>
         <span class="terms-notice-scope" data-note="scope">${escapeHtml(t('scopeNote.text'))}</span>
       </span>
-      <button class="terms-notice-btn terms-notice-link" type="button" data-action="open-terms">
+      <button class="btn btn-secondary" type="button" data-action="open-terms">
         ${escapeHtml(t('termsNotice.link'))}
       </button>
-      <button class="terms-notice-btn terms-notice-ok" type="button" data-action="ok">
+      <button class="btn btn-primary" type="button" data-action="ok">
         ${escapeHtml(t('termsNotice.ok'))}
       </button>
     </div>

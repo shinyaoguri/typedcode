@@ -135,22 +135,6 @@
   position: absolute;
   top: 12px;
   right: 12px;
-  width: 28px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: none;
-  color: var(--text-tertiary);
-  cursor: pointer;
-  border-radius: 4px;
-  transition: all 0.15s;
-}
-
-.modal-close-btn:hover {
-  background: var(--toolbar-hover-bg);
-  color: var(--text-primary);
 }
 
 .about-dialog-content {

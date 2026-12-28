@@ -173,7 +173,7 @@ export class ClassProblemLoader {
         <div class="exam-gate-error" id="class-loader-error" hidden></div>
 
         <div class="class-loader-actions">
-          <button class="btn btn-primary exam-gate-start" id="class-loader-load" disabled>
+          <button class="btn btn-primary btn-block" id="class-loader-load" disabled>
             <i class="codicon codicon-play"></i> ${escapeHtml(t('class.loader.loadButton'))}
           </button>
           <button class="btn btn-secondary" id="class-loader-skip">

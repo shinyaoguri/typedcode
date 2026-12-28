@@ -1,0 +1,170 @@
+/* ボタンと入力欄。editor・/author・検証 Web が同じものを使う (#1558)。種類と使い分けは docs/workbench-look.md
+
+   - アプリの CSS には、置き場所 (余白・並び・伸び方) だけを書く。高さ・色・書体・角丸を書き直さない
+   - 後ろの CSS が置き場所を決められるように、部品の CSS の中で最初に読む */
+
+/* ブラウザは、ボタンと入力欄に本文と違う書体と大きさを付ける */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+/* ===== 文字のボタン。種類 (btn-primary / btn-secondary / btn-danger / btn-on-strip) を 1 つ重ねる ===== */
+.btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 3px 11px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.btn-primary {
+  background: var(--accent-primary);
+  color: #ffffff;
+}
+
+.btn-primary:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--accent-secondary);
+}
+
+.btn-secondary {
+  background: var(--button-secondary-bg);
+  border-color: var(--button-border);
+  color: var(--text-primary);
+}
+
+.btn-secondary:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--button-secondary-hover-bg);
+}
+
+/* 入と切を切り替えるボタンが、入のとき */
+.btn-secondary[aria-pressed="true"],
+.btn-secondary[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #ffffff;
+}
+
+.btn-danger {
+  background: var(--button-danger-bg);
+  color: #ffffff;
+}
+
+.btn-danger:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--button-danger-hover-bg);
+}
+
+/* 色の付いた帯の上のボタン。地と文字は帯の色のまま、枠だけで示す */
+.btn-on-strip {
+  background: transparent;
+  border-color: currentcolor;
+  color: inherit;
+}
+
+.btn-on-strip:hover:not(:disabled, [aria-disabled="true"]) {
+  background: color-mix(in srgb, currentcolor 15%, transparent);
+}
+
+/* 置いた所の幅いっぱい */
+.btn-block {
+  width: 100%;
+}
+
+/* ===== アイコンだけのボタン (バー・見出し・タブの列の端) ===== */
+.icon-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* 短い文字を添えるとき */
+.icon-btn-text {
+  width: auto;
+  gap: 4px;
+  padding: 0 6px;
+}
+
+.icon-btn:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--toolbar-hover-bg);
+  color: var(--text-primary);
+}
+
+/* 開いている・入になっている */
+.icon-btn:is(.active, [aria-pressed="true"], [aria-expanded="true"]) {
+  color: var(--text-primary);
+}
+
+/* ===== 1 行と複数行の入力欄・選択肢 ===== */
+.text-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 26px;
+  padding: 3px 6px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+textarea.text-input {
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.text-input-mono {
+  font-family: "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+}
+
+.text-input::placeholder {
+  color: var(--text-secondary);
+}
+
+/* ===== 共通 ===== */
+:is(.btn, .icon-btn):is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.5;
+  cursor: default;
+}
+
+:is(.btn, .icon-btn, .text-input)[hidden] {
+  display: none;
+}
+
+/* 地の色と同じ色の枠では見えないので、文字のボタンは外側に離して付ける */
+.btn:focus-visible {
+  outline: 1px solid var(--focus-border);
+  outline-offset: 2px;
+}
+
+.btn-on-strip:focus-visible {
+  outline-color: currentcolor;
+}
+
+.icon-btn:focus-visible,
+.text-input:focus {
+  outline: 1px solid var(--focus-border);
+  outline-offset: -1px;
+}

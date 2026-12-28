@@ -26,7 +26,7 @@ export interface SearchViewHost {
 
 export class SearchView {
   readonly element: HTMLElement;
-  private readonly input = el('input', 'author-input');
+  private readonly input = el('input', 'text-input');
   private readonly matchCase: HTMLButtonElement;
   private readonly summary = el('p', 'author-search-summary');
   private readonly tree: FileTree;

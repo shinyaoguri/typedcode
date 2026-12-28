@@ -16,9 +16,13 @@
   --radius-lg: 8px;
   --radius-xl: 12px;
 
-  /* 検証 Web と /author の本文の書体 */
+  /* 本文の書体 */
   --font-ui:
     -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+
+  /* 危険のボタン。白い文字と 4.5:1 以上になる赤 (暗いテーマの --accent-danger では 3.7:1) */
+  --button-danger-bg: #d13b3b;
+  --button-danger-hover-bg: #b02020;
 
   /* モードの色 — ぱっと見でモードを判別する。使うのは editor だけ (検証 Web と /author はアプリの色を持たない。#1432)。
      既定 = casual の青で、<html> の data-mode が上書きする */

@@ -24,8 +24,8 @@ export class ExportSecrets {
       <div class="author-field">
         <label for="author-token">${escapeHtml(t('author.token.label'))}</label>
         <div class="author-btn-row">
-          <input type="text" id="author-token" class="author-input author-mono" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="author-token-hint">
-          <button type="button" class="author-btn" id="author-regen-token-btn"><i class="codicon codicon-refresh" aria-hidden="true"></i> ${escapeHtml(t('author.token.regenerate'))}</button>
+          <input type="text" id="author-token" class="text-input text-input-mono" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="author-token-hint">
+          <button type="button" class="btn btn-secondary" id="author-regen-token-btn"><i class="codicon codicon-refresh" aria-hidden="true"></i> ${escapeHtml(t('author.token.regenerate'))}</button>
         </div>
         <p class="author-hint" id="author-token-hint">${escapeHtml(t('author.token.hint'))}</p>
       </div>
@@ -37,17 +37,17 @@ export class ExportSecrets {
       <div id="author-key-pane-existing">
         <div class="author-field">
           <label for="author-keyid">${escapeHtml(t('author.key.keyIdLabel'))}</label>
-          <input type="text" id="author-keyid" class="author-input" placeholder="exam-202606-ab12cd" autocomplete="off" spellcheck="false">
+          <input type="text" id="author-keyid" class="text-input" placeholder="exam-202606-ab12cd" autocomplete="off" spellcheck="false">
         </div>
         <div class="author-field">
           <label for="author-jwk">${escapeHtml(t('author.key.jwkLabel'))}</label>
-          <textarea id="author-jwk" class="author-textarea author-mono" rows="3" placeholder='{"kty":"EC","crv":"P-256","d":"...","x":"...","y":"..."}' autocomplete="off" spellcheck="false" aria-describedby="author-jwk-hint"></textarea>
+          <textarea id="author-jwk" class="text-input text-input-mono" rows="3" placeholder='{"kty":"EC","crv":"P-256","d":"...","x":"...","y":"..."}' autocomplete="off" spellcheck="false" aria-describedby="author-jwk-hint"></textarea>
           <p class="author-hint" id="author-jwk-hint">${escapeHtml(t('author.key.jwkHint'))}</p>
         </div>
       </div>
       <div id="author-key-pane-generate">
         <p class="author-hint">${escapeHtml(t('author.key.generateIntro'))}</p>
-        <button type="button" class="author-btn" id="author-generate-key-btn"><i class="codicon codicon-key" aria-hidden="true"></i> ${escapeHtml(t('author.key.generateButton'))}</button>
+        <button type="button" class="btn btn-secondary" id="author-generate-key-btn"><i class="codicon codicon-key" aria-hidden="true"></i> ${escapeHtml(t('author.key.generateButton'))}</button>
         <div id="author-genkey-output" hidden></div>
       </div>
       <label class="author-check" id="author-embed-pubkey-field">
@@ -126,8 +126,8 @@ export class ExportSecrets {
           <span class="author-field-label">${escapeHtml(t('author.key.registryEntryLabel'))}</span>
           <pre class="author-pre" tabindex="0">${escapeHtml(entryJson)}</pre>
           <div class="author-btn-row author-btn-wrap">
-            <button type="button" class="author-btn" id="author-copy-entry-btn"><i class="codicon codicon-copy" aria-hidden="true"></i> ${escapeHtml(t('author.copy'))}</button>
-            <button type="button" class="author-btn author-btn-primary" id="author-dl-privkey-btn"><i class="codicon codicon-desktop-download" aria-hidden="true"></i> ${escapeHtml(t('author.key.downloadPrivate'))}</button>
+            <button type="button" class="btn btn-secondary" id="author-copy-entry-btn"><i class="codicon codicon-copy" aria-hidden="true"></i> ${escapeHtml(t('author.copy'))}</button>
+            <button type="button" class="btn btn-primary" id="author-dl-privkey-btn"><i class="codicon codicon-desktop-download" aria-hidden="true"></i> ${escapeHtml(t('author.key.downloadPrivate'))}</button>
           </div>
           <p class="author-hint">${escapeHtml(t('author.key.registryHint'))}</p>
         </div>`;

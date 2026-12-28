@@ -14,7 +14,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 
 /** アイコンだけのボタン。名前は title と aria-label で持つ。`shortcut` があれば、title に割り当てたキーを添える */
 export function iconButton(action: string, label: string, icon: string, shortcut?: CommandId): HTMLButtonElement {
-  const button = el('button', 'author-icon-btn');
+  const button = el('button', 'icon-btn');
   button.type = 'button';
   button.dataset.action = action;
   button.title = shortcut ? withShortcut(label, shortcut) : label;

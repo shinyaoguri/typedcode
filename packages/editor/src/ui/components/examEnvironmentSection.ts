@@ -26,7 +26,7 @@ const ICONS: Record<ExamEnvironmentFinding, string> = {
 export const EXAM_ENVIRONMENT_SECTION_HTML = `
   <div class="exam-gate-environment" id="exam-gate-environment" data-state="idle">
     <div class="exam-gate-environment-result" id="exam-gate-environment-result" role="status"></div>
-    <button type="button" class="btn btn-secondary exam-gate-recheck" id="exam-gate-recheck" hidden></button>
+    <button type="button" class="btn btn-secondary" id="exam-gate-recheck" hidden></button>
   </div>`;
 
 export class ExamEnvironmentSection {

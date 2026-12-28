@@ -49,7 +49,7 @@ export class SelfReviewDialog {
         <div class="self-review-dialog">
           <div class="self-review-header">
             <h2>${t('selfReview.title')}</h2>
-            <button type="button" class="self-review-close" data-action="cancel" aria-label="${t('selfReview.cancel')}">×</button>
+            <button type="button" class="icon-btn self-review-close" data-action="cancel" aria-label="${t('selfReview.cancel')}"><i class="codicon codicon-close" aria-hidden="true"></i></button>
           </div>
           <p class="self-review-lead">${t('selfReview.lead')}</p>
           <div class="self-review-stats">
@@ -61,12 +61,12 @@ export class SelfReviewDialog {
           <p class="self-review-files-label" id="self-review-files-label">${t('selfReview.files', { count: files.length })}</p>
           <ul class="self-review-files" aria-labelledby="self-review-files-label">${files.map(fileItem).join('')}</ul>
           <label class="self-review-note-label" for="self-review-note">${t('selfReview.noteLabel')}</label>
-          <textarea id="self-review-note" class="self-review-note" rows="4"
+          <textarea id="self-review-note" class="text-input self-review-note" rows="4"
             placeholder="${t('selfReview.notePlaceholder')}"></textarea>
           <p class="self-review-note-hint">${t('selfReview.noteHint')}</p>
           <div class="self-review-actions">
-            <button type="button" class="self-review-btn-cancel" data-action="cancel">${t('selfReview.cancel')}</button>
-            <button type="button" class="self-review-btn-proceed" data-action="proceed">${t('selfReview.proceed')}</button>
+            <button type="button" class="btn btn-secondary self-review-btn-cancel" data-action="cancel">${t('selfReview.cancel')}</button>
+            <button type="button" class="btn btn-primary self-review-btn-proceed" data-action="proceed">${t('selfReview.proceed')}</button>
           </div>
         </div>
       `;

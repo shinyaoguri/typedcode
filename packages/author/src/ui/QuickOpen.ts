@@ -24,7 +24,7 @@ export interface QuickOpenHost {
 
 export class QuickOpen {
   readonly element: HTMLElement;
-  private readonly input = el('input', 'author-input');
+  private readonly input = el('input', 'text-input');
   private readonly list = el('div', 'author-quick-list');
   private readonly empty = el('p', 'author-quick-empty', t('author.quickOpen.empty'));
   private choices: readonly FileChoice[] = [];

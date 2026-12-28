@@ -109,7 +109,7 @@ function field(label: string, control: string): string {
 
 function roleSelect(roles: readonly AddableRole[]): string {
   const options = roles.map((role) => `<option value="${role}">${escapeHtml(roleLabel(role))}</option>`).join('');
-  return `<select class="author-input" data-field="role">${options}</select>`;
+  return `<select class="text-input" data-field="role">${options}</select>`;
 }
 
 const nameOf = (form: HTMLElement): string => form.querySelector<HTMLInputElement>('[data-field="name"]')!.value;
@@ -134,7 +134,7 @@ export function promptName(options: {
     caretAtEnd: true,
     body: field(
       options.label,
-      `<input type="text" class="author-input" data-field="name" autocomplete="off" spellcheck="false" value="${escapeHtml(options.initial ?? '')}">`
+      `<input type="text" class="text-input" data-field="name" autocomplete="off" spellcheck="false" value="${escapeHtml(options.initial ?? '')}">`
     ),
     check: (form) => (nameOf(form).trim() === '' ? null : options.validate(nameOf(form))),
     submit: (form) => options.validate(nameOf(form)) ?? options.submit(nameOf(form)),
@@ -156,7 +156,7 @@ export function addPartDialog(options: {
       field(t('author.dialogs.roleLabel'), roleSelect(options.roles)),
       field(
         t('author.dialogs.fileNameLabel'),
-        '<input type="text" class="author-input" data-field="name" autocomplete="off" spellcheck="false">'
+        '<input type="text" class="text-input" data-field="name" autocomplete="off" spellcheck="false">'
       ),
     ].join(''),
     setup: (form) => {
@@ -194,7 +194,7 @@ export async function assignPartDialog(options: {
       options.files.length > 0
         ? field(
             t('author.dialogs.fileLabel'),
-            `<select class="author-input" data-field="path" size="${Math.min(10, Math.max(4, options.files.length))}">${fileOptions}</select>`
+            `<select class="text-input" data-field="path" size="${Math.min(10, Math.max(4, options.files.length))}">${fileOptions}</select>`
           )
         : `<p class="author-hint">${escapeHtml(t('author.dialogs.noFiles'))}</p>`,
     ].join(''),
@@ -226,7 +226,7 @@ export async function pickFileDialog(files: readonly string[]): Promise<string |
       files.length > 0
         ? field(
             t('author.dialogs.fileLabel'),
-            `<select class="author-input" data-field="path" size="${Math.min(10, Math.max(4, files.length))}">${options}</select>`
+            `<select class="text-input" data-field="path" size="${Math.min(10, Math.max(4, files.length))}">${options}</select>`
           )
         : `<p class="author-hint">${escapeHtml(t('author.dialogs.noFiles'))}</p>`,
     okDisabled: files.length === 0,

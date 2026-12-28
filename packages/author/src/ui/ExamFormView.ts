@@ -55,7 +55,7 @@ const ASSISTS = ['completion', 'brackets', 'indent'] as const;
 let formCount = 0;
 
 function textInput(field: string): HTMLInputElement {
-  const input = el('input', 'author-input');
+  const input = el('input', 'text-input');
   input.type = 'text';
   input.dataset.field = field;
   input.autocomplete = 'off';
@@ -64,7 +64,7 @@ function textInput(field: string): HTMLInputElement {
 }
 
 function choice(field: string, options: readonly (readonly [value: string, label: string])[]): HTMLSelectElement {
-  const select = el('select', 'author-input');
+  const select = el('select', 'text-input');
   select.dataset.field = field;
   for (const [value, label] of options) {
     const option = el('option', undefined, label);
@@ -117,7 +117,7 @@ export function mountExamForm(context: ViewContext): ViewInstance {
 
   // 先頭: 見出しと「配布物を書き出す」
   const bar = el('div', 'author-exam-bar');
-  const openExport = el('button', 'author-btn', t('author.exam.openExport'));
+  const openExport = el('button', 'btn btn-secondary', t('author.exam.openExport'));
   openExport.type = 'button';
   openExport.dataset.action = 'open-export';
   openExport.addEventListener('click', () => context.openExport());
@@ -128,7 +128,7 @@ export function mountExamForm(context: ViewContext): ViewInstance {
   invalid.setAttribute('role', 'alert');
   const invalidText = el('p', 'author-error', t('author.exam.invalidDefinition'));
   const invalidIssues = el('ul', 'author-exam-issues');
-  const openText = el('button', 'author-btn', t('author.exam.openText'));
+  const openText = el('button', 'btn btn-secondary', t('author.exam.openText'));
   openText.type = 'button';
   openText.dataset.action = 'view-edit';
   openText.addEventListener('click', () => context.setView('edit'));
@@ -443,7 +443,7 @@ export function mountExamForm(context: ViewContext): ViewInstance {
         const label = el('span', 'author-exam-label', problem.label);
         label.title = problem.path;
         const actions = el('span', 'author-exam-actions');
-        const adopt = el('button', 'author-btn', t('author.exam.adopt'));
+        const adopt = el('button', 'btn btn-secondary', t('author.exam.adopt'));
         adopt.type = 'button';
         adopt.dataset.action = 'adopt';
         adopt.setAttribute('aria-label', `${t('author.exam.adopt')}: ${problem.label}`);

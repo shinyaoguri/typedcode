@@ -1091,7 +1091,7 @@ export class AuthorPage {
       key?: CommandId
     ): string => {
       const text = escapeHtml(label);
-      return `<button type="button" class="author-pane-btn${iconOnly ? ' author-pane-btn-icon' : ''}" id="${id}" data-action="${action}" ${tip(label, key)}${iconOnly ? ` aria-label="${text}"` : ''}><i class="${icon}" aria-hidden="true"></i>${iconOnly ? '' : ` ${text}`}</button>`;
+      return `<button type="button" class="icon-btn${iconOnly ? '' : ' icon-btn-text'}" id="${id}" data-action="${action}" ${tip(label, key)}${iconOnly ? ` aria-label="${text}"` : ''}><i class="${icon}" aria-hidden="true"></i>${iconOnly ? '' : ` ${text}`}</button>`;
     };
     const sideButton = (id: string, action: string, icon: string, label: string, key?: CommandId): string => {
       const text = escapeHtml(label);
@@ -1100,7 +1100,7 @@ export class AuthorPage {
     const menuLink = (href: string, icon: string, label: string): string =>
       `<a class="dropdown-item" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer"><i class="${icon}" aria-hidden="true"></i> <span>${escapeHtml(label)}</span><i class="codicon codicon-link-external dropdown-external-icon" aria-hidden="true"></i></a>`;
     const layoutButton = (id: string, action: CommandId, icon: string, label: string): string =>
-      `<button type="button" class="titlebar-panel-toggle author-layout-toggle" id="${id}" data-action="${action}" aria-pressed="false" ${tip(label, action)} aria-label="${escapeHtml(label)}"><i class="${icon}" aria-hidden="true"></i></button>`;
+      `<button type="button" class="icon-btn author-layout-toggle" id="${id}" data-action="${action}" aria-pressed="false" ${tip(label, action)} aria-label="${escapeHtml(label)}"><i class="${icon}" aria-hidden="true"></i></button>`;
     return `
       <div class="author-shell" id="author-shell">
         <header class="titlebar">

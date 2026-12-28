@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { EditorApp } from './helpers/app.js';
 import { editorGroup, openAuthorFolder, openFromExplorer, tab, TWO_PROBLEMS } from './helpers/author.js';
 import { writeFrozenProof } from './helpers/frozenProofs.js';
+import { openRunArgsDialog, showTerminal } from './helpers/runArgs.js';
 import { settle } from './helpers/uiTour.js';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 
@@ -16,6 +17,8 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  * - 画面の上端の色の線と、色の付いた札 (`.feature-badge`) が無い
  *
  * エディタに上端のバーが無く、日時・アプリの名前・パネルの開閉が下のバーとタブの列にあること (#1554)。
+ *
+ * ボタンと入力欄の高さ・角丸・文字・色と、キーボードのフォーカスの枠が、3 つのアプリで同じであること (#1558。下の `readControls`)。
  *
  * 色の決まりと出典は packages/app-ui/docs/workbench-look.md。ここの値は CSS から読まずに書き写す (同じ間違いを両側に作らない)。
  * 見た目そのものは比べない (ADR-0034)。目で見る証跡は shots.spec.ts。
@@ -256,6 +259,125 @@ async function expectSharedBar(page: Page, theme: keyof typeof THEMES): Promise<
   });
 }
 
+/** ボタンと入力欄の決まり (#1558) */
+const CONTROLS = {
+  dark: {
+    primary: { background: '#0078d4', color: '#ffffff', border: 'transparent' },
+    secondary: { background: '#313131', color: '#cccccc', border: '#3c3c3c' },
+    danger: { background: '#d13b3b', color: '#ffffff', border: 'transparent' },
+    icon: { color: '#9d9d9d', on: '#cccccc' },
+    input: { background: '#313131', color: '#cccccc', border: '#3c3c3c' },
+  },
+  light: {
+    primary: { background: '#005fb8', color: '#ffffff', border: 'transparent' },
+    secondary: { background: '#e5e5e5', color: '#3b3b3b', border: '#cecece' },
+    danger: { background: '#d13b3b', color: '#ffffff', border: 'transparent' },
+    icon: { color: '#616161', on: '#3b3b3b' },
+    input: { background: '#ffffff', color: '#3b3b3b', border: '#cecece' },
+  },
+} as const;
+
+type ControlKind = 'primary' | 'secondary' | 'danger' | 'icon' | 'input';
+
+/** 見えているボタンと入力欄。等幅にするのは、コードを書く欄 (`.text-input-mono`) と時刻の並び (`.process-moment-jump`) だけ。コードを書く部品 (Monaco・ターミナル) が持つものと、見た目の無いファイル選択は除く */
+const ANY_CONTROL = 'button:visible, input:not([type="file"]):visible, select:visible, textarea:visible';
+const EMBEDDED = '.monaco-editor, .xterm';
+
+/** 見えている共通の部品の見た目が決まりどおりで、どのボタンと入力欄も本文の書体とフォーカスの枠を持つ。見つけた種類を返す */
+async function expectSharedControls(page: Page, theme: keyof typeof THEMES): Promise<ControlKind[]> {
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+  await page.mouse.move(0, 0);
+  // フォーカスの枠は、最後の操作がキーボードのときだけ付く
+  await page.keyboard.press('Shift');
+  await settle(page);
+  const controls = await page.locator(ANY_CONTROL).evaluateAll((elements, embedded) => {
+    const hex = (value: string) => {
+      const rgb = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(value)?.slice(1);
+      return rgb ? `#${rgb.map((part) => Number(part).toString(16).padStart(2, '0')).join('')}` : 'transparent';
+    };
+    const kindOf = (list: DOMTokenList) =>
+      list.contains('icon-btn')
+        ? 'icon'
+        : list.contains('text-input')
+          ? 'input'
+          : ['primary', 'secondary', 'danger'].find((kind) => list.contains(`btn-${kind}`));
+    const body = getComputedStyle(document.body).fontFamily;
+    const before = document.activeElement;
+    const read = (elements as HTMLElement[])
+      .filter((el) => !el.closest(embedded))
+      .map((el) => {
+        const style = getComputedStyle(el);
+        const { width, height } = el.getBoundingClientRect();
+        const look = {
+          name: `${el.tagName.toLowerCase()}#${el.id}.${el.className}`,
+          kind: kindOf(el.classList) ?? null,
+          text: el.matches('.icon-btn-text, textarea'),
+          on: el.matches('.active, [aria-pressed="true"], [aria-expanded="true"]'),
+          disabled: el.matches(':disabled, [aria-disabled="true"]'),
+          width,
+          height,
+          radius: style.borderRadius,
+          fontSize: style.fontSize,
+          background: hex(style.backgroundColor),
+          color: hex(style.color),
+          border: hex(style.borderTopColor),
+          sameFont: style.fontFamily === body || el.matches('.text-input-mono, .process-moment-jump'),
+        };
+        el.focus({ preventScroll: true });
+        const focused = document.activeElement === el;
+        const ring = style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) >= 1;
+        const outline = `${style.outlineStyle} ${style.outlineWidth} ${style.outlineOffset} ${hex(style.outlineColor)}`;
+        return { ...look, focused, ring, outline };
+      });
+    if (before instanceof HTMLElement) before.focus({ preventScroll: true });
+    return read;
+  }, EMBEDDED);
+
+  expect(controls.length).toBeGreaterThan(3);
+  expect
+    .soft(
+      controls.filter((it) => !it.sameFont).map((it) => it.name),
+      'font other than the body'
+    )
+    .toEqual([]);
+  expect
+    .soft(
+      controls.filter((it) => it.focused && !it.ring).map((it) => it.name),
+      'no focus ring'
+    )
+    .toEqual([]);
+
+  const colors = CONTROLS[theme];
+  const focusColor = THEMES[theme].accent;
+  for (const it of controls) {
+    if (it.kind === null || it.text || it.disabled) continue;
+    const found = {
+      height: it.height,
+      radius: it.radius,
+      fontSize: it.fontSize,
+      color: it.color,
+      ...(it.focused ? { focus: it.outline } : {}),
+    };
+    if (it.kind === 'icon') {
+      const color = it.on ? colors.icon.on : colors.icon.color;
+      const focus = `solid 1px -1px ${focusColor}`;
+      expect
+        .soft({ ...found, width: it.width }, it.name)
+        .toEqual({ width: 22, height: 22, radius: '4px', fontSize: '12px', color, ...(it.focused ? { focus } : {}) });
+      continue;
+    }
+    const kind = it.kind as Exclude<ControlKind, 'icon'>;
+    // 入になっている切り替えのボタンは、primary と同じ色
+    const look =
+      kind === 'secondary' && it.on ? { ...colors.primary, border: colors.primary.background } : colors[kind];
+    const focus = `solid 1px ${kind === 'input' ? '-1px' : '2px'} ${focusColor}`;
+    expect
+      .soft({ ...found, background: it.background, border: it.border }, it.name)
+      .toEqual({ height: 26, radius: '4px', fontSize: '13px', ...look, ...(it.focused ? { focus } : {}) });
+  }
+  return [...new Set(controls.map((it) => it.kind as ControlKind | null))].filter((kind) => kind !== null).sort();
+}
+
 test.use({ locale: 'en-US' });
 
 for (const theme of ['dark', 'light'] as const) {
@@ -293,6 +415,53 @@ for (const theme of ['dark', 'light'] as const) {
 
       await new VerifyWebApp(page).open('fast');
       await expectSharedBar(page, theme);
+    });
+
+    test(`editor, /author and verify (${theme}): the buttons and the text fields look the same and show the keyboard focus (#1558)`, async ({
+      page,
+    }) => {
+      await page.addInitScript((theme) => localStorage.setItem('typedcode-theme', theme), theme);
+      const kinds: Record<string, ControlKind[]> = {};
+      await new EditorApp(page).openCasualFresh();
+      if ((await page.locator('#explorer').getAttribute('data-open')) !== 'true') {
+        await page.locator('#toggle-explorer-btn').click();
+      }
+      await showTerminal(page);
+      kinds.editor = await expectSharedControls(page, theme);
+      await openRunArgsDialog(page);
+      await page.locator('[data-dialog="run-args"] [data-action="add"]').click();
+      kinds['editor: dialog'] = await expectSharedControls(page, theme);
+
+      await openAuthorFolder(page, 'controls', TWO_PROBLEMS);
+      await openFromExplorer(page, 'p1.md');
+      kinds.author = await expectSharedControls(page, theme);
+      await page.locator('#author-view-search').click();
+      kinds['author: search'] = await expectSharedControls(page, theme);
+      await page.locator('#author-view-export').click();
+      kinds['author: export'] = await expectSharedControls(page, theme);
+
+      const web = new VerifyWebApp(page);
+      await web.open('fast');
+      kinds['verify: empty'] = await expectSharedControls(page, theme);
+      await web.load([writeFrozenProof('casual', test.info().outputPath('frozen'), 'v2_proof.json')]);
+      await web.readVerdict('v2_proof.json');
+      kinds.verify = await expectSharedControls(page, theme);
+      await page.locator('.file-item').first().hover();
+      await page.locator('.file-item-remove').first().click();
+      await expect(page.locator('.remove-confirm-content')).toBeVisible();
+      kinds['verify: dialog'] = await expectSharedControls(page, theme);
+
+      // どの画面でも、比べる部品が実際に出ている (クラスの付け忘れで素通りさせない)
+      expect(kinds).toEqual({
+        editor: ['icon', 'primary', 'secondary'],
+        'editor: dialog': ['icon', 'input', 'primary', 'secondary'],
+        author: ['icon'],
+        'author: search': ['icon', 'input'],
+        'author: export': ['icon', 'secondary'],
+        'verify: empty': ['icon', 'primary'],
+        verify: ['icon'],
+        'verify: dialog': ['danger', 'icon', 'secondary'],
+      });
     });
 
     test(`/author (${theme}): the workbench has the colors and the icons of VS Code and no color of its own`, async ({

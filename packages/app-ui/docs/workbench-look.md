@@ -53,6 +53,27 @@ CSS は [`styles/components/_activitybar.css`](../styles/components/_activitybar
 - 右端には、選んでいる値 (`.dropdown-item-value`) か、別のタブで開く印 (`.dropdown-external-icon`) だけを置く
 - メニューの寸法と色は、右クリックのメニュー (`_context-menu.css`) と同じ。VS Code のメニューにアイコンは無いが、日本語と英語のどちらの画面でも表示言語の項目を見つけられるように、このメニューには付ける
 
+### ボタンと入力欄 (#1558)
+
+CSS は [`styles/components/_controls.css`](../styles/components/_controls.css)。アプリの CSS には置き場所 (余白・並び・伸び方) だけを書き、高さ・色・書体・角丸を書き直さない。
+
+| クラス | 使う所 |
+|---|---|
+| `.btn .btn-primary` | その画面でいちばん使う操作。1 つの組に 1 つだけ |
+| `.btn .btn-secondary` | ほかの操作と、取り消し。入と切を切り替えるものは `aria-pressed` を付ける (入のときは青い地) |
+| `.btn .btn-danger` | 消すと戻せない操作を確かめるボタン。取り消しの側は `.btn-secondary` |
+| `.btn .btn-on-strip` | 色の付いた帯の上。地は帯の色のまま、文字の色の枠で示す |
+| `.btn-block` | 上のどれかに重ねる。置いた所の幅いっぱいにする |
+| `.icon-btn` | アイコンだけのボタン (サイドバーの見出し・タブの列の端・ダイアログの閉じる印)。`title` と `aria-label` を付ける。開いている・入のものは `aria-expanded` / `aria-pressed` / `.active` |
+| `.icon-btn .icon-btn-text` | 短い文字を添えるアイコンのボタン |
+| `.text-input` | 1 行と複数行の入力欄・選択肢。コードを書く欄だけ `.text-input-mono` を重ねる |
+
+- **ボタンの文字は、ブラウザの既定の書体にしない**: `button` と入力欄は本文の書体を継がないので、`_controls.css` が全部に `font-family: inherit` を付ける。書体を指定するのは等幅にするときだけ
+- **フォーカスの枠を消さない**: `outline: none` を書くなら、代わりの印を同じ場所に付ける
+- 押せないボタンは `disabled` か `aria-disabled="true"` で示し、薄くする (0.5)。色を別に決めない
+- ダイアログの下端の並びは、右端が進む操作 (`.btn-primary` か `.btn-danger`)、その左が取り消し
+- まだこの部品にしていないもの (#1550 の段階 4): タブの閉じる印、パネルのタブ、コードのコピー、画像を大きく見る画面のボタン
+
 ## 色
 
 正本は [`styles/variables/_colors.css`](../styles/variables/_colors.css) で、3 つのアプリが先に読む。値は VS Code の標準テーマ **Dark Modern / Light Modern** (出典は [microsoft/vscode](https://github.com/microsoft/vscode) の `extensions/theme-defaults/themes/`。MIT License)。アプリの CSS に同じ名前の変数を書き直さない。検証 Web だけの色 (結果の区画・投入欄など) は `packages/verify/src/styles/variables/_colors.css` に置く。
@@ -66,6 +87,9 @@ CSS は [`styles/components/_activitybar.css`](../styles/components/_activitybar
 | `--text-secondary`・`--tab-fg` | `tab.inactiveForeground` | `#9d9d9d` | `#616161` |
 | `--accent-primary`・`--focus-border`・`--tab-active-indicator`・`--statusbar-remote-bg` | `button.background`・`focusBorder`・`tab.activeBorderTop`・`statusBarItem.remoteBackground` | `#0078d4` | `#005fb8` |
 | `--accent-secondary` | `button.hoverBackground` | `#026ec1` | `#0258a8` |
+| `--button-secondary-bg` / `--button-border` | `button.secondaryBackground` / `button.secondaryBorder` | `#313131` / `#3c3c3c` | `#e5e5e5` / `#cecece` |
+| `--toolbar-hover-bg` | `toolbar.hoverBackground` | `rgba(90, 93, 94, .31)` | `rgba(184, 184, 184, .31)` |
+| `--button-danger-bg` / `--button-danger-hover-bg` | (VS Code に無い。白い文字が 4.5:1 を満たす赤) | `#d13b3b` / `#b02020` | 同じ |
 | `--link-text` | `textLink.foreground` | `#4daafc` | `#005fb8` |
 | `--list-active-bg` / `--list-active-fg` | `list.activeSelectionBackground` / `…Foreground` | `#04395e` / `#ffffff` | `#e8e8e8` / `#000000` |
 | `--bg-hover` | `list.hoverBackground` | `#2a2d2e` | `#f2f2f2` |
@@ -88,7 +112,8 @@ CSS は [`styles/components/_activitybar.css`](../styles/components/_activitybar
 | サイドバーの区画の見出し | 高さ 22px、11px、太字 |
 | 一覧の行 | 高さ 22px。選ばれた行は地の色だけで示す (左の色の線は付けない) |
 | ステータスバー | 高さ 22px、12px |
-| ボタン・入力欄 | 高さ 26px 前後、角丸 4px |
+| ボタン・入力欄 | 高さ 26px、13px、角丸 4px。フォーカスは 1px の枠 (ボタンは外側に 2px 離し、入力欄は内側) |
+| アイコンだけのボタン | 22px 角、角丸 4px。フォーカスは内側に 1px の枠 |
 | 左端のバーの項目 | 48px 角。選ばれた項目の左端に 2px の線。フォーカスは内側に 1px の枠 |
 | 右クリックのメニュー・設定メニュー | 項目の高さ 24px。選んでいる項目は `--accent-primary` の地に白い文字 |
 

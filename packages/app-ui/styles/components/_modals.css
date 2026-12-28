@@ -142,54 +142,6 @@
   border-radius: 0 0 8px 8px;
 }
 
-.modal-btn {
-  padding: 8px 16px;
-  border-radius: 4px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  border: none;
-  transition: all 0.15s;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.modal-btn-cancel {
-  background: var(--button-secondary-bg);
-  box-shadow: inset 0 0 0 1px var(--button-border);
-  color: var(--text-primary);
-}
-
-.modal-btn-cancel:hover {
-  background: var(--button-secondary-hover-bg);
-}
-
-/* 白い文字と 4.5:1 以上になる赤 (暗いテーマの --accent-danger では 3.7:1) */
-.modal-btn-danger {
-  background: #d13b3b;
-  color: #ffffff;
-}
-
-.modal-btn-danger:hover {
-  background: #b02020;
-}
-
-.modal-btn-primary {
-  background: var(--accent-primary);
-  color: #ffffff;
-  border: none;
-}
-
-.modal-btn-primary:hover:not(:disabled) {
-  background: var(--accent-secondary);
-}
-
-.modal-btn-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 /* Processing progress bar */
 .processing-progress {
   height: 6px;
@@ -711,22 +663,6 @@
   position: absolute;
   top: 12px;
   right: 12px;
-  width: 28px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: none;
-  color: var(--text-tertiary);
-  cursor: pointer;
-  border-radius: 4px;
-  transition: all 0.15s;
-}
-
-.modal-close-btn:hover {
-  background: var(--toolbar-hover-bg);
-  color: var(--text-primary);
 }
 
 .about-dialog-content {
@@ -914,41 +850,7 @@
 
 .screen-capture-lock-content .btn,
 .instance-conflict-content .btn {
-  padding: 10px 20px;
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  border: none;
-  transition: all 0.15s;
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin-top: 8px;
-}
-
-.screen-capture-lock-content .btn-primary,
-.instance-conflict-content .btn-primary {
-  background: var(--accent-primary);
-  color: #ffffff;
-}
-
-.screen-capture-lock-content .btn-primary:hover,
-.instance-conflict-content .btn-primary:hover {
-  background: var(--accent-secondary);
-}
-
-.screen-capture-lock-content .btn-secondary,
-.instance-conflict-content .btn-secondary {
-  background: transparent;
-  color: var(--text-secondary);
-  border: 1px solid var(--border-color);
-}
-
-.screen-capture-lock-content .btn-secondary:hover,
-.instance-conflict-content .btn-secondary:hover {
-  background: var(--bg-tertiary);
-  color: var(--text-primary);
 }
 
 /* Instance Conflict Overlay (#237): 別のタブに同じセッションを再開されて読み取り専用になったタブ。
@@ -1120,20 +1022,6 @@
   color: var(--accent-warning);
 }
 
-.exam-gate-recheck {
-  padding: 6px 12px;
-  border-radius: var(--radius-md);
-  font-size: 13px;
-  cursor: pointer;
-  background: transparent;
-  color: var(--text-primary);
-  border: 1px solid var(--border-input);
-}
-
-.exam-gate-recheck:hover {
-  background: var(--bg-active);
-}
-
 /* 結果は横に並べる。下に積むと、低い画面で人間確認の widget と「開始」が枠の外へ出る */
 @media (min-width: 900px) {
   .exam-gate-content:has(.exam-gate-environment-result:not(:empty)) {
@@ -1171,19 +1059,9 @@
 
 .exam-gate-code-input {
   padding: 10px 12px;
-  border: 1px solid var(--border-input);
-  border-radius: var(--radius-md);
-  background: var(--bg-input);
-  color: var(--text-primary);
-  font-size: 16px;
+  font-size: 16px; /* 監督が読み上げる符号を、1 文字ずつ見分けて打つ */
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  font-family: monospace;
-}
-
-.exam-gate-code-input:focus {
-  outline: none;
-  border-color: var(--accent-primary);
 }
 
 .exam-gate-error {
@@ -1230,40 +1108,13 @@
   display: none;
 }
 
-.exam-gate-start {
-  padding: 11px 20px;
-  border: none;
-  border-radius: var(--radius-md);
-  background: var(--accent-primary);
-  color: #ffffff;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  transition:
-    background 0.15s,
-    opacity 0.15s;
-}
-
-.exam-gate-start:hover:not(:disabled) {
-  background: var(--accent-secondary);
-}
-
-.exam-gate-start:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 /* 授業モードの問題ローダ (ADR-0014): 読み込む / スキップ の 2 ボタン横並び。 */
 .class-loader-actions {
   display: flex;
   gap: 10px;
 }
 
-.class-loader-actions .exam-gate-start {
+.class-loader-actions .btn-primary {
   flex: 1;
 }
 
@@ -1577,27 +1428,7 @@
 }
 
 .idle-suspended-content .btn {
-  padding: 12px 24px;
-  border-radius: 8px;
-  font-size: 15px;
-  font-weight: 500;
-  cursor: pointer;
-  border: none;
-  transition: all 0.15s;
-  display: flex;
-  align-items: center;
-  gap: 10px;
   margin-top: 12px;
-}
-
-.idle-suspended-content .btn-primary {
-  background: var(--accent-primary);
-  color: #ffffff;
-}
-
-.idle-suspended-content .btn-primary:hover {
-  background: var(--accent-secondary);
-  transform: translateY(-1px);
 }
 
 /* ================================================
@@ -2130,30 +1961,6 @@
 
 .screen-share-opt-out-banner .banner-text {
   flex-shrink: 0;
-}
-
-.screen-share-opt-out-banner .banner-btn {
-  padding: 6px 12px;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  border: none;
-  background: rgba(0, 0, 0, 0.15);
-  color: #000;
-  transition: all 0.15s;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.screen-share-opt-out-banner .banner-btn:hover:not(:disabled) {
-  background: rgba(0, 0, 0, 0.25);
-}
-
-.screen-share-opt-out-banner .banner-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 /* ================================================

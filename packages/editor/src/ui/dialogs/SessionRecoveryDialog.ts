@@ -128,14 +128,14 @@ export function showSessionRecoveryDialog(
       : '';
     const freshStepButtons = offerKeep
       ? `
-          <button id="session-fresh-back-btn" class="modal-btn modal-btn-cancel" data-action="back" hidden>
+          <button id="session-fresh-back-btn" class="btn btn-secondary" data-action="back" hidden>
             ${t('sessionRecovery.back')}
           </button>
-          <button id="session-fresh-delete-btn" class="modal-btn modal-btn-danger" data-action="fresh-delete" hidden>
+          <button id="session-fresh-delete-btn" class="btn btn-danger" data-action="fresh-delete" hidden>
             <i class="codicon codicon-trash" aria-hidden="true"></i>
             ${t('sessionRecovery.deleteAll')}
           </button>
-          <button id="session-fresh-keep-btn" class="modal-btn modal-btn-primary" data-action="fresh-keep" hidden>
+          <button id="session-fresh-keep-btn" class="btn btn-primary" data-action="fresh-keep" hidden>
             <i class="codicon codicon-archive" aria-hidden="true"></i>
             ${t('sessionRecovery.keepPrevious')}
           </button>`
@@ -184,11 +184,11 @@ export function showSessionRecoveryDialog(
           ${freshStepHtml}
         </div>
         <div class="modal-footer">
-          <button id="session-fresh-btn" class="modal-btn ${offerKeep ? 'modal-btn-cancel' : 'modal-btn-danger'}" data-action="fresh">
+          <button id="session-fresh-btn" class="btn ${offerKeep ? 'btn-secondary' : 'btn-danger'}" data-action="fresh">
             <i class="${offerKeep ? 'codicon codicon-new-file' : 'codicon codicon-trash'}"></i>
             ${t('sessionRecovery.startFresh')}
           </button>
-          <button id="session-resume-btn" class="modal-btn modal-btn-primary" data-action="resume">
+          <button id="session-resume-btn" class="btn btn-primary" data-action="resume">
             <i class="codicon codicon-play"></i>
             ${t('sessionRecovery.resume')}
           </button>

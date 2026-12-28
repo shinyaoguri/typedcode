@@ -29,22 +29,6 @@
   border-bottom: 1px solid var(--border-color, #333);
 }
 
-/* ヘッダの×ボタン (パネルを閉じる) */
-.problem-control-btn {
-  flex: 0 0 auto;
-  padding: 2px 6px;
-  background: transparent;
-  color: inherit;
-  border: none;
-  opacity: 0.6;
-  cursor: pointer;
-  font-size: 13px;
-}
-
-.problem-control-btn:hover {
-  opacity: 1;
-}
-
 /* 右端のリサイズハンドル (左パネルなので右端をドラッグ) */
 .problem-resize-handle {
   position: absolute;
@@ -157,23 +141,6 @@
   opacity: 0.7;
 }
 
-.problem-example-copy {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  background: transparent;
-  color: inherit;
-  border: 1px solid var(--border-color, #333);
-  border-radius: 4px;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.problem-example-copy:hover {
-  background: var(--toolbar-hover-bg);
-}
-
 .problem-example-copy.copied {
   border-color: var(--accent-primary, #2d6cdf);
 }
@@ -191,48 +158,9 @@
   opacity: 0.8;
 }
 
-/* 提出用ログのダウンロード — exam の完了アクションなので目立たせる。 */
-.download-log-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  padding: 10px 12px;
-  background: #2d6cdf;
-  color: #fff;
-  border: none;
-  border-radius: 5px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.download-log-btn:hover {
-  background: #3b7bf0;
-}
-
-/* 救出 (#544)。提出用のログではない控えのボタンなので、ログのダウンロードより控えめに (枠線だけ) 置く */
-.problem-rescue-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
+/* 救出 (#544) は、提出用のログのダウンロードの下に置く */
+#problem-rescue-btn {
   margin-top: 8px;
-  padding: 6px 12px;
-  background: transparent;
-  color: inherit;
-  border: 1px solid var(--border-color, #333);
-  border-radius: 5px;
-  font-size: 12px;
-  cursor: pointer;
-  opacity: 0.85;
-}
-
-.problem-rescue-btn:hover {
-  opacity: 1;
-  background: var(--toolbar-hover-bg);
 }
 
 /* 試験モード: タブの追加・削除 UI を隠す (ADR-0010, 1問1タブ固定)。
@@ -279,19 +207,4 @@ body:not(.can-load-problem) #load-problem-btn {
 
 .fullscreen-warning-text {
   flex: 1 1 auto;
-}
-
-.fullscreen-warning-btn {
-  flex: 0 0 auto;
-  padding: 4px 12px;
-  background: #ffce54;
-  color: #3a2a00;
-  border: none;
-  border-radius: 4px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.fullscreen-warning-btn:hover {
-  background: #ffd874;
 }

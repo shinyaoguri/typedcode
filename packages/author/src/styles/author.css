@@ -8,6 +8,7 @@
 @import "@typedcode/app-ui/styles/variables/_colors.css";
 
 /* editor クロムの再利用 (同じクラス名で DOM を組む) */
+@import "@typedcode/app-ui/styles/components/_controls.css";
 @import "@typedcode/app-ui/styles/layout/_titlebar.css";
 @import "@typedcode/app-ui/styles/layout/_main.css";
 @import "@typedcode/app-ui/styles/components/_activitybar.css";
@@ -77,20 +78,8 @@ body {
   background: var(--toolbar-hover-bg);
   color: var(--text-primary);
 }
-.author-command-center[hidden],
-.author-layout-toggle[hidden] {
+.author-command-center[hidden] {
   display: none;
-}
-.titlebar .author-layout-toggle.active {
-  background: none;
-  color: var(--titlebar-text);
-}
-.titlebar .author-layout-toggle[aria-pressed="false"] {
-  opacity: 0.6;
-}
-.titlebar .author-layout-toggle:hover {
-  background: var(--toolbar-hover-bg);
-  opacity: 1;
 }
 
 /* ファイル名で開く (#1512) */
@@ -113,7 +102,7 @@ body {
 .author-quick-open[hidden] {
   display: none;
 }
-.author-quick-open .author-input {
+.author-quick-open .text-input {
   flex-shrink: 0;
 }
 .author-quick-list {
@@ -256,9 +245,6 @@ body {
   display: inline-flex;
   flex-shrink: 0;
 }
-.author-explorer-tools .author-icon-btn {
-  padding: 3px;
-}
 .author-explorer-body {
   flex: 1;
   min-height: 0;
@@ -357,10 +343,6 @@ body {
   line-height: 1.4;
 }
 /* 解答例の確認のビュー (#1444)。枠と見出しはエクスプローラーと同じ */
-.author-explorer-tools .author-icon-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
 .author-checks-progress,
 .author-checks-summary {
   margin: 0;
@@ -441,7 +423,7 @@ body {
   flex-shrink: 0;
   min-width: 0;
 }
-.author-toolbar .author-btn {
+.author-toolbar .btn {
   flex-shrink: 0;
 }
 .author-toolbar-sep {
@@ -489,39 +471,6 @@ body {
 .author-delete-note {
   margin: 2px 0 2px 20px;
   font-size: 12px;
-}
-.author-pane-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 9px;
-  box-sizing: border-box;
-  background: var(--button-secondary-bg);
-  border: 1px solid var(--button-border);
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
-  font-size: 12px;
-  line-height: 1;
-  cursor: pointer;
-  white-space: nowrap;
-}
-/* アイコンのみのボタン (分割・ターミナルトグル) は正方形に揃える */
-.author-pane-btn-icon {
-  width: 24px;
-  padding: 0;
-}
-.author-pane-btn:hover:not(:disabled) {
-  background: var(--button-secondary-hover-bg);
-}
-.author-pane-btn:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-.author-pane-btn.active {
-  background: var(--list-active-bg);
-  color: var(--list-active-fg);
 }
 
 /* エディタ群 (最大 2 つを左右に) */
@@ -1058,10 +1007,6 @@ body {
 .author-export-foot .author-error p {
   margin: 0;
 }
-.author-btn-block {
-  width: 100%;
-  justify-content: center;
-}
 
 /* ===== フォーム部品 ===== */
 .author-field {
@@ -1074,32 +1019,6 @@ body {
   display: block;
   margin-bottom: var(--spacing-xs);
   font-weight: 500;
-}
-.author-input,
-.author-textarea {
-  width: 100%;
-  padding: 3px 6px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-input);
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
-  font-size: 13px;
-  font-family: inherit;
-}
-.author-input {
-  height: 26px;
-}
-.author-input:focus,
-.author-textarea:focus {
-  outline: none;
-  border-color: var(--focus-border);
-}
-.author-textarea {
-  resize: vertical;
-  line-height: 1.5;
-}
-.author-mono {
-  font-family: "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
 }
 .author-hint {
   margin: var(--spacing-xs) 0 0;
@@ -1146,41 +1065,6 @@ body {
   border-bottom-color: var(--accent-primary);
 }
 
-/* ボタン */
-.author-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 26px;
-  padding: 3px 11px;
-  background: var(--button-secondary-bg);
-  border: 1px solid var(--button-border);
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
-  font-size: 13px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.author-btn[aria-disabled="true"] {
-  opacity: 0.6;
-  cursor: default;
-}
-.author-btn:hover:not(:disabled) {
-  background: var(--button-secondary-hover-bg);
-}
-.author-btn:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-.author-btn-primary {
-  background: var(--accent-primary);
-  border-color: var(--accent-primary);
-  color: #ffffff;
-}
-.author-btn-primary:hover:not(:disabled) {
-  background: var(--accent-secondary);
-  border-color: var(--accent-secondary);
-}
 .author-btn-row {
   display: flex;
   gap: var(--spacing-sm);
@@ -1189,21 +1073,8 @@ body {
 .author-btn-wrap {
   flex-wrap: wrap;
 }
-.author-btn-row .author-input {
+.author-btn-row .text-input {
   flex: 1;
-}
-.author-icon-btn {
-  display: inline-flex;
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  padding: 3px;
-  border-radius: var(--radius-sm);
-}
-.author-icon-btn:hover {
-  background: var(--toolbar-hover-bg);
-  color: var(--text-primary);
 }
 
 /* 注記 / コード片 */
@@ -1376,16 +1247,16 @@ body {
   flex-shrink: 0;
   padding: 0 12px;
 }
-.author-search-field .author-input {
+.author-search-field .text-input {
   padding-right: 28px;
 }
-.author-search-field .author-icon-btn {
+.author-search-field .icon-btn {
   position: absolute;
   top: 2px;
   right: 14px;
   border: 1px solid transparent;
 }
-.author-search-field .author-icon-btn[aria-pressed="true"] {
+.author-search-field .icon-btn[aria-pressed="true"] {
   background: var(--list-active-bg);
   border-color: var(--focus-border);
   color: var(--text-primary);
@@ -1486,10 +1357,10 @@ body {
 .author-setting > .author-hint {
   margin: 2px 0 6px;
 }
-.author-setting > .author-input + .author-hint {
+.author-setting > .text-input + .author-hint {
   margin-top: 6px;
 }
-.author-setting > .author-input {
+.author-setting > .text-input {
   max-width: 320px;
 }
 .author-field-label {
@@ -1557,10 +1428,6 @@ body {
   display: inline-flex;
   gap: 2px;
   flex-shrink: 0;
-}
-.author-exam-actions .author-icon-btn:disabled {
-  opacity: 0.35;
-  cursor: default;
 }
 .author-exam-issues,
 .author-issues {

@@ -88,24 +88,6 @@
   margin-bottom: 20px;
 }
 
-/* Browse button */
-.drop-zone-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 28px;
-  padding: 4px 14px;
-  background-color: var(--accent-primary);
-  color: #ffffff;
-  border-radius: 4px;
-  font-size: 13px;
-  transition: background-color 0.15s ease;
-}
-
-.drop-zone-btn:hover {
-  background-color: var(--accent-secondary);
-}
-
 /* Keyboard shortcuts */
 .welcome-shortcuts {
   display: flex;

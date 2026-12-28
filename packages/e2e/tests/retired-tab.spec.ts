@@ -57,7 +57,7 @@ test('保存に残った typing-proof@1 のタブを開くと、コードを取�
   ]);
   expect(readFileSync(await download.path(), 'utf-8'), 'the downloaded code is what was written').toBe(written.content);
 
-  await unprovenDialog(resumed).locator('.modal-footer .modal-btn-primary').click();
+  await unprovenDialog(resumed).locator('.modal-footer .btn-primary').click();
   await expect(unprovenDialog(resumed)).toHaveCount(0);
   await app2.typeCode('int c = 3;\n');
   await app2.waitForSynced();

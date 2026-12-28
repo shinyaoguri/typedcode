@@ -189,7 +189,7 @@ export class ProblemPanel {
   private createCopyButton(stdin: string): HTMLButtonElement {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'problem-example-copy';
+    button.className = 'icon-btn icon-btn-text';
     button.dataset.action = 'copy-stdin';
     const icon = document.createElement('i');
     icon.className = 'codicon codicon-copy';

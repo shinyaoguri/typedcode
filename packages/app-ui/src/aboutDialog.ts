@@ -93,7 +93,7 @@ function valueNodes(value: AboutRow['value']): (Node | string)[] {
 export function openAboutDialog(content: AboutDialogContent, behavior: AboutDialogBehavior = {}): void {
   const { openClassName, markPageExits = false, returnFocusTo } = behavior;
 
-  const closeBtn = element('button', 'modal-close-btn', icon(sharedIcon('close')));
+  const closeBtn = element('button', 'icon-btn modal-close-btn', icon(sharedIcon('close')));
   closeBtn.setAttribute('aria-label', content.closeLabel);
 
   const logo = element('img', 'about-logo');

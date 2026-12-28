@@ -812,18 +812,3 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-
-/* 原本を渡すボタン: 試験束縛カード (ADR-0006) の問題パッケージと、授業の教材の照合のカードの配布物 */
-.package-load-btn {
-  padding: 6px 12px;
-  font-size: 0.8rem;
-  border: 1px solid var(--accent-primary);
-  border-radius: 4px;
-  background-color: transparent;
-  color: var(--link-text);
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-.package-load-btn:hover {
-  background-color: var(--bg-hover);
-}

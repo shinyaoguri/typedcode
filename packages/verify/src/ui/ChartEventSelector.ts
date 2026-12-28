@@ -117,7 +117,7 @@ export class ChartEventSelector {
     header.className = 'event-selector-header';
     header.innerHTML = `
       <span>${t('charts.eventFilter') || 'Event Filter'}</span>
-      <button class="event-selector-reset" title="${t('common.reset') || 'Reset'}">
+      <button class="icon-btn event-selector-reset" title="${t('common.reset') || 'Reset'}">
         <i class="codicon codicon-discard" aria-hidden="true"></i>
       </button>
     `;

@@ -9,31 +9,7 @@
   border-left: 1px solid var(--border-color);
 }
 
-.editor-action-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  background: transparent;
-  border: none;
-  border-radius: 4px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-size: 14px;
-}
-
-.editor-action-btn:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-/* パネルの開閉 (#1554)。閉じているあいだは薄く、開いているあいだは本文の色で示す */
-.editor-action-btn.active {
-  color: var(--text-primary);
-}
-
 /* 停止は実行中だけ出す (codeExecution.ts が hidden を付け外しする。#620) */
-.editor-action-btn.hidden {
+.editor-actions .icon-btn.hidden {
   display: none;
 }

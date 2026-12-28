@@ -134,7 +134,7 @@ describe('showUnprovenContentDialog (#413)', () => {
     const closed = showUnprovenContentDialog([appended], deps);
     click('tab-1', 'show-diff');
 
-    overlay()!.querySelector<HTMLButtonElement>('.modal-footer .modal-btn-primary')!.click();
+    overlay()!.querySelector<HTMLButtonElement>('.modal-footer .btn-primary')!.click();
     await vi.runAllTimersAsync();
     await closed;
 

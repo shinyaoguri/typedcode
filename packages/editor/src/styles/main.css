@@ -19,6 +19,7 @@
 @import "./layout/_workbench.css";
 
 /* Components */
+@import "@typedcode/app-ui/styles/components/_controls.css";
 @import "@typedcode/app-ui/styles/components/_activitybar.css";
 @import "@typedcode/app-ui/styles/components/_statusbar.css";
 @import "@typedcode/app-ui/styles/components/_beta-notice.css";

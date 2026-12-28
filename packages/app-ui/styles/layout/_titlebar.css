@@ -35,33 +35,3 @@
   align-items: center;
   gap: 2px;
 }
-
-.titlebar-panel-toggle {
-  width: 28px;
-  height: 22px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: none;
-  color: var(--titlebar-text);
-  cursor: pointer;
-  border-radius: 3px;
-  transition:
-    background-color 0.15s,
-    color 0.15s;
-}
-
-.titlebar-panel-toggle:hover {
-  background: var(--toolbar-hover-bg);
-  color: var(--text-primary);
-}
-
-.titlebar-panel-toggle.active {
-  background: var(--accent-primary);
-  color: #ffffff;
-}
-
-.titlebar-panel-toggle i {
-  font-size: 14px;
-}
