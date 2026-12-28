@@ -183,26 +183,30 @@ describe('not-found page', () => {
 
 describe('mode badge', () => {
   beforeEach(() => {
-    document.body.innerHTML = '<div class="titlebar-left"></div>';
+    document.body.innerHTML =
+      '<footer class="statusbar"><div class="status-remote"><i></i><span>TypedCode</span></div></footer>';
   });
 
-  it('shows the exam mode as data-mode in the titlebar without any button or menu', () => {
+  it('names the exam in the app item of the status bar without any button or menu (#1554)', () => {
     const badge = renderModeBadge('exam')!;
-    expect(badge.parentElement?.className).toBe('titlebar-left');
+    expect(document.querySelector('.statusbar > .status-remote')).toBe(badge);
+    expect(badge.textContent).toMatch(/^TypedCode \S/);
+    expect(badge.children).toHaveLength(2);
     expect(badge.dataset.mode).toBe('exam');
     expect(badge.querySelectorAll('button, a, [role="menu"], [role="menuitem"]')).toHaveLength(0);
     expect(badge.tagName).not.toBe('BUTTON');
   });
 
-  it.each(['casual', 'class', 'assignment'] as const)('adds nothing to the titlebar in %s (#1548)', (mode) => {
+  it.each(['casual', 'class', 'assignment'] as const)('leaves the app name as it is in %s (#1548)', (mode) => {
     expect(renderModeBadge(mode)).toBeNull();
-    expect(document.querySelector('.titlebar-left')!.childElementCount).toBe(0);
+    expect(document.querySelector('.status-remote')!.textContent).toBe('TypedCode');
+    expect(document.querySelector('.mode-badge, [data-mode]')).toBeNull();
   });
 });
 
 describe('terms notice', () => {
   beforeEach(() => {
-    document.body.innerHTML = '<div id="app"><div class="titlebar"></div></div>';
+    document.body.innerHTML = '<div id="app"><div class="main-layout"></div></div>';
   });
 
   function notice(): HTMLElement | null {

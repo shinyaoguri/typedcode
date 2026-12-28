@@ -25,7 +25,7 @@ const MESSAGE_KEYS = {
 
 export type StandingNoticeName = keyof typeof MESSAGE_KEYS;
 
-/** 帯を出して返す。既に出ていればそれを返す。差し込む先は titlebar の直後 (無ければ #app の先頭) で、帯どうしは種類の順に並ぶ */
+/** 帯を出して返す。既に出ていればそれを返す。差し込む先は #app の先頭 (beta の印があればその直後) で、帯どうしは種類の順に並ぶ */
 export function showStandingNotice(name: StandingNoticeName): HTMLElement {
   const id = `${name}-banner`;
   const existing = document.getElementById(id);
@@ -49,7 +49,7 @@ export function showStandingNotice(name: StandingNoticeName): HTMLElement {
     .map((other) => document.getElementById(`${other}-banner`))
     .filter((other) => other !== null)
     .at(-1);
-  const anchor = above ?? document.querySelector('#app > .titlebar');
+  const anchor = above ?? document.querySelector('#app > .beta-notice');
   if (anchor) anchor.after(banner);
   else (document.getElementById('app') ?? document.body).prepend(banner);
   return banner;

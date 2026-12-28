@@ -13,6 +13,7 @@
 @import "@typedcode/app-ui/styles/components/_activitybar.css";
 @import "@typedcode/app-ui/styles/components/_statusbar.css";
 @import "@typedcode/app-ui/styles/components/_beta-notice.css";
+@import "@typedcode/app-ui/styles/utilities/_visually-hidden.css";
 @import "@typedcode/app-ui/styles/components/_tabs.css";
 @import "@typedcode/app-ui/styles/components/_markdown.css";
 @import "@typedcode/app-ui/styles/components/_modals.css";
@@ -164,17 +165,6 @@ body {
 .author-workspace[hidden],
 .author-welcome[hidden] {
   display: none !important;
-}
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
 }
 
 /* 起動画面 (#796) */

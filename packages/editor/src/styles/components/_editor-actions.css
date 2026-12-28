@@ -1,4 +1,4 @@
-/* 実行と停止 (#1397)。タブの列の右端に置く。列だけがスクロールし、ここは縮まない */
+/* 実行と停止 (#1397)、パネルの開閉 (#1554)。タブの列の右端に置く。列だけがスクロールし、ここは縮まない */
 .editor-actions {
   display: flex;
   flex-shrink: 0;
@@ -25,6 +25,11 @@
 
 .editor-action-btn:hover {
   background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+/* パネルの開閉 (#1554)。閉じているあいだは薄く、開いているあいだは本文の色で示す */
+.editor-action-btn.active {
   color: var(--text-primary);
 }
 

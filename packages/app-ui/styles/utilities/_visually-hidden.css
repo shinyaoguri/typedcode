@@ -1,0 +1,12 @@
+/* 画面には出さず、支援技術にだけ読ませる文字 (ページの見出しなど) */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

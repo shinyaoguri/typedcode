@@ -1,4 +1,4 @@
-/* Title Bar */
+/* 上端のバー。使うのは作問画面だけ (editor は #1554 でなくした。検証 Web には無い) */
 .titlebar {
   position: relative;
   display: flex;
@@ -18,7 +18,7 @@
 }
 
 .titlebar-title {
-  margin: 0; /* index.html では h1 (ページの見出し。#738)。UA の h1 の余白を消して div のときと同じ箱にする */
+  margin: 0; /* h1 (ページの見出し。#738)。UA の h1 の余白を消して div のときと同じ箱にする */
   font-weight: 400;
   font-size: 13px;
   display: flex;
@@ -28,23 +28,6 @@
 
 .titlebar-title i {
   color: var(--accent-primary);
-}
-
-.titlebar-logo {
-  width: 25px;
-  height: 25px;
-  object-fit: contain;
-}
-
-.titlebar-clock {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  font-family: "Consolas", "Monaco", "Courier New", monospace;
-  font-size: 12px;
-  color: var(--titlebar-text);
-  opacity: 0.8;
-  white-space: nowrap;
 }
 
 .titlebar-actions {
@@ -81,9 +64,4 @@
 
 .titlebar-panel-toggle i {
   font-size: 14px;
-}
-
-/* 試験の札 (#644 / #1548)。見た目は .feature-badge (editor の components/_feature-accent.css)。押しても何も起きない。 */
-.mode-badge {
-  margin-left: 10px;
 }

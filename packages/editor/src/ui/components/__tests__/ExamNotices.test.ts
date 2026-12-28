@@ -31,7 +31,7 @@ function notices(options: Partial<ExamNoticesOptions> = {}): ExamNotices {
 }
 
 beforeEach(() => {
-  document.body.innerHTML = '<div id="app"><header class="titlebar"></header><main></main></div>';
+  document.body.innerHTML = '<div id="app"><div class="main-layout"></div><main></main></div>';
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -41,7 +41,7 @@ describe('which notices are shown', () => {
     shown.setDeviations([REFUSED, INSERTED, SEB]);
     shown.setSaved('failed');
     expect(banners()).toEqual(['save-failed', 'seb-outside', 'external-text-inserted', 'external-text-refused']);
-    expect(document.querySelector('.titlebar + [data-banner="save-failed"]')).not.toBeNull();
+    expect(document.querySelector('#app > [data-banner="save-failed"]:first-child')).not.toBeNull();
   });
 
   it('removes a notice once its reason is gone', () => {

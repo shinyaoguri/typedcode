@@ -219,3 +219,9 @@
 .runtime-state-indicator.not-ready {
   color: var(--runtime-not-ready-fg);
 }
+
+/* 今の日時 (editor。#1554)。数字の幅をそろえ、1 秒ごとに左の項目が動かないようにする */
+.statusbar #statusbar-clock {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

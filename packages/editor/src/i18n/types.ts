@@ -356,6 +356,7 @@ export interface TranslationKeys {
     /** ステータスバーの各項目の title (ツールチップ。#739) */
     proofStatusTitle: string;
     eventCountTitle: string;
+    clockTitle: string;
     hashTitle: string;
     syncTitle: string;
     cursorPositionTitle: string;

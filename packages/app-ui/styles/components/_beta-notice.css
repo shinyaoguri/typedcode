@@ -11,7 +11,7 @@
   line-height: 1.4;
 }
 
-/* editor の丸いピルのモードのバッジと見分けられるように、角のある形と枠にする。色はどちらのテーマでも同じ (文字 11:1) */
+/* 色はどちらのテーマでも同じ (文字 11:1) */
 .beta-notice-badge {
   flex: none;
   padding: 0 6px;
@@ -28,7 +28,7 @@
   min-width: 0;
 }
 
-/* 色だけに頼らず下線でリンクと分かるようにし、文字の色は titlebar の文字と同じにする */
+/* 色だけに頼らず下線でリンクと分かるようにし、文字の色は置いた所の文字と同じにする */
 .beta-notice-link {
   flex: none;
   color: inherit;
@@ -36,17 +36,20 @@
   white-space: nowrap;
 }
 
-/* 注意書きが折り返しても titlebar からはみ出さないように、高さを中身に合わせる */
+/* editor (#1554) と検証 Web には上端のバーが無いので、画面の最上部に単独の帯で置く */
+#app > .beta-notice {
+  flex: none;
+  margin: 0;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--titlebar-bg);
+  color: var(--text-primary);
+}
+
+/* 作問画面では上端のバーの中に置く。注意書きが折り返しても titlebar からはみ出さないように、高さを中身に合わせる */
 .titlebar:has(> .beta-notice) {
   height: auto;
   min-height: 35px;
-}
-
-/* 時計は画面の中央に重ねて置いてあり、注意書きとぶつかるので、並びに入れる */
-.titlebar:has(> .beta-notice) > .titlebar-clock {
-  position: static;
-  margin: 0 12px;
-  transform: none;
 }
 
 /* 1 行に入らない幅では、注意書きを titlebar の 2 行目に送る */

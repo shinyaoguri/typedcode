@@ -1,6 +1,7 @@
 /* Responsive Design */
 @media (max-width: 768px) {
-  .statusbar .hash-status {
+  .statusbar .hash-status,
+  #clock-date {
     display: none;
   }
 
@@ -48,7 +49,8 @@
     display: none;
   }
 
-  .statusbar .status-item span:not(#cursor-line):not(#cursor-col) {
+  .statusbar .status-item span:not(#cursor-line):not(#cursor-col):not(#clock-time),
+  .statusbar .status-remote:not(.mode-badge) > span {
     display: none;
   }
 }

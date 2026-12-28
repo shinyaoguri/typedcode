@@ -15,6 +15,8 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  * - アイコンが VS Code の Codicons で、大きさが 16px (左端のバーだけ 24px)。動きを減らす設定では、回る印が止まる (#1446)
  * - 画面の上端の色の線と、色の付いた札 (`.feature-badge`) が無い
  *
+ * エディタに上端のバーが無く、日時・アプリの名前・パネルの開閉が下のバーとタブの列にあること (#1554)。
+ *
  * 色の決まりと出典は packages/app-ui/docs/workbench-look.md。ここの値は CSS から読まずに書き写す (同じ間違いを両側に作らない)。
  * 見た目そのものは比べない (ADR-0034)。目で見る証跡は shots.spec.ts。
  */
@@ -310,3 +312,76 @@ for (const theme of ['dark', 'light'] as const) {
     });
   });
 }
+
+/** 要素が画面の中にあり、別の要素に覆われていない */
+function isUncovered(target: Locator): Promise<boolean> {
+  return target.evaluate((element) => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    if (width === 0 || height === 0) return false;
+    const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+    return hit !== null && element.contains(hit);
+  });
+}
+
+for (const mode of ['casual', 'class', 'assignment', 'exam'] as const) {
+  test(`editor (${mode}): the tabs start right below the mode line, and the app name and the clock are in the status bar (#1554)`, async ({
+    page,
+  }) => {
+    const app = new EditorApp(page);
+    await app.openModeFresh(mode, { waitReady: false });
+    await page.locator('#init-overlay').waitFor({ state: 'hidden' });
+    await expect(page.locator('.titlebar')).toHaveCount(0);
+
+    // 上端の色の線 (3px) が、最初の部品を覆わない
+    const strip = await page.evaluate(() => Number.parseFloat(getComputedStyle(document.body, '::before').height));
+    expect(strip).toBe(3);
+    const firstTop = () =>
+      page.locator('#app').evaluate((root) => {
+        const inFlow = [...root.children].filter(
+          (child) => !['fixed', 'absolute'].includes(getComputedStyle(child).position)
+        );
+        const boxes = inFlow.map((child) => child.getBoundingClientRect()).filter((box) => box.height > 0);
+        return Math.min(...boxes.map((box) => box.top));
+      });
+    // 帯は滑り込んで出るので、止まるまで待つ
+    await expect.poll(firstTop).toBe(strip);
+
+    await expect(page.locator('.statusbar-left > :first-child')).toHaveText(
+      mode === 'exam' ? /^TypedCode \S+$/ : /^\s*TypedCode\s*$/
+    );
+    await expect(page.locator('.statusbar-right > :last-child')).toHaveId('statusbar-clock');
+  });
+}
+
+test('editor: the clock keeps running and stays readable on a narrow screen (#1554)', async ({ page }) => {
+  await new EditorApp(page).openCasualFresh();
+  await expect(page.locator('#statusbar-clock')).toHaveText(/^\s*\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\s*$/);
+  const time = page.locator('#clock-time');
+  const first = await time.textContent();
+  await expect(time).not.toHaveText(first ?? '');
+  for (const width of [1280, 768, 480]) {
+    await page.setViewportSize({ width, height: 800 });
+    await settle(page);
+    expect.soft(await isUncovered(time), `${width}px`).toBe(true);
+    const right = await time.evaluate((element) => element.getBoundingClientRect().right);
+    expect.soft(right, `${width}px`).toBeLessThanOrEqual(width);
+  }
+});
+
+test('editor: the buttons at the right end of the tabs open and close the terminal and the log (#1554)', async ({
+  page,
+}) => {
+  await new EditorApp(page).openCasualFresh();
+  for (const { button, panel } of [
+    { button: '#toggle-terminal-btn', panel: '#terminal-panel' },
+    { button: '#toggle-log-btn', panel: '#log-viewer' },
+  ]) {
+    const toggle = page.locator(`.editor-tabs-container ${button}`);
+    await expect(page.locator(panel)).not.toHaveClass(/\bvisible\b/);
+    await toggle.click();
+    await expect(page.locator(panel)).toHaveClass(/\bvisible\b/);
+    await expect(toggle).toHaveClass(/\bactive\b/);
+    await toggle.click();
+    await expect(page.locator(panel)).not.toHaveClass(/\bvisible\b/);
+  }
+});
