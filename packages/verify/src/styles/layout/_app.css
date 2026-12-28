@@ -8,13 +8,6 @@
   background-color: var(--bg-primary);
 }
 
-.main-layout {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
-
 /* Resize handle */
 .resize-handle {
   width: 4px;

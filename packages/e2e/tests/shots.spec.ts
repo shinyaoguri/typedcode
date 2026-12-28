@@ -678,6 +678,14 @@ const SHOTS = [
     file: '96-verify-settings-menu.png',
     caption: '検証 Web: 左端のバーの歯車から開く設定メニュー (#1551)',
   },
+  {
+    file: '97-author-narrow.png',
+    caption: '作問画面: 幅 768px のときの左端のバー (#1570)',
+  },
+  {
+    file: '98-verify-narrow.png',
+    caption: '検証 Web: 幅 768px のときの左端のバー (#1570)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -1781,6 +1789,16 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await page.locator('#settings-btn').click();
     await page.locator('#settings-dropdown').waitFor({ state: 'visible' });
     await shoot(page, '95-author-settings-menu.png');
+  });
+
+  // 97 / 98 (#1570): 狭い画面の左端のバー
+  test('作問画面と検証 Web の狭い画面を撮る @shots', async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 800 });
+    await new VerifyWebApp(page).open('fast');
+    await shoot(page, '98-verify-narrow.png');
+
+    await openAuthorFolder(page, 'narrow', CHECK_PROBLEMS);
+    await shoot(page, '97-author-narrow.png');
   });
 
   // 28 / 29 (#797): /author の試験定義のフォームと学生プレビュー

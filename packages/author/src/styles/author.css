@@ -51,9 +51,6 @@ body {
   height: 100vh;
   overflow: hidden;
 }
-.titlebar-actions {
-  gap: var(--spacing-sm);
-}
 
 /* 中央のファイル名で開くの入口 (VS Code の Command Center) と、右端のサイドバー・パネルの開閉 (#1512) */
 .author-command-center {
@@ -349,9 +346,6 @@ body {
 /* 開閉の印の無い行も、印のある行と名前の位置をそろえる (ケースが解答例と同じ深さに見えないように) */
 .author-checks .file-tree-row:not([aria-expanded]) {
   padding-left: calc(34px + (var(--file-tree-level, 1) - 1) * 14px);
-}
-.file-tree-chevron {
-  width: 16px; /* 共有の CSS は editor の印の幅 */
 }
 /* 問題ごとの「確かめる」は、行にポインタかフォーカスがある間だけ、状態の上に重ねて出す */
 .author-checks .file-tree-row {
