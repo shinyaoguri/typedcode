@@ -1,7 +1,7 @@
 /**
  * ExamNotices - 試験中に、条件と合わない状態が続くときの帯 (#1326 / ADR-1027)。
  *
- * 帯 (`StandingNotice`) に、「もう一度確かめる」・「監督者に見せる内容」と、閉じられるものには「閉じる」を足す。保存の失敗は、
+ * 知らせ (`NoticeBar`) に、「もう一度確かめる」・「監督者に見せる内容」と、閉じられるものには「閉じる」を足す。保存の失敗は、
  * 条件の警告より上に出して救出を案内する。編集・実行・提出はふさがず、フォーカスも動かさない。
  *
  * 状態契約: `[data-banner]` の中の `[data-action]` = `recheck` / `details` / `dismiss` / `rescue`、開いた内容は
@@ -10,7 +10,7 @@
 
 import { t } from '../../i18n/index.js';
 import type { ExamDeviation, ExamDeviationReason } from '../../app/examDeviations.js';
-import { hideStandingNotice, noticeText, showStandingNotice } from './StandingNotice.js';
+import { hideNotice, markPrimary, noticeActions, noticeButton, noticeText, showNotice } from './NoticeBar.js';
 
 export interface ExamNoticesOptions {
   /** 試験の名前 (examId)。受験者を分けうる variant は入れない。作業スペースの無い以前の試験では null */
@@ -64,7 +64,7 @@ export class ExamNotices {
     ]);
     for (const name of this.shown) {
       if (wanted.has(name)) continue;
-      hideStandingNotice(name);
+      hideNotice(name);
       this.shown.delete(name);
     }
     if (this.composing) return;
@@ -79,37 +79,35 @@ export class ExamNotices {
   }
 
   private show(name: ExamDeviationReason | 'save-failed'): void {
-    const banner = showStandingNotice(name);
-    const actions = document.createElement('span');
-    actions.className = 'standing-notice-actions';
-    if (name === 'save-failed') {
-      actions.append(actionButton('rescue', 'exam.rescueButton', () => this.options.onRescue()));
-      banner.append(actions);
-    } else {
-      this.addConsultation(banner, actions, name);
-    }
-    this.options.announce(noticeText(banner));
+    const notice = showNotice(name, (notice) => {
+      if (name === 'save-failed') {
+        const rescue = noticeButton('rescue', 'exam.rescueButton', () => this.options.onRescue());
+        notice.append(noticeActions(markPrimary(rescue)));
+      } else {
+        this.addConsultation(notice, name);
+      }
+    });
+    this.options.announce(noticeText(notice));
   }
 
-  private addConsultation(banner: HTMLElement, actions: HTMLElement, reason: ExamDeviationReason): void {
+  private addConsultation(notice: HTMLElement, reason: ExamDeviationReason): void {
     if (reason === 'seb-outside') {
       const note = document.createElement('span');
       note.dataset.savedNote = '';
-      note.dataset.i18n = 'exam.consultation.savedHere';
       note.textContent = t('exam.consultation.savedHere');
-      banner.append(note);
+      notice.append(note);
     }
 
     const result = document.createElement('span');
-    result.className = 'standing-notice-result';
+    result.className = 'notice-result';
     result.setAttribute('role', 'status');
 
     const details = document.createElement('div');
     details.id = `${reason}-details`;
-    details.className = 'standing-notice-details';
+    details.className = 'notice-details';
     details.dataset.examNoticeDetails = '';
     details.hidden = true;
-    const detailsButton = actionButton('details', 'exam.consultation.details', () => {
+    const detailsButton = noticeButton('details', 'exam.consultation.details', () => {
       details.hidden = !details.hidden;
       detailsButton.setAttribute('aria-expanded', String(!details.hidden));
       if (!details.hidden) this.fillDetails(details, reason);
@@ -117,17 +115,19 @@ export class ExamNotices {
     detailsButton.setAttribute('aria-expanded', 'false');
     detailsButton.setAttribute('aria-controls', details.id);
 
-    actions.append(
-      actionButton('recheck', 'exam.consultation.recheck', () => {
+    const buttons = [
+      noticeButton('recheck', 'exam.consultation.recheck', () => {
         const continues = this.options.onRecheck(reason);
         if (continues) result.textContent = t('exam.consultation.unchanged', { time: this.now().toLocaleTimeString() });
       }),
-      detailsButton
-    );
+      detailsButton,
+    ];
     if (DISMISSIBLE.has(reason)) {
-      actions.append(actionButton('dismiss', 'exam.consultation.dismiss', () => this.options.onDismiss(reason)));
+      buttons.push(
+        markPrimary(noticeButton('dismiss', 'exam.consultation.dismiss', () => this.options.onDismiss(reason)))
+      );
     }
-    banner.append(result, actions, details);
+    notice.append(result, noticeActions(...buttons), details);
   }
 
   /** 開いた時点の内容。答案の中身・拒んだ文字列・受験者を示す情報は入れない (ADR-1027 決定 2) */
@@ -147,7 +147,7 @@ export class ExamNotices {
     content.textContent = text;
     const copied = document.createElement('span');
     copied.setAttribute('role', 'status');
-    const copy = actionButton('copy', 'exam.consultation.copy', () => {
+    const copy = noticeButton('copy', 'exam.consultation.copy', () => {
       navigator.clipboard.writeText(text).then(
         () => (copied.textContent = t('exam.consultation.copied')),
         (error: unknown) => {
@@ -158,16 +158,4 @@ export class ExamNotices {
     });
     details.replaceChildren(content, copy, copied);
   }
-}
-
-function actionButton(action: string, labelKey: Parameters<typeof t>[0], onClick: () => void): HTMLButtonElement {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'btn btn-on-strip';
-  button.dataset.action = action;
-  // 言語を切り替えたら data-i18n で訳し直される
-  button.dataset.i18n = labelKey;
-  button.textContent = t(labelKey);
-  button.addEventListener('click', onClick);
-  return button;
 }

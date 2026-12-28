@@ -58,7 +58,7 @@ import {
 import { renderModeBadge } from './ui/components/ModeBadge.js';
 import { renderBetaNotice } from './ui/components/BetaNotice.js';
 import { showTermsNotice } from './ui/components/TermsNotice.js';
-import { showStandingNotice } from './ui/components/StandingNotice.js';
+import { showNotice } from './ui/components/NoticeBar.js';
 import { ExamConsultation } from './app/examConsultation.js';
 import { setStorageNamespace, tabsKey, sessionActiveKey } from './core/storageKeys.js';
 import { OperationDetector } from './tracking/OperationDetector.js';
@@ -243,7 +243,7 @@ renderModeBadge(mode);
 // beta のビルドなら、その印と安定版へのリンクを画面の上端に出す (#1103)
 renderBetaNotice(pageExitsAllowed);
 // SEB で受ける指定の試験を SEB の外で開いた: 締め出さず、常時の警告を出す (ADR-0008 の「止めない」)
-if (sebMode === 'outside') showStandingNotice('seb-outside');
+if (sebMode === 'outside') showNotice('seb-outside');
 
 // Monaco Editor の Worker 設定
 configureMonacoWorkers();
@@ -1064,7 +1064,7 @@ function applyInputConditions(appCtx: AppContext, conditions: InputConditions): 
     appCtx.editor.updateOptions(typingAssistOptions(assist));
     if (!assist.completion) blockCompletionProviders(monaco.languages);
   }
-  if (conditions === 'unknown') showStandingNotice('input-conditions-unknown');
+  if (conditions === 'unknown') showNotice('input-conditions-unknown');
 }
 
 /** 試験中の「相談」(#1326 / ADR-1027) を始める。試験のタブを開いた後に 1 回だけ呼ぶ */

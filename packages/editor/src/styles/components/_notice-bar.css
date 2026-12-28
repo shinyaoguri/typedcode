@@ -1,0 +1,106 @@
+/* 続いている間ずっと出しておく知らせの帯と一覧 (ui/components/NoticeBar.ts。#1559) */
+#notice-bar {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 34px;
+  padding: 3px 12px;
+  background: #6b4a00;
+  color: #ffe8a3;
+  font-size: 13px;
+}
+
+#notice-bar[hidden] {
+  display: none;
+}
+
+#notice-bar[data-top="save-failed"] {
+  background: #a1260d;
+  color: #ffffff;
+}
+
+#notice-list-toggle {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+#notice-list-toggle[aria-expanded="true"] > i {
+  transform: rotate(180deg);
+}
+
+/* エディタの上に重ねる。開いても、書いている行の位置は動かない */
+#notice-list {
+  position: absolute;
+  top: 100%;
+  right: 12px;
+  z-index: 1001;
+  width: 560px;
+  max-width: calc(100% - 24px);
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+  border: 1px solid var(--border-input);
+  border-top: none;
+  border-radius: 0 0 5px 5px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  line-height: 1.5;
+  box-shadow: 0 4px 12px var(--shadow);
+}
+
+#notice-list[hidden] {
+  display: none;
+}
+
+.notice {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 4px 10px;
+  padding: 10px 14px;
+}
+
+.notice + .notice {
+  border-top: 1px solid var(--border-color);
+}
+
+.notice > i {
+  margin-top: 2px;
+  color: var(--accent-warning);
+}
+
+.notice[data-banner="save-failed"] > i {
+  color: var(--accent-danger);
+}
+
+.notice > :not(i) {
+  grid-column: 2;
+}
+
+.notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.notice-result:empty,
+.notice-details[hidden] {
+  display: none;
+}
+
+.notice-details {
+  margin-top: 4px;
+}
+
+.notice-details pre {
+  margin: 0 0 6px;
+  font: inherit;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.notice-details [role="status"] {
+  margin-left: 8px;
+}

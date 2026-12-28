@@ -62,16 +62,15 @@ const start = (showBanner = true): void => {
   recorded.length = 0;
 };
 const data = (): unknown[] => recorded.map((event) => event.data);
-const bannerVisible = (): boolean =>
-  document.getElementById('fullscreen-warning-banner')!.classList.contains('visible');
+const bannerVisible = (): boolean => document.getElementById('fullscreen-warning-banner') !== null;
 /** 押した後の要求の完了 (成功・失敗) まで進める */
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
-const clickEnter = (): void => document.getElementById('enter-fullscreen-btn')!.click();
+const clickEnter = (): void =>
+  document.querySelector<HTMLElement>('#fullscreen-warning-banner [data-action="enter-fullscreen"]')!.click();
 
 beforeEach(() => {
   restoreGlobals = [];
-  document.body.innerHTML = `
-    <div id="fullscreen-warning-banner"><button id="enter-fullscreen-btn">enter</button></div>`;
+  document.body.innerHTML = '<div id="app"><div class="main-layout"></div></div>';
   browser.fullscreenEnabled = true;
   browser.fullscreenElement = null;
   coverScreen(false);
@@ -276,11 +275,10 @@ describe('FullscreenTracker requests from the banner button', () => {
 });
 
 describe('FullscreenTracker without the banner (class mode)', () => {
-  it('records the state but touches neither the banner nor its button', () => {
+  it('records the state but never shows the notice', () => {
     tracker.initialize(false);
     toggleHtmlFullscreen(true);
     toggleHtmlFullscreen(false);
-    clickEnter();
 
     expect(data()).toEqual([
       { fullscreen: false, available: true, reason: 'initial', requestGranted: null },
@@ -288,6 +286,5 @@ describe('FullscreenTracker without the banner (class mode)', () => {
       { fullscreen: false, available: true, reason: 'change', requestGranted: null },
     ]);
     expect(bannerVisible()).toBe(false);
-    expect(browser.requestFullscreen).not.toHaveBeenCalled();
   });
 });

@@ -74,6 +74,15 @@ CSS は [`styles/components/_controls.css`](../styles/components/_controls.css)�
 - ダイアログの下端の並びは、右端が進む操作 (`.btn-primary` か `.btn-danger`)、その左が取り消し
 - まだこの部品にしていないもの (#1550 の段階 4): タブの閉じる印、パネルのタブ、コードのコピー、画像を大きく見る画面のボタン
 
+### 知らせ (#1559)
+
+知らせは、続いているものと、1 回きりのものを分け、同じ場所に重ねない。
+
+- **続いているもの** (保存の失敗・試験の条件・画面共有なし) は、画面の上端の **1 行の帯**に出す。いくつあっても帯は 1 本で、いちばん大事な 1 件だけを短い文で出し、残りは右端の件数から開く一覧に入れる。CSS と振る舞いはエディタの `_notice-bar.css` と `ui/components/NoticeBar.ts` にある (使うのがエディタだけなので、共通の側には置いていない)
+- **1 回きりのもの** (操作を断った・保存した) は、**右下**に数秒だけ出す。VS Code の通知と同じ場所
+- エディタの位置を何度も動かさない: 帯が出ると 1 行分だけ下がるが、2 件目からは動かず、一覧はエディタの上に重ねて開く
+- 練習の規約の通知と beta の印は、まだこの帯に入れていない (#1550 の段階 5)
+
 ## 色
 
 正本は [`styles/variables/_colors.css`](../styles/variables/_colors.css) で、3 つのアプリが先に読む。値は VS Code の標準テーマ **Dark Modern / Light Modern** (出典は [microsoft/vscode](https://github.com/microsoft/vscode) の `extensions/theme-defaults/themes/`。MIT License)。アプリの CSS に同じ名前の変数を書き直さない。検証 Web だけの色 (結果の区画・投入欄など) は `packages/verify/src/styles/variables/_colors.css` に置く。

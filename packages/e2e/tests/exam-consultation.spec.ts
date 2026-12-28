@@ -3,12 +3,13 @@ import { CDP_IME_ONLY, EditorApp, readAllProofEvents } from './helpers/app.js';
 import { startRun, waitOutcome } from './helpers/cExecution.js';
 import { ClipboardEditor } from './helpers/clipboardEditor.js';
 import { injectQuotaExceeded, restoreStorageFaults } from './helpers/faults.js';
+import { expectOnBar, notice, noticeNames, pressNotice } from './helpers/noticeBar.js';
 import { expectRescueMatchesEditor, saveRescue } from './helpers/rescue.js';
 import { sealExam, START_TOKEN, type SealedExam } from './helpers/sealedExam.js';
 import { runVerifyCliWithResult } from './helpers/verifyCli.js';
 
 /**
- * 試験の途中で条件と合わない状態が続くときの帯 (#1326 / ADR-1027 の「相談」の段階)。
+ * 試験の途中で条件と合わない状態が続くときの知らせ (#1326 / ADR-1027 の「相談」の段階。画面の上端の帯と一覧に出る)。
  *
  * - 1 分に 3 回拒まれると出る。編集・実行・提出ができ、拒んだことは証明に残らない
  * - 読み込み直しても、日本語入力の途中でも、保存が失敗していても、通信が切れていても、答案はそのまま残る
@@ -21,9 +22,6 @@ const EXAM_ID = 'consult-1326';
 /** 拒む文字列の印 */
 const OUTSIDE = 'OUTSIDE1326';
 const CODE = 'const mine = 1;';
-
-const notice = (page: Page, name: string) => page.locator(`[data-banner="${name}"]`);
-const action = (page: Page, name: string, action: string) => notice(page, name).locator(`[data-action="${action}"]`);
 
 async function startExam(page: Page, seb: { configKeys: string[] } | null = null) {
   const exam = await sealExam(page, {
@@ -77,7 +75,7 @@ test('1 分に 3 回拒まれると案内を出し、編集・実行・提出は
   await expect(page.locator('#block-notification')).toHaveAttribute('data-notice', 'external-text-refused');
   await expect(notice(page, 'external-text-refused')).toHaveCount(0);
   await refuse(page, 1);
-  await expect(notice(page, 'external-text-refused')).toBeVisible();
+  await expectOnBar(page, 'external-text-refused');
   await expect(page.locator('#notification-announce')).toHaveText(
     (await page.locator('#external-text-refused-banner-text').textContent())!
   );
@@ -89,7 +87,7 @@ test('1 分に 3 回拒まれると案内を出し、編集・実行・提出は
   await page.keyboard.type(' mine;');
   await editor.expectCode(`${CODE} mine;`);
   expect(await waitOutcome(page, await startRun(page), 60_000)).toBe('success');
-  await expect(notice(page, 'external-text-refused')).toBeVisible();
+  await expectOnBar(page, 'external-text-refused');
 
   const events = await submit(app, exam);
   await editor.expectCode(`${CODE} mine;`);
@@ -101,7 +99,7 @@ test('案内が出ている間に読み込み直しても、コードと記録�
   const { app, exam, editor } = await startExam(page);
   await app.typeCode(CODE);
   await refuse(page, 3);
-  await expect(notice(page, 'external-text-refused')).toBeVisible();
+  await expectOnBar(page, 'external-text-refused');
   await app.waitForSynced();
   const before = await app.eventCount();
 
@@ -131,7 +129,7 @@ test('日本語入力の途中では案内を出さず、確定した後に出�
   await expect(notice(page, 'external-text-refused')).toHaveCount(0);
 
   await cdp.send('Input.insertText', { text: '変数' });
-  await expect(notice(page, 'external-text-refused')).toBeVisible();
+  await expectOnBar(page, 'external-text-refused');
   await editor.expectCode('// 変数');
   await submit(app, exam);
   await editor.expectCode('// 変数');
@@ -144,12 +142,12 @@ test('保存が失敗している間は、その案内をいちばん上に出�
   await refuse(page, 3);
   await injectQuotaExceeded(page, 'idbAndSessionStorage');
   await app.typeCode(' mine;');
-  await expect(notice(page, 'save-failed')).toBeVisible({ timeout: 15_000 });
-  expect(
-    await page.locator('[data-banner]').evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.banner))
-  ).toEqual(['save-failed', 'external-text-refused']);
+  await expect(notice(page, 'save-failed')).toHaveCount(1, { timeout: 15_000 });
+  await expectOnBar(page, 'save-failed');
+  expect(await noticeNames(page)).toEqual(['save-failed', 'external-text-refused', 'fullscreen-warning']);
 
-  const rescued = await saveRescue(page, () => action(page, 'save-failed', 'rescue').click());
+  // 一覧を開かずに、帯から救出を始められる
+  const rescued = await saveRescue(page, () => page.locator('#notice-bar-action').click());
   await expectRescueMatchesEditor(app, rescued, 'exam');
 
   // 保存できるようになったら消える
@@ -165,10 +163,10 @@ test('通信が切れて案内が出たままでも、書いて提出できる',
   await context.setOffline(true);
   await app.typeCode(CODE);
   await refuse(page, 3);
-  await expect(notice(page, 'external-text-refused')).toBeVisible();
+  await expectOnBar(page, 'external-text-refused');
   await app.typeCode(' mine;');
   await submit(app, exam);
-  await expect(notice(page, 'external-text-refused')).toBeVisible();
+  await expectOnBar(page, 'external-text-refused');
   await editor.expectCode(`${CODE} mine;`);
 });
 
@@ -179,7 +177,7 @@ test('「監督者に見せる内容」は、起きたこと・時刻・保存�
   await refuse(page, 3);
 
   for (const reason of ['external-text-refused', 'seb-outside']) {
-    await action(page, reason, 'details').click();
+    await pressNotice(page, reason, 'details');
     const details = notice(page, reason).locator('[data-exam-notice-details]');
     const text = (await details.locator('pre').textContent())!;
     expect(text.split('\n')).toHaveLength(4);
@@ -191,12 +189,13 @@ test('「監督者に見せる内容」は、起きたこと・時刻・保存�
   }
 
   // SEB の外は、確かめ直しても続く。閉じるボタンは無い
-  await action(page, 'seb-outside', 'recheck').click();
-  await expect(notice(page, 'seb-outside').locator('.standing-notice-result')).toHaveText(/\S/);
-  await expect(action(page, 'seb-outside', 'dismiss')).toHaveCount(0);
+  await pressNotice(page, 'seb-outside', 'recheck');
+  await expect(notice(page, 'seb-outside').locator('.notice-result')).toHaveText(/\S/);
+  await expect(notice(page, 'seb-outside').locator('[data-action="dismiss"]')).toHaveCount(0);
 
   // 閉じた案内は、また拒まれても出ない
-  await action(page, 'external-text-refused', 'dismiss').click();
+  await pressNotice(page, 'external-text-refused', 'dismiss');
+  await page.keyboard.press('Escape');
   await app.focusEditor();
   await refuse(page, 3);
   await expect(notice(page, 'external-text-refused')).toHaveCount(0);
@@ -214,10 +213,11 @@ test('拒めずに外からの文字列が入ったら知らせ、取り消す�
     __tcTestEditor.trigger('keyboard', 'paste', { text });
   }, OUTSIDE);
   await editor.expectCode(`${CODE}${OUTSIDE}`);
-  await expect(notice(page, 'external-text-inserted')).toBeVisible();
-  await action(page, 'external-text-inserted', 'recheck').click();
-  await expect(notice(page, 'external-text-inserted')).toBeVisible();
+  await expectOnBar(page, 'external-text-inserted');
+  await pressNotice(page, 'external-text-inserted', 'recheck');
+  await expectOnBar(page, 'external-text-inserted');
 
+  await page.keyboard.press('Escape');
   await app.focusEditor();
   await editor.press('Mod+Z');
   await editor.expectCode(CODE);

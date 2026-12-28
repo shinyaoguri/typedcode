@@ -271,6 +271,18 @@ export interface TranslationKeys {
   };
 
   // Screen capture
+  /** 画面の上端の 1 行の帯 (#1559)。`brief` は帯に出す短い文 */
+  notices: {
+    more: string;
+    details: string;
+    brief: {
+      saveFailed: string;
+      sebOutside: string;
+      externalTextInserted: string;
+      externalTextRefused: string;
+      inputConditionsUnknown: string;
+    };
+  };
   screenCapture: {
     requesting: string;
     permissionDenied: string;

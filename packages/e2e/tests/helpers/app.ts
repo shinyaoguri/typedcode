@@ -291,7 +291,7 @@ export class EditorApp {
    * fake ストリームを返すので、ピッカー無しで本物のキャプチャ経路が回る。
    */
   async enableScreenShare(): Promise<void> {
-    const btn = this.page.locator('#screen-share-opt-out-banner button');
+    const btn = this.page.locator('#notice-bar[data-top="screen-share-opt-out"] #notice-bar-action');
     await btn.waitFor({ state: 'visible', timeout: 10_000 });
     await btn.click();
   }

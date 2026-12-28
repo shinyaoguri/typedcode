@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { EditorApp, readProofEvents } from './helpers/app.js';
 import { hideAutomationSigns } from './helpers/automationSigns.js';
 import { sealExam, START_TOKEN, type SealedExam } from './helpers/sealedExam.js';
+import { expectOnBar } from './helpers/noticeBar.js';
 import { runVerifyCliWithResult } from './helpers/verifyCli.js';
 
 /**
@@ -87,7 +88,7 @@ test('SEB を指定した試験を外で開くと、直し方と条件を出し�
   await expect(finding(page, 'automation-signs')).toBeVisible();
 
   await takeExam(app, exam);
-  await expect(page.locator('[data-banner="seb-outside"]')).toBeVisible();
+  await expectOnBar(page, 'seb-outside');
 });
 
 test('もう一度確かめると結果が置き換わり、監督コードとフォーカスはそのままで、証明には始めた後の値だけが残る', async ({

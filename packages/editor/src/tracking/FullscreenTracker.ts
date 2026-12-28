@@ -16,13 +16,13 @@
 
 import type { FullscreenChangeData, RecordEventInput } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
+import { hideNotice, markPrimary, noticeActions, noticeButton, showNotice } from '../ui/components/NoticeBar.js';
 
 export type FullscreenRecordCallback = (event: RecordEventInput) => void;
 
 export class FullscreenTracker {
   private record: FullscreenRecordCallback | null = null;
-  private banner: HTMLElement | null = null;
-  private enterBtn: HTMLElement | null = null;
+  private showBanner = false;
   private displayModeMql: MediaQueryList | null = null;
   /**
    * requestFullscreen() 起因の遷移を 'request' として区別するための段階。`requesting` = 要求の結果待ち、
@@ -32,13 +32,9 @@ export class FullscreenTracker {
   /** 直近に確定した実効フルスクリーン状態 (二重記録の抑止に使う)。 */
   private currentFs = false;
   private boundOnChange: () => void;
-  private boundOnClick: () => void;
 
   constructor() {
     this.boundOnChange = this.handleStateChange.bind(this);
-    this.boundOnClick = () => {
-      void this.requestFullscreen();
-    };
   }
 
   setRecordCallback(cb: FullscreenRecordCallback): void {
@@ -46,17 +42,13 @@ export class FullscreenTracker {
   }
 
   /**
-   * DOM 捕捉 + リスナ配線 + 初期状態記録。fullscreen を記録するモードの開始時に呼ぶ。
+   * リスナ配線 + 初期状態記録。fullscreen を記録するモードの開始時に呼ぶ。
    *
    * @param showBanner exam は警告バナー + 要求ボタンを出す (true)。class は**受動記録のみ**で
-   *   バナー/ボタンの DOM を取得しない (false, ADR-0014)。状態記録 (`fullscreenChange`) は両者共通。
+   *   何も出さない (false, ADR-0014)。状態記録 (`fullscreenChange`) は両者共通。
    */
   initialize(showBanner = true): void {
-    if (showBanner) {
-      this.banner = document.getElementById('fullscreen-warning-banner');
-      this.enterBtn = document.getElementById('enter-fullscreen-btn');
-      this.enterBtn?.addEventListener('click', this.boundOnClick);
-    }
+    this.showBanner = showBanner;
 
     // (1) HTML Fullscreen API。(2) ネイティブ全画面も拾う表示モード変化。(3) 取りこぼし対策の resize。
     document.addEventListener('fullscreenchange', this.boundOnChange);
@@ -95,7 +87,7 @@ export class FullscreenTracker {
     document.removeEventListener('fullscreenchange', this.boundOnChange);
     this.displayModeMql?.removeEventListener('change', this.boundOnChange);
     window.removeEventListener('resize', this.boundOnChange);
-    this.enterBtn?.removeEventListener('click', this.boundOnClick);
+    if (this.showBanner) hideNotice('fullscreen-warning');
   }
 
   private isAvailable(): boolean {
@@ -139,7 +131,15 @@ export class FullscreenTracker {
 
   /** 非フルスクリーン中はバナーを表示、フルスクリーン中は隠す。 */
   private updateBanner(): void {
-    this.banner?.classList.toggle('visible', !this.currentFs);
+    if (!this.showBanner) return;
+    if (this.currentFs) {
+      hideNotice('fullscreen-warning');
+    } else if (!document.getElementById('fullscreen-warning-banner')) {
+      showNotice('fullscreen-warning', (notice) => {
+        const enter = noticeButton('enter-fullscreen', 'exam.enterFullscreen', () => void this.requestFullscreen());
+        notice.append(noticeActions(markPrimary(enter)));
+      });
+    }
   }
 
   private emit(reason: FullscreenChangeData['reason'], requestGranted: boolean | null, fullscreen: boolean): void {

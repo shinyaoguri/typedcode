@@ -6,7 +6,7 @@ import { t } from '../../i18n/index.js';
 /**
  * 出題者が指定した入力条件を、1 行ずつ `list` に出す (#1322・#1323 / ADR-1017 の決定 3)。監督コードを入れる前の画面と、
  * 試験中の問題パネルが使う。指定が無ければ何も出さない。SEB の指定 (#1325) は監督コードを入れる前の画面だけに出す (試験中は、
- * 外で開いたときに `StandingNotice` が出し続ける)。
+ * 外で開いたときに `NoticeBar` が出し続ける)。
  */
 export function showInputConditions(
   list: HTMLElement,

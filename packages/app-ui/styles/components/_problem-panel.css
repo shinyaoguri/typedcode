@@ -186,25 +186,3 @@ body:not(.has-problem-panel) #toggle-problem-btn {
 body:not(.can-load-problem) #load-problem-btn {
   display: none;
 }
-
-/* フルスクリーン警告バナー (ADR-0008) — 非ブロッキングの常時帯。
-   非フルスクリーン時のみ .visible が付く。 */
-#fullscreen-warning-banner {
-  display: none;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 14px;
-  flex: 0 0 auto;
-  background: #6b4a00;
-  color: #ffe8a3;
-  font-size: 13px;
-  border-bottom: 1px solid var(--border-color, #333);
-}
-
-#fullscreen-warning-banner.visible {
-  display: flex;
-}
-
-.fullscreen-warning-text {
-  flex: 1 1 auto;
-}

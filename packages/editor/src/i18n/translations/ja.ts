@@ -251,6 +251,18 @@ export const ja: TranslationKeys = {
     agreeButton: '同意して開始',
   },
 
+  // 画面の上端の 1 行の帯 (#1559)
+  notices: {
+    more: 'ほか ${count} 件',
+    details: '詳細',
+    brief: {
+      saveFailed: '答案を保存できていません。この画面を閉じずに、コードをファイルに残してください。',
+      sebOutside: 'Safe Exam Browser の外で開いています。受験はこのまま続けられます。',
+      externalTextInserted: '外からの文字列が答案に入りました。取り消し (Ctrl / Cmd + Z) で元に戻せます。',
+      externalTextRefused: '外からの貼り付けとドロップはできません。困っているときは、監督者に知らせてください。',
+      inputConditionsUnknown: 'この試験の入力条件を確かめられません。編集と提出はこのまま続けられます。',
+    },
+  },
   screenCapture: {
     requesting: '画面共有の許可を要求中...',
     permissionDenied: '画面共有の許可が拒否されました',
@@ -703,7 +715,7 @@ export const ja: TranslationKeys = {
     problemPlaceholder: '試験モードです。問題はこの欄に表示されます（問題の配布は今後実装予定）。',
     problemUnavailable:
       '問題文を読み込めませんでした。答案の編集と提出はこのまま続けられます。問題文は監督者に確認してください。',
-    fullscreenWarning: '⚠ フルスクリーン外で受験中です。記録は継続されますが、この状態は試験ログに残ります。',
+    fullscreenWarning: 'フルスクリーン外で受験中です。記録は継続されますが、この状態は試験ログに残ります。',
     sebOutsideWarning:
       'この試験は Safe Exam Browser で受ける指定です。いまは Safe Exam Browser の外で開いています。受験と記録は続けられますが、Safe Exam Browser の外で開いたことが試験ログに残ります。',
     inputConditions: {

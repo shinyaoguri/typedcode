@@ -1926,44 +1926,6 @@
 }
 
 /* ================================================
-   Screen Share Opt-Out Banner
-   ================================================ */
-
-.screen-share-opt-out-banner {
-  flex-shrink: 0;
-  width: 100%;
-  background: linear-gradient(90deg, rgba(255, 152, 0, 0.95) 0%, rgba(255, 183, 77, 0.95) 100%);
-  color: #000;
-  font-size: 13px;
-  font-weight: 500;
-  padding: 6px 16px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-  animation: banner-slide-down 0.3s ease;
-}
-
-@keyframes banner-slide-down {
-  from {
-    transform: translateY(-100%);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
-
-.screen-share-opt-out-banner .banner-content {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  max-width: 1200px;
-  margin: 0 auto;
-}
-
-.screen-share-opt-out-banner .banner-text {
-  flex-shrink: 0;
-}
-
-/* ================================================
    Unproven content dialog (#413)
    復元時に証明と食い違った元のコードの通知
    ================================================ */

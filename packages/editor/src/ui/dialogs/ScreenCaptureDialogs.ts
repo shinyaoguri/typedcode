@@ -6,11 +6,11 @@
 import type { ScreenshotTracker } from '../../tracking/ScreenshotTracker.js';
 import { showScreenShareErrorDialog } from '../components/ScreenShareErrorDialog.js';
 import { showLockOverlay, hideLockOverlay } from '../components/Modal.js';
+import { hideNotice, markPrimary, noticeActions, noticeButton, showNotice } from '../components/NoticeBar.js';
 import { attachDialogA11y } from '@typedcode/app-ui/dialog-a11y';
 import { t } from '../../i18n/index.js';
 
 const SCREEN_CAPTURE_LOCK_OVERLAY_ID = 'screen-capture-lock-overlay';
-const SCREEN_SHARE_OPT_OUT_BANNER_ID = 'screen-share-opt-out-banner';
 
 /** 画面共有選択の結果 */
 export type ScreenShareChoice = 'share' | 'optOut' | 'cancelled';
@@ -154,57 +154,24 @@ export async function showScreenShareOptOutConfirmDialog(): Promise<boolean> {
  * オプトアウトバナーを表示
  */
 export function showScreenShareOptOutBanner(onEnableScreenShare: () => Promise<boolean>): void {
-  // 既存のバナーがあれば削除
+  // 既存のバナーがあれば、新しいコールバックで作り直す
   hideScreenShareOptOutBanner();
-
-  const banner = document.createElement('div');
-  banner.id = SCREEN_SHARE_OPT_OUT_BANNER_ID;
-  banner.className = 'screen-share-opt-out-banner';
-  // 文言を名前にした region にしてランドマークの中に置く (#738)
-  banner.setAttribute('role', 'region');
-  banner.setAttribute('aria-labelledby', 'screen-share-opt-out-banner-text');
-
-  banner.innerHTML = `
-    <div class="banner-content">
-      <i class="codicon codicon-warning"></i>
-      <span class="banner-text" id="screen-share-opt-out-banner-text">${t('screenCapture.optedOutBanner') ?? 'Running without screen sharing'}</span>
-      <button class="btn btn-on-strip" type="button">
-        <i class="codicon codicon-device-desktop"></i>
-        ${t('screenCapture.enableScreenShare') ?? 'Enable Screen Sharing'}
-      </button>
-    </div>
-  `;
-
-  // ボタンのイベントリスナー
-  const btn = banner.querySelector('button');
-  btn?.addEventListener('click', async () => {
-    btn.setAttribute('disabled', 'true');
-    const success = await onEnableScreenShare();
-    if (success) {
-      hideScreenShareOptOutBanner();
-    } else {
-      btn.removeAttribute('disabled');
-    }
+  showNotice('screen-share-opt-out', (notice) => {
+    const enable = noticeButton('enable-screen-share', 'screenCapture.enableScreenShare', async () => {
+      enable.disabled = true;
+      const success = await onEnableScreenShare();
+      if (success) hideScreenShareOptOutBanner();
+      else enable.disabled = false;
+    });
+    notice.append(noticeActions(markPrimary(enable)));
   });
-
-  // #app の先頭に挿入（flexboxフローでヘッダーの上に表示）
-  const appContainer = document.getElementById('app');
-  if (appContainer) {
-    appContainer.insertBefore(banner, appContainer.firstChild);
-  } else {
-    // フォールバック: bodyの先頭
-    document.body.insertBefore(banner, document.body.firstChild);
-  }
 }
 
 /**
  * オプトアウトバナーを非表示
  */
 export function hideScreenShareOptOutBanner(): void {
-  const banner = document.getElementById(SCREEN_SHARE_OPT_OUT_BANNER_ID);
-  if (banner) {
-    banner.remove();
-  }
+  hideNotice('screen-share-opt-out');
 }
 
 /**

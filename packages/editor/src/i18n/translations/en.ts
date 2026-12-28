@@ -255,6 +255,19 @@ export const en: TranslationKeys = {
     agreeButton: 'Agree and Start',
   },
 
+  // 画面の上端の 1 行の帯 (#1559)
+  notices: {
+    more: '${count} more',
+    details: 'Details',
+    brief: {
+      saveFailed: 'Your answer is not being saved. Keep this page open and save your code to a file.',
+      sebOutside: 'This exam is open outside Safe Exam Browser. You can keep working.',
+      externalTextInserted: 'Text from outside was added to your answer. Undo (Ctrl / Cmd + Z) removes it.',
+      externalTextRefused: 'Pasting or dropping text from outside is turned off. Tell the proctor if you need help.',
+      inputConditionsUnknown:
+        'The input conditions for this exam can’t be checked. You can keep editing and submitting.',
+    },
+  },
   screenCapture: {
     requesting: 'Requesting screen share permission...',
     permissionDenied: 'Screen share permission denied',
@@ -705,8 +718,7 @@ export const en: TranslationKeys = {
     problemPlaceholder: 'Exam mode. The problem will appear in this panel (problem distribution coming later).',
     problemUnavailable:
       'The problem statement could not be loaded. You can keep editing and submitting your answer. Ask the proctor for the problem statement.',
-    fullscreenWarning:
-      '⚠ You are outside fullscreen. Recording continues, but this state is logged in your exam record.',
+    fullscreenWarning: 'You are outside fullscreen. Recording continues, but this state is logged in your exam record.',
     sebOutsideWarning:
       'This exam is meant to be taken in Safe Exam Browser, but it is open outside Safe Exam Browser. You can take the exam and recording continues, but your exam record will show that it was opened outside Safe Exam Browser.',
     inputConditions: {

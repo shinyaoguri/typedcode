@@ -1,21 +1,22 @@
-/* Block Notification */
+/* 数秒で消える短い知らせ (#block-notification)。VS Code の通知と同じく右下に出す (#1559) */
 #block-notification {
   position: fixed;
-  top: 80px;
-  left: 50%;
-  transform: translateX(-50%);
-  background-color: var(--bg-tertiary);
+  right: 12px;
+  /* ステータスバー (22px) の上 */
+  bottom: 34px;
+  max-width: min(450px, calc(100vw - 24px));
+  padding: 10px 14px;
+  border: 1px solid var(--border-input);
+  border-radius: 5px;
+  background-color: var(--bg-primary);
+  box-shadow: 0 2px 10px var(--shadow);
   color: var(--text-primary);
-  padding: 12px 24px;
-  border-radius: 6px;
-  border: 1px solid var(--border-color);
-  box-shadow: 0 8px 32px var(--shadow);
   font-size: 13px;
-  font-weight: 500;
+  line-height: 1.5;
   z-index: 10000;
-  /* タブの並びに重なる。出ている間も下のタブを押せるようにする (#1229) */
+  /* 出ている間も、下のターミナルやエディタを押せるようにする (#1229) */
   pointer-events: none;
-  animation: notificationSlideIn 0.3s ease-out;
+  animation: notificationSlideIn 0.2s ease-out;
 }
 
 #block-notification.hidden {
@@ -25,10 +26,10 @@
 @keyframes notificationSlideIn {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(-20px);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
-    transform: translateX(-50%) translateY(0);
+    transform: translateY(0);
   }
 }
