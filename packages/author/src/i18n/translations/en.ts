@@ -388,6 +388,7 @@ export const en: TranslationKeys = {
     notices: {
       notText: '"${path}" is not UTF-8 text, so it cannot be opened here.',
       moved: 'Moved: ${path}',
+      movedMany: 'Moved ${n} items',
       imported: 'Imported ${n} file(s)',
       importFailed: 'The dropped files could not be read (${message}).',
       folderRemains:

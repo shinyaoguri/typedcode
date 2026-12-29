@@ -393,6 +393,7 @@ export const ja: TranslationKeys = {
     notices: {
       notText: '「${path}」は UTF-8 のテキストではないため、ここでは開けません。',
       moved: '移動しました: ${path}',
+      movedMany: '${n} 個を移動しました',
       imported: '${n} 個のファイルを取り込みました',
       importFailed: '落としたファイルを読めませんでした（${message}）。',
       folderRemains:

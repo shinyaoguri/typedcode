@@ -205,7 +205,7 @@ describe('deleting', () => {
   it('deletes files, reports the open ones, and puts them back', async () => {
     const before = fs.snapshot();
     await workspace.open('最大値.md');
-    expect((await workspace.deleteFiles(['最大値.problem.yaml', '最大値.md'])).ok).toBe(true);
+    expect((await workspace.deleteEntries(['最大値.problem.yaml', '最大値.md'])).ok).toBe(true);
     expect(workspace.index.files).not.toContain('最大値.md');
     expect(workspace.document('最大値.md')).toBeUndefined();
     expect(changes).toContainEqual({ kind: 'removed', path: '最大値.md' });
@@ -218,7 +218,7 @@ describe('deleting', () => {
   it('takes a part out of its own problem when its file is deleted, and undoes both', async () => {
     const before = fs.snapshot();
     const part = { problem: '最大値.problem.yaml', role: 'solution', reference: '最大値-解答.c' } as const;
-    await workspace.deleteFiles(['最大値-解答.c'], part);
+    await workspace.deleteEntries(['最大値-解答.c'], [part]);
     expect(problem('最大値.problem.yaml').solutions).toEqual([]);
     expect(fs.readFile('最大値-解答.c')).toBeUndefined();
     await workspace.undo();
@@ -228,13 +228,13 @@ describe('deleting', () => {
   it('keeps the rest and what was deleted when a later file cannot be removed', async () => {
     const before = fs.snapshot();
     fs.failRemoves = (path) => (path === '最大値.md' ? new Error('locked') : undefined);
-    expect(errorOf(await workspace.deleteFiles(['最大値.problem.yaml', '最大値.md']))?.kind).toBe('delete-failed');
+    expect(errorOf(await workspace.deleteEntries(['最大値.problem.yaml', '最大値.md']))?.kind).toBe('delete-failed');
     await workspace.undo();
     expect(fs.snapshot()).toEqual(before);
   });
 
   it('does not overwrite a file made since, and can be undone later', async () => {
-    await workspace.deleteFiles(['共通.md']);
+    await workspace.deleteEntries(['共通.md']);
     fs.writeExternally('共通.md', '# 新しい\n');
     expect(errorOf(await workspace.undo())?.kind).toBe('exists');
     expect(fs.readFile('共通.md')).toBe('# 新しい\n');
@@ -245,7 +245,7 @@ describe('deleting', () => {
 
   it('restores the file but not the reference when the definition was changed since', async () => {
     const part = { problem: '最大値.problem.yaml', role: 'solution', reference: '最大値-解答.c' } as const;
-    await workspace.deleteFiles(['最大値-解答.c'], part);
+    await workspace.deleteEntries(['最大値-解答.c'], [part]);
     await workspace.setTitle('最大値.problem.yaml', '後から');
     expect(errorOf(await workspace.undo())?.kind).toBe('undo-reference');
     expect(fs.readFile('最大値-解答.c')).toBe(FILES['最大値-解答.c']);
@@ -330,7 +330,7 @@ describe('parts whose file is missing', () => {
   const starter = { problem: '過去問/探索.problem.yaml', role: 'starter', reference: '探索.py' } as const;
 
   it('detaches the reference', async () => {
-    expect((await workspace.detachPart(starter)).ok).toBe(true);
+    expect((await workspace.deleteEntries([], [starter])).ok).toBe(true);
     expect(problem(starter.problem).starter).toBeUndefined();
   });
 
@@ -346,7 +346,7 @@ describe('parts whose file is missing', () => {
 
   it('can replace the statement but not detach it', async () => {
     const statement = { problem: starter.problem, role: 'statement', reference: '../共通.md' } as const;
-    expect(errorOf(await workspace.detachPart(statement))?.kind).toBe('unknown-part');
+    expect(errorOf(await workspace.deleteEntries([], [statement]))?.kind).toBe('unknown-part');
     await workspace.replacePart(statement, '最大値.md');
     expect(problem(starter.problem).statement).toBe('../最大値.md');
   });

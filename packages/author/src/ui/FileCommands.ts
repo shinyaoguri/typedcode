@@ -4,6 +4,7 @@
  *
  * メニューの並び・キー (F2・Delete)・確認の出し方は VS Code のエクスプローラーに合わせる。VS Code に無いのは、参照だけを消す
  * 「問題から外す」と、問題の行の F2 がファイル名でなくタイトルを変えること (一覧に出ているのがタイトルなので)。
+ * 複数の行を選んでいるときは、まとめて効く項目だけを出し、確認も「元に戻す」も 1 度で済ませる (#1578)。
  * フォルダへの書き込みと失敗したときの戻し方は `workspace/fileOperations.ts` が持つ。
  */
 
@@ -46,18 +47,31 @@ export function stemEnd(name: string): number {
 
 const DELETE_KEY = IS_MAC ? '⌘⌫' : 'Delete';
 
+/** 行を消すと消えるファイル。空のフォルダでも、何を消すかを出す */
+function filesOf(workspace: AuthorWorkspace, { path, role }: ExplorerTarget): string[] {
+  if (role === 'folder') {
+    const files = workspace.index.files.filter((file) => file.startsWith(`${path}/`));
+    return files.length > 0 ? files : [`${path}/`];
+  }
+  const problem = role === 'problem' ? workspace.problem(path) : undefined;
+  const parts = problem?.status === 'ok' ? problem.parts.filter(({ exists }) => exists) : [];
+  return [...new Set([path, ...parts.map((part) => part.path as string)])];
+}
+
 export class FileCommands {
   /** コピー・切り取りした行。OS のクリップボードには入れない (ファイルを入れる手段がブラウザに無い) */
-  private clipboard: { readonly target: ExplorerTarget; readonly cut: boolean } | null = null;
+  private clipboard: { readonly targets: readonly ExplorerTarget[]; readonly cut: boolean } | null = null;
 
   constructor(private readonly host: FileCommandsHost) {}
 
   /** 行のメニュー (行の無い所なら、フォルダのメニュー) を出す */
-  showMenu(target: ExplorerTarget | null, x: number, y: number): void {
+  showMenu(targets: readonly ExplorerTarget[], x: number, y: number): void {
+    const [target] = targets;
+    const items = !target ? this.rootItems() : targets.length > 1 ? this.manyItems(targets) : this.targetItems(target);
     showContextMenu({
       name: 'explorer',
       label: t('author.fileMenu.menu'),
-      groups: [...(target ? this.targetItems(target) : this.rootItems()), this.undoItems()],
+      groups: [...items, this.undoItems()],
       x,
       y,
     });
@@ -99,12 +113,33 @@ export class FileCommands {
     return [{ action: 'undo', label: t('author.fileMenu.undo'), run: () => void this.undo() }];
   }
 
+  private removeItem(targets: readonly ExplorerTarget[]): MenuItem {
+    return {
+      action: 'delete',
+      label: t('author.fileMenu.delete'),
+      shortcut: DELETE_KEY,
+      run: () => void this.delete(targets),
+    };
+  }
+
+  private clipboardItems(targets: readonly ExplorerTarget[]): MenuItem[] {
+    return [
+      { action: 'cut', label: t('author.fileMenu.cut'), shortcut: modKey('X'), run: () => this.copy(targets, true) },
+      { action: 'copy', label: t('author.fileMenu.copy'), shortcut: modKey('C'), run: () => this.copy(targets, false) },
+    ];
+  }
+
+  private manyItems(targets: readonly ExplorerTarget[]): MenuItem[][] {
+    const present = targets.some(({ missing }) => !missing);
+    return [present ? this.clipboardItems(targets) : [], [this.removeItem(targets)]];
+  }
+
   private targetItems(target: ExplorerTarget): MenuItem[][] {
     const { host } = this;
     const { path, part, role } = target;
     const detachable = part !== undefined && role !== 'statement';
     const detach: MenuItem[] = detachable
-      ? [{ action: 'detach-part', label: t('author.fileMenu.detach'), run: () => void this.detach(part) }]
+      ? [{ action: 'detach-part', label: t('author.fileMenu.detach'), run: () => void this.detach([part]) }]
       : [];
     if (target.missing && part) {
       const creatable = resolveWorkspaceReference(part.problem, part.reference).ok;
@@ -131,17 +166,8 @@ export class FileCommands {
       ...(role === 'problem' ? {} : { shortcut: 'F2' }),
       run: () => this.renameFile(target),
     };
-    const remove: MenuItem = {
-      action: 'delete',
-      label: t('author.fileMenu.delete'),
-      shortcut: DELETE_KEY,
-      run: () => void this.delete(target),
-    };
-    const clipboard: MenuItem[] = [
-      { action: 'cut', label: t('author.fileMenu.cut'), shortcut: modKey('X'), run: () => this.copy(target, true) },
-      { action: 'copy', label: t('author.fileMenu.copy'), shortcut: modKey('C'), run: () => this.copy(target, false) },
-      ...this.pasteItems(folderOf(target)),
-    ];
+    const remove = this.removeItem([target]);
+    const clipboard = [...this.clipboardItems([target]), ...this.pasteItems(folderOf(target))];
     if (role === 'folder') return [this.newItems(path), clipboard, [rename, remove]];
     if (role !== 'problem') return [[open], detach, clipboard, [rename, remove]];
     return [
@@ -191,32 +217,41 @@ export class FileCommands {
   }
 
   /** 行を別のフォルダへ動かす */
-  async move(target: ExplorerTarget, folder: string): Promise<void> {
-    const result = await this.host.workspace()?.moveInto(target.path, folder);
+  async move(targets: readonly ExplorerTarget[], folder: string): Promise<void> {
+    const paths = targets.map(({ path }) => path);
+    const result = await this.host.workspace()?.moveInto(paths, folder);
     if (!result) return;
     if (!result.ok) {
       this.report(result);
       return;
     }
     this.host.explorer().focusPath(result.path);
-    this.host.notify(t('author.notices.moved', { path: result.path }), 'info', 'moved', () => void this.undo());
+    const text =
+      paths.length > 1
+        ? t('author.notices.movedMany', { n: paths.length })
+        : t('author.notices.moved', { path: result.path });
+    this.host.notify(text, 'info', 'moved', () => void this.undo());
   }
 
-  copy(target: ExplorerTarget, cut: boolean): void {
-    if (!target.missing) this.clipboard = { target, cut };
+  copy(targets: readonly ExplorerTarget[], cut: boolean): void {
+    const present = targets.filter(({ missing }) => !missing);
+    if (present.length > 0) this.clipboard = { targets: present, cut };
   }
 
   /** コピー・切り取りした行を、フォルダに貼り付ける。切り取ったものを貼り付けられるのは 1 度だけ */
   async paste(folder = this.host.explorer().currentFolder): Promise<void> {
     const workspace = this.host.workspace();
     if (!workspace || !this.clipboard) return;
-    const { target, cut } = this.clipboard;
+    const { targets, cut } = this.clipboard;
     if (cut) {
       this.clipboard = null;
-      await this.move(target, folder);
+      await this.move(targets, folder);
       return;
     }
-    const result = await workspace.copyInto(target.path, folder);
+    const result = await workspace.copyInto(
+      targets.map(({ path }) => path),
+      folder
+    );
     this.report(result);
     if (result.ok) this.host.explorer().focusPath(result.path);
   }
@@ -311,69 +346,69 @@ export class FileCommands {
   }
 
   /** 確かめてから消す。参照先の無い要素は、消すファイルが無いので問題から外す */
-  async delete(target: ExplorerTarget): Promise<void> {
+  async delete(targets: readonly ExplorerTarget[]): Promise<void> {
     const workspace = this.host.workspace();
     if (!workspace) return;
-    const { path, part } = target;
-    if (target.missing) {
-      if (part && part.role !== 'statement') await this.detach(part);
-      return;
-    }
-    const chosen = await confirmDelete(this.deletableFiles(workspace, target));
-    if (!chosen) return;
-    if (target.role === 'folder') {
-      const result = await workspace.deleteFolder(path);
-      if (result.ok) this.notifyDeleted(path);
-      else this.report(result);
-      return;
-    }
     // 本文は外せないので、参照を残して欠損として出す
-    const result = await workspace.deleteFiles(chosen, part && part.role !== 'statement' ? part : undefined);
+    const parts = targets.flatMap(({ part }) => (part && part.role !== 'statement' ? [part] : []));
+    const present = targets.filter(({ missing }) => !missing);
+    if (present.length === 0) {
+      if (parts.length > 0) await this.detach(parts);
+      return;
+    }
+    const chosen = await confirmDelete(this.deletableFiles(workspace, present));
+    if (!chosen) return;
+    const folders = present.filter(({ role }) => role === 'folder').map(({ path }) => path);
+    const result = await workspace.deleteEntries(
+      chosen.filter((path) => workspace.index.files.includes(path)),
+      parts,
+      folders
+    );
     if (!result.ok) {
       this.report(result);
       return;
     }
-    this.notifyDeleted(path, chosen.length);
-  }
-
-  private notifyDeleted(path: string, count = 1): void {
-    const text = count > 1 ? t('author.notices.deletedMany', { n: count }) : t('author.notices.deleted', { path });
+    const text =
+      chosen.length > 1 && !(folders.length === 1 && present.length === 1)
+        ? t('author.notices.deletedMany', { n: chosen.length })
+        : t('author.notices.deleted', { path: present[0]!.path });
     this.host.notify(text, 'info', 'deleted', () => void this.undo());
   }
 
   /** 消すファイル。問題なら、問題定義と、参照しているファイル (残すことも選べる) */
-  private deletableFiles(workspace: AuthorWorkspace, target: ExplorerTarget): DeletableFile[] {
-    if (target.role === 'folder') {
-      const inside = (path: string): boolean => path.startsWith(`${target.path}/`);
-      const files = workspace.index.files.filter(inside);
-      // 空のフォルダでも、何を消すかを出す
-      return (files.length > 0 ? files : [`${target.path}/`]).map((path) => ({
-        path,
-        dirty: workspace.document(path)?.dirty === true,
-        users: usersOf(workspace.index, path).filter((user) => !inside(user.path)),
-        optional: false,
-      }));
+  private deletableFiles(workspace: AuthorWorkspace, targets: readonly ExplorerTarget[]): DeletableFile[] {
+    const { index } = workspace;
+    const removed = (path: string): boolean =>
+      targets.some(
+        (target) => target.path === path || (target.role === 'folder' && path.startsWith(`${target.path}/`))
+      );
+    const files = new Map<string, DeletableFile>();
+    for (const target of targets) {
+      const owner = target.part?.problem;
+      for (const path of filesOf(workspace, target)) {
+        const users = usersOf(index, path).filter((user) => user.path !== owner && !removed(user.path));
+        // 同じファイルを 2 つの問題の下で選んだら、どちらの問題も「ほかに使っている定義」ではない
+        const other = files.get(path);
+        files.set(path, {
+          path,
+          dirty: workspace.document(path)?.dirty === true,
+          users: other ? users.filter((user) => other.users.some(({ path: used }) => used === user.path)) : users,
+          // 空のフォルダの行は `フォルダ/`
+          optional: !removed(path) && !path.endsWith('/'),
+        });
+      }
     }
-    const problem = target.role === 'problem' ? workspace.problem(target.path) : undefined;
-    const parts = problem?.status === 'ok' ? problem.parts.filter(({ exists }) => exists) : [];
-    const paths = new Set([target.path, ...parts.map(({ path }) => path as string)]);
-    const owner = target.part?.problem ?? target.path;
-    return [...paths].map((path) => ({
-      path,
-      dirty: workspace.document(path)?.dirty === true,
-      users: usersOf(workspace.index, path).filter((user) => user.path !== owner),
-      optional: path !== target.path,
-    }));
+    return [...files.values()];
   }
 
-  private async detach(part: PartReference): Promise<void> {
-    const result = await this.host.workspace()?.detachPart(part);
+  private async detach(parts: readonly PartReference[]): Promise<void> {
+    const result = await this.host.workspace()?.deleteEntries([], parts);
     if (!result) return;
     if (!result.ok) {
       this.report(result);
       return;
     }
-    const text = t('author.notices.detached', { path: part.reference });
+    const text = t('author.notices.detached', { path: parts.map(({ reference }) => reference).join(', ') });
     this.host.notify(text, 'info', 'detached', () => void this.undo());
   }
 

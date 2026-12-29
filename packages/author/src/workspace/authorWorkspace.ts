@@ -64,6 +64,7 @@ import {
   joinPath,
   type NameRejection,
   nameRejection,
+  outermostPaths,
   parentPath,
   problemIdFromPath,
   type ReferenceRejection,
@@ -281,6 +282,11 @@ function sameIndexSource(
 
 function nfc(path: string): string {
   return path.normalize('NFC');
+}
+
+/** 同じ名前とみなすかを比べる綴り (大文字と小文字を区別しないフォルダがあるため) */
+function nameKey(path: string): string {
+  return nfc(path).toLowerCase();
 }
 
 function snapshot(record: DocumentRecord): WorkspaceDocument {
@@ -782,9 +788,9 @@ export class AuthorWorkspace {
 
   /** 同じ名前のファイルかフォルダ。大文字と小文字だけが違う名前も同じとみなす (Windows と Mac では同じファイルになる) */
   private taken(path: string): string | undefined {
-    const key = nfc(path).toLowerCase();
+    const key = nameKey(path);
     const { files, folders } = this.currentIndex;
-    return [...files, ...folders].find((entry) => nfc(entry).toLowerCase() === key);
+    return [...files, ...folders].find((entry) => nameKey(entry) === key);
   }
 
   // ==========================================================================
@@ -912,56 +918,79 @@ export class AuthorWorkspace {
     return named.ok ? this.moveFiles([{ from: path, to: named.path }]) : named;
   }
 
-  moveFiles(moves: readonly FileMove[], folder?: FileMove): Promise<WorkspaceOpResult> {
-    return this.files.move(moves, folder);
+  moveFiles(moves: readonly FileMove[], folders: readonly FileMove[] = []): Promise<WorkspaceOpResult> {
+    return this.files.move(moves, folders);
   }
 
   /** フォルダの名前を変える。中のファイルを参照している定義も直す */
   async renameFolder(path: string, name: string): Promise<WorkspaceOpResult> {
     const named = this.renamedPath(path, name);
-    return named.ok ? this.moveFolder(path, named.path) : named;
+    return named.ok ? this.moveFiles(this.movesUnder(path, named.path), [{ from: path, to: named.path }]) : named;
   }
 
   /**
    * ファイル・フォルダを別のフォルダ (根は空文字) へ動かす (#1509)。問題定義は、同じフォルダにあってその問題だけが使っている
-   * ファイルと一緒に動く。もうそのフォルダに在れば何もしない
+   * ファイルと一緒に動く。もうそのフォルダに在るものは動かさず、1 つでも動かせないものがあれば何も動かさない
    */
-  async moveInto(path: string, folder: string): Promise<WorkspaceOpResult> {
+  async moveInto(paths: readonly string[], folder: string): Promise<WorkspaceOpResult> {
     await this.refresh();
-    const isFolder = this.currentIndex.folders.includes(path);
-    if (folder === parentPath(path)) return { ok: true, path };
-    const target = joinPath(folder, workspaceBasename(path));
-    if (isFolder && `${folder}/`.startsWith(`${path}/`)) return fail({ kind: 'move-into-itself', path });
-    const found = this.taken(target);
-    if (found !== undefined) return fail({ kind: 'exists', path: found });
-    if (isFolder) return this.moveFolder(path, target);
-    return this.moveFiles(
-      entryFiles(this.currentIndex, path).map((from) => ({ from, to: joinPath(folder, workspaceBasename(from)) }))
-    );
+    const moves = new Map<string, FileMove>();
+    const folders: FileMove[] = [];
+    for (const path of outermostPaths(paths)) {
+      if (folder === parentPath(path)) continue;
+      const isFolder = this.currentIndex.folders.includes(path);
+      if (isFolder && `${folder}/`.startsWith(`${path}/`)) return fail({ kind: 'move-into-itself', path });
+      const to = joinPath(folder, workspaceBasename(path));
+      if (isFolder) folders.push({ from: path, to });
+      const entry = isFolder
+        ? this.movesUnder(path, to)
+        : entryFiles(this.currentIndex, path).map((from) => ({ from, to: joinPath(folder, workspaceBasename(from)) }));
+      for (const move of entry) moves.set(move.from, move);
+    }
+    // 既に在るものだけでなく、動かすものどうしの名前も重ならないか
+    const names = new Set<string>();
+    for (const { to } of [...folders, ...moves.values()]) {
+      if (parentPath(to) !== folder) continue;
+      const found = this.taken(to) ?? (names.has(nameKey(to)) ? to : undefined);
+      if (found !== undefined) return fail({ kind: 'exists', path: found });
+      names.add(nameKey(to));
+    }
+    if (moves.size === 0 && folders.length === 0) return { ok: true, path: paths[0] ?? '' };
+    return this.moveFiles([...moves.values()], folders);
   }
 
-  private moveFolder(from: string, to: string): Promise<WorkspaceOpResult> {
-    const files = this.currentIndex.files.filter((file) => file.startsWith(`${from}/`));
-    return this.moveFiles(
-      files.map((file) => ({ from: file, to: `${to}${file.slice(from.length)}` })),
-      { from, to }
-    );
+  /** フォルダの中のファイルの、新しい場所 */
+  private movesUnder(from: string, to: string): FileMove[] {
+    return this.currentIndex.files
+      .filter((file) => file.startsWith(`${from}/`))
+      .map((file) => ({ from: file, to: `${to}${file.slice(from.length)}` }));
   }
 
   /**
    * ファイル・フォルダを `folder` に複製する (#1509)。名前が重なれば VS Code と同じく ` copy` を付ける。問題と試験の `id` は、
-   * フォルダの中のほかの定義と重ならない値にする
+   * フォルダの中のほかの定義と重ならない値にする。複数なら順に複製し、失敗したら、そこで止める
    */
-  async copyInto(path: string, folder: string): Promise<WorkspaceOpResult> {
+  async copyInto(paths: readonly string[], folder: string): Promise<WorkspaceOpResult> {
     await this.refresh();
-    const plan = planCopy({
-      index: this.currentIndex,
-      definitionText: (file) => this.definitionText(file),
-      isTaken: (file) => this.taken(file) !== undefined,
-      path,
-      folder,
-    });
-    return plan.ok ? this.files.copy(plan.files, plan.folders, plan.path) : fail(plan.error);
+    const { currentIndex } = this;
+    // 問題と一緒に複製されるファイルを、もう 1 度複製しない
+    const sources = outermostPaths(paths).filter(
+      (path, _, all) => !all.some((other) => other !== path && entryFiles(currentIndex, other).includes(path))
+    );
+    let first: WorkspaceOpResult | undefined;
+    for (const path of sources) {
+      const plan = planCopy({
+        index: this.currentIndex,
+        definitionText: (file) => this.definitionText(file),
+        isTaken: (file) => this.taken(file) !== undefined,
+        path,
+        folder,
+      });
+      const result = plan.ok ? await this.files.copy(plan.files, plan.folders, plan.path) : fail(plan.error);
+      if (!result.ok) return result;
+      first ??= result;
+    }
+    return first ?? { ok: true, path: folder };
   }
 
   /** 新しいファイルを作る。問題定義・試験定義の名前なら、その問題・試験を作る */
@@ -1024,30 +1053,21 @@ export class AuthorWorkspace {
     return error ? fail(error) : { ok: true, path: joinPath(folder, files[0]?.path ?? '') };
   }
 
-  /** フォルダを、中のファイルごと消す */
-  async deleteFolder(path: string): Promise<WorkspaceOpResult> {
+  /**
+   * ファイルと、フォルダ (中のファイルごと) を消す。`parts` は、問題から参照も外す要素 (その問題も一緒に消すなら何もしない)。
+   * 他の定義の参照はそのまま残り、欠損として出る。`parts` だけを渡すと、ファイルを残して問題から外す (本文は外せない)
+   */
+  async deleteEntries(
+    files: readonly string[],
+    parts: readonly PartReference[] = [],
+    folders: readonly string[] = []
+  ): Promise<WorkspaceOpResult> {
     await this.refresh();
-    return this.files.remove(
-      this.currentIndex.files.filter((file) => file.startsWith(`${path}/`)),
-      [],
-      path
-    );
-  }
-
-  /** ファイルを消す。`part` があれば、その問題の参照も外す (他の定義の参照はそのまま残り、欠損として出る) */
-  async deleteFiles(paths: readonly string[], part?: PartReference): Promise<WorkspaceOpResult> {
-    const edits: DefinitionEdit[] = [];
-    if (part) {
-      const edit = await this.detachEdit(part);
-      if (!edit.ok) return edit;
-      edits.push(edit.value);
-    }
-    return this.files.remove(paths, edits);
-  }
-
-  /** 要素を問題から外す (ファイルは残す)。本文は外せない */
-  detachPart(part: PartReference): Promise<WorkspaceOpResult> {
-    return this.deleteFiles([], part);
+    const roots = outermostPaths(folders);
+    const inside = this.currentIndex.files.filter((file) => roots.some((root) => file.startsWith(`${root}/`)));
+    const paths = [...new Set([...inside, ...files])];
+    const edits = await this.detachEdits(parts.filter(({ problem }) => !paths.includes(problem)));
+    return edits.ok ? this.files.remove(paths, edits.value, roots) : edits;
   }
 
   /** 要素の参照先を、フォルダに在る別のファイルに替える */
@@ -1090,17 +1110,28 @@ export class AuthorWorkspace {
     return this.files.undo();
   }
 
-  private async detachEdit(
-    part: PartReference
-  ): Promise<{ ok: true; value: DefinitionEdit } | { ok: false; error: WorkspaceOpError }> {
-    const context = await this.definitionContext(part.problem);
-    if (!context.ok) return context;
-    const { path, text, definition } = context.value;
-    const patch = referencePatch(definition, part);
-    if (!patch) return { ok: false, error: { kind: 'unknown-part', reference: part.reference } };
-    const updated = updateProblemDefinitionText(text, patch);
-    if (!updated.ok) return { ok: false, error: { kind: 'definition-invalid', path, issues: updated.issues } };
-    return { ok: true, value: { path, before: text, after: updated.text } };
+  /** 要素を外した後の問題定義。同じ問題の要素が複数あれば、1 つの書き換えにまとめる */
+  private async detachEdits(
+    parts: readonly PartReference[]
+  ): Promise<{ ok: true; value: DefinitionEdit[] } | { ok: false; error: WorkspaceOpError }> {
+    const edits: DefinitionEdit[] = [];
+    for (const problem of new Set(parts.map((part) => part.problem))) {
+      const context = await this.definitionContext(problem);
+      if (!context.ok) return context;
+      const { path, text } = context.value;
+      let { definition } = context.value;
+      let after = text;
+      for (const part of parts.filter((other) => other.problem === problem)) {
+        const patch = referencePatch(definition, part);
+        if (!patch) return { ok: false, error: { kind: 'unknown-part', reference: part.reference } };
+        const updated = updateProblemDefinitionText(after, patch);
+        if (!updated.ok) return { ok: false, error: { kind: 'definition-invalid', path, issues: updated.issues } };
+        after = updated.text;
+        definition = { ...definition, ...patch } as ProblemDefinition;
+      }
+      edits.push({ path, before: text, after });
+    }
+    return { ok: true, value: edits };
   }
 
   private moveDocument(from: string, to: string, text: string | undefined): void {
