@@ -20,7 +20,7 @@ import {
   expectNoSuggestions,
   retype,
   suggestions,
-  waitForTypeScript,
+  waitForLanguage,
   type AssistItem,
 } from './helpers/typingAssist.js';
 import { runVerifyCliWithResult } from './helpers/verifyCli.js';
@@ -66,7 +66,7 @@ for (const item of ITEMS) {
       await test.step(language, async () => {
         await app.setLanguage(language);
         await app.focusEditor();
-        if (language === 'typescript') await waitForTypeScript(editor);
+        await waitForLanguage(editor, language);
         if (item === 'completion') await expectCompletionOff(page, editor);
         if (item === 'brackets') await expectBracketsOff(page, editor);
         if (item === 'indent') await expectIndentOff(editor, language, { bracketsClose: true });
