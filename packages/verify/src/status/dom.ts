@@ -1,5 +1,6 @@
-/** 状況ページ (#1506) の描画の部品。`view.ts` と `timelineView.ts` が使う */
+/** 状況ページ (#1506) の描画の部品。`view.ts` と `gapView.ts` が使う */
 
+import { APP_NAMES } from './model.js';
 import type { AppLink } from './revisions.js';
 
 export const REPOSITORY_URL = 'https://github.com/shinyaoguri/typedcode';
@@ -32,14 +33,15 @@ export function externalLink(href: string, text: string): HTMLAnchorElement {
 }
 
 /** 動いているアプリを開くリンクの並び。`where` は、読み上げで行き先を区別する名前 (「ベータ版」など) */
-export function appLinks(tag: 'div' | 'span', links: readonly AppLink[], where: string): HTMLElement {
+export function appLinks(links: readonly AppLink[], where: string, linkClass: string): HTMLElement {
   return element(
-    tag,
+    'span',
     'status-app-links',
     ...links.map(({ app, url }) => {
-      const link = externalLink(url, app);
+      const link = externalLink(url, APP_NAMES[app]);
+      link.className = linkClass;
       link.dataset.app = app;
-      link.setAttribute('aria-label', `${where}の ${app} を開く`);
+      link.setAttribute('aria-label', `${where}の${APP_NAMES[app]}を開く`);
       return link;
     })
   );
@@ -52,11 +54,4 @@ export function commitLink(commit: string): HTMLAnchorElement {
   return link;
 }
 
-/** 印とコミットのリンク。印だけでは読み上げで意味が分からないので、名前を付ける。印の無いコミットでは `label` は null */
-export function commitLine(tag: 'div' | 'span', label: string | null, commit: string): HTMLElement {
-  const link = commitLink(commit);
-  if (label === null) return element(tag, 'status-commit-line', link);
-  const mark = element('span', 'status-mark', label);
-  mark.title = `コミットの印 ${label}`;
-  return element(tag, 'status-commit-line', mark, link);
-}
+export const formatCount = (count: number): string => count.toLocaleString('ja-JP');

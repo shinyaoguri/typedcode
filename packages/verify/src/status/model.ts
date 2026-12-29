@@ -1,23 +1,18 @@
 /**
- * 状況ページ (#1506) の純関数: 外から来た JSON の形の検査、同じコミットの判定、main との差の文、配信の記録の選び方。
+ * 状況ページ (#1506) の純関数: 外から来た JSON の形の検査、同じコミットの判定、配信の記録の選び方。
  *
- * 取得は `sources.ts`、描画は `view.ts`。読めなかったものを推測や前の値で埋めないため、形が合わなければ null を返し、
+ * 取得は `sources.ts`、並びは `timeline.ts`、描画は `view.ts`。読めなかったものを推測や前の値で埋めないため、形が合わなければ null を返し、
  * 呼び出し側が「取得できない」にする。
  */
 
 export const ENVIRONMENT_IDS = ['dev', 'beta', 'production'] as const;
 export type EnvironmentId = (typeof ENVIRONMENT_IDS)[number];
 
-/** 画面での環境の呼び方と、いつ更新されるか。URL や設定に使う名前 (`EnvironmentId`) とは別に決める (CONTRIBUTING.md「全体像」) */
+/** 画面での環境の呼び方。URL や設定に使う名前 (`EnvironmentId`) とは別に決める (CONTRIBUTING.md「全体像」) */
 export const ENVIRONMENT_NAMES: Readonly<Record<EnvironmentId, string>> = {
   dev: '開発版',
   beta: 'ベータ版',
   production: '本番',
-};
-export const ENVIRONMENT_UPDATES: Readonly<Record<EnvironmentId, string>> = {
-  dev: 'main に入ると自動で更新',
-  beta: '開発版から昇格して更新',
-  production: '2 月と 8 月にベータ版から昇格',
 };
 
 /** `version.json` を持つアプリ (workers だけは `/health` から読む) */
@@ -25,6 +20,14 @@ export const PAGES_APPS = ['editor', 'verify', 'author'] as const;
 export type PagesApp = (typeof PAGES_APPS)[number];
 export const APP_IDS = [...PAGES_APPS, 'workers'] as const;
 export type AppId = (typeof APP_IDS)[number];
+
+/** 画面でのアプリの呼び方 */
+export const APP_NAMES: Readonly<Record<AppId, string>> = {
+  editor: 'エディタ',
+  verify: '検証',
+  author: '作問',
+  workers: 'API',
+};
 
 /**
  * 取得できなかった理由。`network` = 応答が無い (別の origin から読めない応答も、ブラウザからは同じに見える)、`http` = 失敗の
@@ -248,8 +251,6 @@ export function sameCommit(a: string, b: string): boolean {
 }
 
 export interface CommitGroup {
-  /** 欄とまとめを結ぶ印 (A・B…) */
-  readonly label: string;
   /** いちばん長い表記 */
   readonly commit: string;
   readonly members: readonly StatusCell[];
@@ -260,7 +261,7 @@ export function commitOf(cell: Cell): string | null {
   return cell.kind === 'live' || cell.kind === 'recorded' ? cell.commit : null;
 }
 
-/** コミットの分かっている欄を、コミットごとにまとめる (表に並ぶ順) */
+/** コミットの分かっているアプリを、コミットごとにまとめる (読んだ順) */
 export function groupByCommit(cells: readonly StatusCell[]): CommitGroup[] {
   const groups: { commit: string; members: StatusCell[] }[] = [];
   for (const entry of cells) {
@@ -274,30 +275,7 @@ export function groupByCommit(cells: readonly StatusCell[]): CommitGroup[] {
     group.members.push(entry);
     if (commit.length > group.commit.length) group.commit = commit;
   }
-  return groups.map(({ commit, members }, index) => ({
-    label: String.fromCharCode(65 + index),
-    commit,
-    members,
-    distance: members[0]?.distance ?? null,
-  }));
-}
-
-/** まとめの 1 行に出す、環境ごとのアプリの並び。環境の全部のアプリが入っていれば「すべて」 */
-export function describeMembers(members: readonly StatusCell[]): string {
-  return ENVIRONMENT_IDS.flatMap((environment) => {
-    const own = members.filter((member) => member.environment === environment);
-    if (own.length === 0) return [];
-    const apps = own.length === APP_IDS.length ? 'すべて' : own.map((member) => member.app).join('・');
-    return [`${ENVIRONMENT_NAMES[environment]} (${apps})`];
-  }).join('、');
-}
-
-export function describeDistance(distance: MainDistance): string {
-  if (distance.kind === 'loading') return 'main との差を読み込み中';
-  if (distance.kind === 'unavailable') return `main との差は取得できない (${describeFailure(distance)})`;
-  const own = distance.ahead > 0 ? `main に無いコミットが ${distance.ahead} 個` : '';
-  if (distance.behind === 0) return own || 'main と同じ';
-  return `main より ${distance.behind} コミット前${own ? ` (${own})` : ''}`;
+  return groups.map(({ commit, members }) => ({ commit, members, distance: members[0]?.distance ?? null }));
 }
 
 export function describeFailure({ reason, httpStatus }: Failure): string {
@@ -318,14 +296,11 @@ export function describeFailure({ reason, httpStatus }: Failure): string {
 }
 
 /** 日時を日本時間の `2026-12-27 17:31` の形にする。読めなければ null */
-export function formatJst(value: string, { seconds = false } = {}): string | null {
+export function formatJst(value: string): string | null {
   const time = Date.parse(value);
   if (Number.isNaN(time)) return null;
   const jst = new Date(time + 9 * 60 * 60 * 1000);
   // 年が 4 桁に収まらない値は、下の切り出しが崩れる
   if (Number.isNaN(jst.getTime()) || jst.getUTCFullYear() < 0 || jst.getUTCFullYear() > 9999) return null;
-  return jst
-    .toISOString()
-    .slice(0, seconds ? 19 : 16)
-    .replace('T', ' ');
+  return jst.toISOString().slice(0, 16).replace('T', ' ');
 }

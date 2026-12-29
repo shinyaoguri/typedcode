@@ -6,11 +6,11 @@
  */
 
 import { revisionOrigin } from '../../../../scripts/app-origins.mjs';
-import { type HistoryCommit, PAGES_APPS, type PagesApp, parseVersionFile, sameCommit } from './model.js';
+import { type AppId, type HistoryCommit, PAGES_APPS, type PagesApp, parseVersionFile, sameCommit } from './model.js';
 import type { ReadJson } from './request.js';
 
 export interface AppLink {
-  readonly app: PagesApp;
+  readonly app: AppId;
   readonly url: string;
 }
 

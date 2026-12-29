@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   type Cell,
-  describeDistance,
-  describeMembers,
   formatJst,
   groupByCommit,
   parseCommits,
@@ -89,14 +87,9 @@ describe('parseHealth', () => {
 });
 
 describe('distance from main', () => {
-  it.each([
-    [0, 0, 'main と同じ'],
-    [12, 0, 'main より 12 コミット前'],
-    [312, 1, 'main より 312 コミット前 (main に無いコミットが 1 個)'],
-    [0, 2, 'main に無いコミットが 2 個'],
-  ])('describes %i behind and %i ahead without calling a diverged commit the same as main', (behind, ahead, text) => {
-    const raw = { ahead_by: behind, behind_by: ahead, merge_base_commit: { sha: SHA } };
-    expect(describeDistance(parseCompare(raw)!)).toBe(text);
+  it('counts what main has and the commit lacks as behind, and the reverse as ahead', () => {
+    const raw = { ahead_by: 312, behind_by: 1, merge_base_commit: { sha: SHA } };
+    expect(parseCompare(raw)).toEqual({ kind: 'known', behind: 312, ahead: 1, mergeBase: SHA });
   });
 
   it('refuses a comparison without both counts and the commit it was made from', () => {
@@ -132,25 +125,17 @@ describe('parseCommits', () => {
 });
 
 describe('groupByCommit', () => {
-  it('puts abbreviations of different lengths of one commit under one mark, and other commits under another', () => {
+  it('puts abbreviations of different lengths of one commit together, under the longest one', () => {
     const cells = [
       cell('dev', 'editor', '53593f6'),
       cell('dev', 'verify', null),
       cell('beta', 'editor', '53593f67'),
-      cell('production', 'editor', '5ccd31ad73b30edc4a1322111024e1f8f43300c1'),
+      cell('production', 'editor', SHA),
     ];
-    expect(groupByCommit(cells).map(({ label, commit, members }) => [label, commit, describeMembers(members)])).toEqual(
-      [
-        ['A', '53593f67', '開発版 (editor)、ベータ版 (editor)'],
-        ['B', '5ccd31ad73b30edc4a1322111024e1f8f43300c1', '本番 (editor)'],
-      ]
-    );
-  });
-
-  it('says すべて only when every app of the environment is on the commit', () => {
-    const all = (['editor', 'verify', 'author', 'workers'] as const).map((app) => cell('beta', app, '53593f6'));
-    expect(describeMembers(all)).toBe('ベータ版 (すべて)');
-    expect(describeMembers(all.slice(1))).toBe('ベータ版 (verify・author・workers)');
+    expect(groupByCommit(cells).map(({ commit, members }) => [commit, members.map((m) => m.environment)])).toEqual([
+      ['53593f67', ['dev', 'beta']],
+      [SHA, ['production']],
+    ]);
   });
 });
 
@@ -184,7 +169,7 @@ describe('deployment records', () => {
 describe('formatJst', () => {
   it('shows a time in Japan regardless of the time zone it was written in', () => {
     expect(formatJst('2026-12-27T15:30:05Z')).toBe('2026-12-28 00:30');
-    expect(formatJst('2026-12-27T16:00:09+09:00', { seconds: true })).toBe('2026-12-27 16:00:09');
+    expect(formatJst('2026-12-27T16:00:09+09:00')).toBe('2026-12-27 16:00');
     expect(formatJst('yesterday')).toBeNull();
   });
 });

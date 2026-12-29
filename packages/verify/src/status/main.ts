@@ -7,8 +7,7 @@ import { jsonReader } from './request.js';
 import { revisionFinder } from './revisions.js';
 import { loadStatus } from './sources.js';
 import { buildTimeline } from './timeline.js';
-import { renderTimeline } from './timelineView.js';
-import { renderProgress, renderStatus } from './view.js';
+import { renderProgress, renderTimeline } from './view.js';
 
 const targets = environmentTargets({
   editor: import.meta.env.VITE_EDITOR_URL,
@@ -26,10 +25,7 @@ async function reload(): Promise<void> {
     targets,
     read,
     history,
-    onUpdate: (snapshot) => {
-      renderStatus(snapshot);
-      renderTimeline(buildTimeline(snapshot), gapSources);
-    },
+    onUpdate: (snapshot) => renderTimeline(buildTimeline(snapshot), gapSources),
   });
   renderProgress({ state: 'ready', fetchedAt: new Date() });
 }
