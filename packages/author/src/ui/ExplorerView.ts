@@ -260,6 +260,12 @@ export class ExplorerView {
     if (id !== undefined) this.tree.focus(id);
   }
 
+  /** 名前を決めた後に、そのパスの行へフォーカスを移す。保存を待つ間に一覧の別の行などへ移っていたら動かさない (#1597) */
+  focusEdited(path: string): void {
+    // 入力欄にいたままなら、欄が外れてフォーカスはどこにも無い
+    if (document.activeElement === null || document.activeElement === document.body) this.focusPath(path);
+  }
+
   /** このパスの行を見える所に出して、フォーカスを移す */
   reveal(path: string): void {
     const id = this.idOfPath(path);
