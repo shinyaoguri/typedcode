@@ -13,7 +13,7 @@ import type { IndexedExam } from './authorWorkspace.js';
 import { type ExamGap, examGaps } from './examBundle.js';
 
 /** 試験の設定 (フォーム) の節 */
-export type ExamSection = 'basic' | 'problems' | 'policy' | 'input' | 'variant';
+export type ExamSection = 'basic' | 'problems' | 'policy' | 'seb' | 'input' | 'variant';
 
 /** 直す場所。`section` があれば試験の設定のその節、無ければファイル */
 export interface FixTarget {
@@ -66,11 +66,8 @@ export function exportReasons(
     ...dirty,
     ...uniqueFindings(findings).map((finding): ExportReason => {
       const path = findingFile(finding, exists);
-      return {
-        kind: 'finding',
-        finding,
-        target: path === exam.path ? { path, section: 'problems' } : { path },
-      };
+      const section = 'setting' in finding.issue ? (finding.issue.setting ?? 'problems') : 'problems';
+      return { kind: 'finding', finding, target: path === exam.path ? { path, section } : { path } };
     }),
     ...examGaps(exam.definition).map(inSettings),
     ...(conditions.ok ? [] : [inSettings(conditions.reason)]),

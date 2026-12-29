@@ -267,6 +267,31 @@ export class FileCommands {
       this.host.notify(t('author.notices.importFailed', { message: causeMessage(cause) }), 'error', 'op-failed');
       return;
     }
+    const path = await this.writeImported(workspace, folder, files);
+    if (path !== null) this.host.explorer().focusPath(path);
+  }
+
+  /** ファイル 1 つをフォルダにコピーし、そのパスを返す (試験の設定の「設定ファイルを読み込む…」)。コピーしなければ null */
+  async importFile(file: File, folder: string): Promise<string | null> {
+    const workspace = this.host.workspace();
+    if (!workspace) return null;
+    let content: Uint8Array;
+    try {
+      content = new Uint8Array(await file.arrayBuffer());
+    } catch {
+      this.host.notify(t('author.notices.readFailed', { path: file.name }), 'error', 'op-failed');
+      return null;
+    }
+    return this.writeImported(workspace, folder, [{ path: file.name, content }]);
+  }
+
+  /** 同じ名前のファイルがあれば聞いてから書き、結果を知らせる。返すのは最初に書いたファイルのパス (書かなければ null) */
+  private async writeImported(
+    workspace: AuthorWorkspace,
+    folder: string,
+    dropped: readonly DroppedFile[]
+  ): Promise<string | null> {
+    let files = dropped;
     const conflicts = new Set(
       workspace.importConflicts(
         folder,
@@ -275,19 +300,19 @@ export class FileCommands {
     );
     if (conflicts.size > 0) {
       const choice = await chooseImportConflict([...conflicts]);
-      if (choice === 'cancel') return;
+      if (choice === 'cancel') return null;
       if (choice === 'keep') {
         files = files.filter(({ path }) => workspace.importConflicts(folder, [path]).length === 0);
       }
     }
-    if (files.length === 0) return;
+    if (files.length === 0) return null;
     const result = await workspace.importFiles(folder, files);
     if (!result.ok) {
       this.report(result);
-      return;
+      return null;
     }
     this.host.notify(t('author.notices.imported', { n: files.length }), 'info', 'imported');
-    this.host.explorer().focusPath(result.path);
+    return workspace.listedPath(result.path) ?? result.path;
   }
 
   /** F2: 問題はタイトル、それ以外はファイル名。参照先の無い行には名前を変えるファイルが無い */

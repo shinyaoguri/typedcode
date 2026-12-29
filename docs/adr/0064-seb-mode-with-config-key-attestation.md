@@ -85,6 +85,8 @@ SEB の中で受験したことを確かめる方式 (#1042 の (2)) を比べ�
   - URL フィルタを使うなら、editor・Workers・Turnstile (`challenges.cloudflare.com`)・実行系の配信元 (clang・Pyodide・PyPI)・Font Awesome を許可している (7)。(2026-12-26 追記、#1413) Font Awesome は editor 自身の配信物になったので、許可は要らない
 - Browser Exam Key は必須にしない
 
+追記 (#1605): 試験の指定の持たせ方と、検査する項目は [ADR-1605](1605-exam-definition-points-at-the-seb-file.md) で差し替えた。試験定義が `.seb` ファイルを指し、書き出すたびに Config Key を計算する。`sendBrowserExamKey` は検査せず、開始 URL は TypedCode を指すときだけ見る。ダウンロード・アップロード・画面の取得の検査を足した。項目の正本は system-spec §4.10。
+
 ### 3. SEB の中で受験したことを、Workers の署名付きの記録に残す
 
 1. editor は Workers に nonce を求める。nonce は Workers が既存の署名鍵で署名した短命の値で、`sessionId` を束縛する。Workers は KV を使わず、状態を持たない

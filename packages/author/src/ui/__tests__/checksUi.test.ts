@@ -113,6 +113,7 @@ describe('ExplorerView check states', () => {
     ],
     exams: [],
     examDefinitions: [],
+    sebFiles: [],
     files: [PROBLEM, 'broken.problem.yaml'],
     folders: [],
   } as unknown as WorkspaceIndex;

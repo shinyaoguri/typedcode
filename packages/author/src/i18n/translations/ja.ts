@@ -54,6 +54,7 @@ export const ja: TranslationKeys = {
         basic: '基本',
         problems: '出題する問題',
         policy: '実施のしかた',
+        seb: 'Safe Exam Browser',
         input: '入力の条件',
         variant: '配布物の区分',
       },
@@ -85,6 +86,17 @@ export const ja: TranslationKeys = {
         '開いたときに画面共有を求め、全画面かどうかを記録します。提出は認証サーバに届かなくても出せます。',
       policyTakeHome: '持ち帰り',
       policyTakeHomeHint: '画面共有を求めず、全画面かどうかも記録しません。',
+      seb: '設定ファイル（.seb）',
+      sebHint:
+        '受験者が開くファイルを選びます。Moodle の小テストで使うときは、小テストの画面からダウンロードしたものを選びます。',
+      sebNone: '指定しない',
+      sebImport: '設定ファイルを読み込む…',
+      sebMissing: 'このファイルが教材フォルダにありません。選び直すか、読み込んでください。',
+      sebMissingOption: '${path}（見つかりません）',
+      sebStartHost: '開始 URL のホスト',
+      sebStartHostNone: 'なし',
+      sebConfigKey: 'Config Key',
+      sebWarnings: 'この設定で困ること（書き出しはできます）',
       externalText: '外からの貼り付けとドロップ',
       externalTextHint: '答案の外の文字を、貼り付けやドロップで入れられるかを決めます。',
       externalTextUnspecified: '指定しない',
@@ -111,6 +123,29 @@ export const ja: TranslationKeys = {
       fieldInvalid: 'この値は使えません（空にできません）。',
       newExamTitle: '新しい試験',
       newExamLabel: '名前（ファイル名と試験 ID になります。「過去問/中間」のようにフォルダを含められます）',
+    },
+    seb: {
+      errors: {
+        encrypted: '暗号化されているため、読めません。暗号化せずに保存したものを使ってください。',
+        broken: '壊れているため、読めません。',
+        notSeb: 'Safe Exam Browser の設定ファイルではありません。',
+        tooLarge: '大きすぎるため、読めません（${limit} まで）。',
+        unsupportedValue: '設定「${path}」の値の形を扱えません。',
+      },
+      warnings: {
+        legacyWebview:
+          '旧式の WebView を使う設定です（browserWindowWebView が 3 ではない）。C / C++ と Python が動かず、Safe Exam Browser で受けた記録も残りません。',
+        contentFilter:
+          'ページの中身を絞り込む設定です（URLFilterEnableContentFilter）。旧式の WebView に戻るため、C / C++ と Python が動きません。',
+        downloads:
+          'ダウンロードを許可していません（allowDownloads か allowDownUploads）。答案の ZIP を保存できません。',
+        uploads: 'アップロードを許可していません（allowUploads）。答案の添付も、試験ファイルの選択もできません。',
+        screenCapture:
+          '画面の取得を許可しています（allowScreenCapture か browserMediaCaptureScreen）。macOS のアセスメントモードが使われず、端末の封じ方が変わります。',
+        startUrl: '開始 URL のパスが /seb で始まりません（startURL）。C / C++ と Python が動きません。',
+        urlFilter:
+          'URL フィルタが許可していないホストがあります: ${hosts}。実行や人間確認が止まります。TypedCode の API のホストにも許可が要ります。要るホストの一覧は、手順書（docs/seb-macos-guide.md）にあります。',
+      },
     },
     cases: {
       heading: 'テストケース',
@@ -160,6 +195,7 @@ export const ja: TranslationKeys = {
       blocked: '書き出せない',
       reasons: '書き出せない理由',
       reasonDirty: '${path}: 保存していない変更があります',
+      sebWarnings: 'Safe Exam Browser の設定に、確かめることが ${n} 件あります',
       buttonExam: '試験パッケージを書き出す',
       buttonClass: '授業の配布物を書き出す',
       working: '書き出し中…',
@@ -443,6 +479,7 @@ export const ja: TranslationKeys = {
       materialsLanguage:
         '${problem}: 教材を付けられるのは C / C++ の問題だけです（この問題の言語: ${language}）。教材を外すか、初期コードか許可言語を C / C++ にしてください',
       invalidMaterial: '${problem}: ${detail}',
+      invalidSeb: '${problem}: 「${path}」を使えません。${detail}',
     },
     materials: {
       tooLarge:

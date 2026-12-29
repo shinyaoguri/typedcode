@@ -118,7 +118,7 @@ export type Distribution =
 
 /**
  * 配布物を作る。`exam` は `secrets` が、`class` は `classPolicy` が要る (無ければ throw)。`now` は releaseTime に使う。
- * @throws 鍵・方針が無い・鍵が読めない・`exam` に教材がある・条件を持てない形式に条件を渡した・生成器の検証に通らないとき (生成器の例外をそのまま投げる)
+ * @throws 鍵・方針が無い・鍵が読めない・`exam` に教材がある・試験定義が `.seb` を指すのに Config Key が無い・条件を持てない形式に条件を渡した・生成器の検証に通らないとき (生成器の例外をそのまま投げる)
  */
 export async function createDistribution(
   exam: ExamDefinition,
@@ -129,6 +129,8 @@ export async function createDistribution(
     format?: ExamPackageFormat;
     /** 教材 (#1256)。授業の配布物にだけ入れる */
     materials?: readonly ClassMaterialInput[];
+    /** 試験定義の `seb` が指す `.seb` の Config Key (#1605)。`exam-package@2` の試験にだけ入れる */
+    sebConfigKey?: string | null;
   }
 ): Promise<Distribution> {
   const materials = options.materials ?? [];
@@ -154,6 +156,11 @@ export async function createDistribution(
   if ((input || variant !== null) && !CAN_SET_INPUT_CONDITIONS[format]) {
     throw new Error(`${format} cannot carry input conditions or a variant`);
   }
+  // SEB を持てない形式では、入力の条件と同じく試験定義の指定を使わない
+  const sebConfigKey = CAN_SET_INPUT_CONDITIONS[format] ? (options.sebConfigKey ?? null) : null;
+  if (CAN_SET_INPUT_CONDITIONS[format] && exam.seb !== undefined && sebConfigKey === null) {
+    throw new Error('The Config Key of the SEB settings file is required for this exam');
+  }
   const signer = await importAuthoritySigner(secrets.jwk, secrets.keyId, {
     embedPublicKey: CAN_EMBED_PUBLIC_KEY[format] && secrets.embedPublicKey,
   });
@@ -166,6 +173,7 @@ export async function createDistribution(
     proctorToken: secrets.proctorToken,
     input,
     variant,
+    seb: sebConfigKey === null ? null : { configKeys: [sebConfigKey] },
   };
   const created = await CREATE_EXAM_PACKAGE[format](params, signer);
   return {

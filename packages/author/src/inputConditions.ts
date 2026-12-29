@@ -45,17 +45,16 @@ export interface InputConditionNotes {
   /** 貼り付けを禁じたか補助を切った: 使えない受験者には `variant` を分けた配布物を渡す (ADR-1017 の決定 6) */
   readonly accommodation: boolean;
   /**
-   * 貼り付けの条件を指定していない: SEB で受ける試験でも別に指定する (決定 7)。この画面は SEB を指定したかをまだ
-   * 知れない (#1051) ので、「SEB だけを指定した試験」を漏らさないように、指定していない間は常に出す
+   * SEB を指定したが、貼り付けの条件を指定していない: SEB の設定は貼り付けの条件を変えないので、別に指定する (決定 7)
    */
   readonly sebSeparate: boolean;
 }
 
-export function inputConditionNotes(input: ExamPackageInput | null): InputConditionNotes {
+export function inputConditionNotes(input: ExamPackageInput | null, sebSpecified: boolean): InputConditionNotes {
   const assistOff = input?.assist ? Object.values(input.assist).includes(false) : false;
   return {
     accommodation: input?.externalText === 'deny' || assistOff,
-    sebSeparate: (input?.externalText ?? null) === null,
+    sebSeparate: sebSpecified && (input?.externalText ?? null) === null,
   };
 }
 

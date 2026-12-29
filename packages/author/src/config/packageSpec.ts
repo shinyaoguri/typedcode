@@ -26,7 +26,10 @@ export const CAN_EMBED_PUBLIC_KEY: Readonly<Record<ExamPackageFormat, boolean>> 
   'exam-package@2': false,
 };
 
-/** 入力の条件 (貼り付けと補助。#1321) と `variant` を画面で選べる形式か。`input` を持つのは `exam-package@2` だけ */
+/**
+ * 入力の条件 (貼り付けと補助。#1321)・`variant`・SEB の指定 (#1605) を画面で選べる形式か。`input` と `seb` を持つのは
+ * `exam-package@2` だけ
+ */
 export const CAN_SET_INPUT_CONDITIONS: Readonly<Record<ExamPackageFormat, boolean>> = {
   legacy: false,
   'exam-package@2': true,

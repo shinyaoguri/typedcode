@@ -9,7 +9,7 @@ import {
   openExportView,
   readFolderFile,
 } from './helpers/author.js';
-import { exportFromAuthor, trustFreshAuthorityKey } from './helpers/examAuthoring.js';
+import { exportFromAuthor, SEB_FILE, trustFreshAuthorityKey } from './helpers/examAuthoring.js';
 
 /**
  * 作問画面の試験の設定で、入力の条件 (外からの貼り付けの可否と、補助を切るか) を選んで書き出す (#1321 / ADR-1017、置き場は
@@ -83,11 +83,11 @@ test('/author: 貼り付けを禁止するか補助を切ると、区分を分�
   }
 });
 
-// この画面は SEB の指定をまだ持たない (#1051) ので、貼り付けの条件を指定していない間は常に案内を出す。
-// 「SEB だけを指定した試験」は必ずこの状態に入る
-test('/author: 貼り付けの条件を指定していない間は、SEB の指定とは別に決めることを案内する', async ({ page }) => {
-  await openAuthorFolder(page, material.folder, material.files);
+test('/author: SEB を指定して貼り付けの条件を指定していない間は、別に決めることを案内する', async ({ page }) => {
+  await openAuthorFolder(page, material.folder, { ...material.files, 'quiz.seb': readFileSync(SEB_FILE.path, 'utf8') });
   await openExamSettings(page, EXAM);
+  await expect(note(page, 'seb-separate')).toBeHidden();
+  await examField(page, 'seb').selectOption('quiz.seb');
   await expect(note(page, 'seb-separate')).toBeVisible();
   await examField(page, 'external-text').selectOption('deny');
   await expect(note(page, 'seb-separate')).toBeHidden();

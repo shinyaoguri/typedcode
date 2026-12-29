@@ -475,14 +475,14 @@ interface SignedCheckpointEnvelope {
 
 ### 4.10. 教材フォルダ (ADR-0051)
 
-`/author` は手元の教材フォルダを正本として開き、その中のファイルを直接読み書きする (File System Access API の `readwrite`。Chrome / Edge)。教材は 3 種の YAML の定義ファイルと、それが参照する通常のファイル (Markdown・ソースコード) からなる。ファイル名は自由で、1 つのフォルダに複数の問題と試験を置ける。
+`/author` は手元の教材フォルダを正本として開き、その中のファイルを直接読み書きする (File System Access API の `readwrite`。Chrome / Edge)。教材は 3 種の YAML の定義ファイルと、それが参照する通常のファイル (Markdown・ソースコード・Safe Exam Browser の設定ファイル) からなる。ファイル名は自由で、1 つのフォルダに複数の問題と試験を置ける。
 
 ```text
 教材/
   最大値.problem.yaml   最大値.md   最大値-初期.c   最大値-解答.c   最大値-別解.c
   最大値-ヒント.md      最大値.cases.yaml
   過去問/探索.problem.yaml  ...
-  中間試験.exam.yaml
+  中間試験.exam.yaml    中間試験.seb
 ```
 
 **問題定義** (`*.problem.yaml`):
@@ -539,12 +539,28 @@ input:
   assist: { completion: false, brackets: true, indent: true }  # false = 切る。試験と授業
 classPolicy: take-home                                    # classroom / take-home。授業だけ
 variant: B                                                # 配布物の区分。試験だけ
+# seb: 中間試験.seb    # Safe Exam Browser の設定ファイル。試験だけ。書くと format は tc-exam/3
 ```
 
-- **条件のキー** (#1445、[ADR-1445](adr/1445-exam-conditions-in-the-definition-file.md)): `input` は `exam-package@2` の `input` と `tcclass/3` の `assist`、`variant` は `exam-package@2` の `variant`、`classPolicy` は `.tcclass` の `policy` になる。`assist` の中で省いた項目は `true` (使える)。`input: {}` は指定なしと同じ。`input` と `assist` の中の知らないキー・知らない値・型の違う値は誤りとして開かない
-- **種類に合わないキー** (授業の `externalText`・`variant`、試験の `classPolicy`) は誤りにせず、ファイルに残したまま、書き出しには使わない。条件を持てない形式 (legacy の `.tcexam`) の試験でも使わない
+- **条件のキー** (#1445、[ADR-1445](adr/1445-exam-conditions-in-the-definition-file.md)): `input` は `exam-package@2` の `input` と `tcclass/3` の `assist`、`variant` は `exam-package@2` の `variant`、`classPolicy` は `.tcclass` の `policy` になる。`seb` は下の「SEB の指定」。`assist` の中で省いた項目は `true` (使える)。`input: {}` は指定なしと同じ。`input` と `assist` の中の知らないキー・知らない値・型の違う値は誤りとして開かない
+- **種類に合わないキー** (授業の `externalText`・`variant`・`seb`、試験の `classPolicy`) は誤りにせず、ファイルに残したまま、書き出しには使わない。条件を持てない形式 (legacy の `.tcexam`) の試験でも使わない
 - **`variant` の使える文字**は配布物と同じ (英数字と `-` `_` の 32 文字まで。正本は `packages/author/src/inputConditions.ts` の `parseVariant`)。使えない値を書いたファイルも読めるが、書き出しは止める。授業で `classPolicy` が無いときも書き出さない (既定は当てない)
-- **版**: `tc-exam/1` と `tc-exam/2` を同じ規則で読む (`/1` に条件のキーを手で書いても読む)。アプリは、条件のキーが 1 つでもある結果を書き戻すときだけ `format` を `tc-exam/2` にし、`/1` へは戻さない。条件の無い `/1` のファイルは `/1` のまま。条件を知らない前の版の作問画面は `/2` を開かないので、条件を黙って落とした配布物を作らない
+- **版**: `tc-exam/1`・`tc-exam/2`・`tc-exam/3` を同じ規則で読む (`/1` や `/2` に、後の版のキーを手で書いても読む)。アプリは、書き戻す結果に `seb` があれば `format` を `tc-exam/3` に、条件のキーが 1 つでもあれば `tc-exam/2` 以上にする。上げるだけで、キーが無くなっても前の版へは戻さない。どちらも無い `/1` のファイルは `/1` のまま。キーを知らない前の版の作問画面は新しい版を開かないので、指定を黙って落とした配布物を作らない
+- **SEB の指定** (#1605、[ADR-1605](adr/1605-exam-definition-points-at-the-seb-file.md)): `seb` は、受験者が開く `.seb` ファイルへの参照。空文字は誤りとして開かない。書き出すたびに `.seb` を読み、Config Key (計算は §6.4) 1 つを `exam-package@2` の `seb.configKeys` に入れる。キーが無ければ `seb: null`。ファイルが無い・読めない・暗号化されている・壊れている・大きすぎるときは、理由を出して書き出さない。`.seb` は配布物に入れない
+- **`.seb` の設定の警告** (この表が正本。判定は `packages/author/src/seb/sebWarnings.ts`): 受験か提出に困ると実機で分かった設定だけを知らせる。書き出しは止めない。ファイルに無いキーは、SEB (macOS 版) の既定値で考える
+
+  | 警告 | 出る条件 | 困ること |
+  |---|---|---|
+  | `legacy-webview` | `browserWindowWebView` が 3 でない (キーが無いときも) | 旧式の WebView になり、C / C++ と Python が動かず、SEB の記録も残らない |
+  | `content-filter` | `URLFilterEnableContentFilter` が true | 旧式の WebView に戻る |
+  | `downloads` | `allowDownloads` か `allowDownUploads` が false | 答案の ZIP を保存できない |
+  | `uploads` | `allowUploads` が true でない (キーが無いときも。既定は不許可) | 答案の添付も、試験ファイルの選択もできない |
+  | `screen-capture` | `allowScreenCapture` か `browserMediaCaptureScreen` が true | macOS のアセスメントモードが使われない |
+  | `start-url` | `startURL` が editor と同じ origin で、パスが `/seb` でも `/seb/…` でもない | C / C++ と Python が動かない |
+  | `url-filter` | `URLFilterEnable` が true で、要るホストのどれかを許す規則が無い | 実行か人間確認が止まる |
+
+  - `sendBrowserExamKey` は見ない。`startURL` が別の origin (Moodle など) のときも警告しない (試験はリンクから開く。§4.7)
+  - `url-filter` が見るのは、editor のホスト・`challenges.cloudflare.com`・試験の `languages` の実行が使う配信元 (`packages/code-runtime/src/origins.ts`)。`URLFilterRules` のうち `active` が true で `action` が 1 (許可) の規則の `expression` を、`regex` が true なら `https://<ホスト>/` への正規表現、そうでなければ SEB の書式 (スキームは省ける。`*` はどの文字列にも合う。先頭が `.` でなければサブドメインも含む) として読む。ホスト単位で見て、ポート・パス・止める規則は見ない。API のホストは作問画面が知らないので、文言で案内する
 - 署名鍵・監督コードは試験定義にも教材フォルダのどこにも書かない。鍵は書き出しのときに入力し、監督コードは書き出し後の控え (`proctorMemo`) で残す
 
 **共通の規則**:
@@ -562,6 +578,7 @@ variant: B                                                # 配布物の区分�
 | `statement` の内容 | `statement` | |
 | `starter` の内容 | `starter` (`filename` = starter の basename、`language` = 拡張子から) | 試験内で `filename` が重複したら書き出さない (授業モードは filename で問題を引く) |
 | `public: true` のケース | `examples` (`{ name, stdin, stdout }`) | |
+| 試験定義の `seb` の Config Key (#1605) | `exam-package@2` の `seb.configKeys` | `.seb` そのものは配らない |
 | `materials` の内容 (#1256) | `tcclass/2` の `materials` (`path` = basename、中身はバイト列のまま) | `.tcexam` には書き出さない (§4.8.1) |
 | `title`・`hints`・`solutions`・非公開のケース・`match` | (配らない) | |
 
@@ -820,7 +837,7 @@ legacy の `.tcexam` (§4.7) の後継で、SEB の指定 `seb` と入力条件 
 - ファイル・封印する平文・`problemContentHash` は §4.11
 - **`seb` と `input` は暗号化しない側にあるので、監督コードを入れる前に読める**。Config Key は .seb ファイルから誰でも計算できる値で、秘密ではない。読み取り (`parseExamPackageV2`) は署名を見ないので、どちらも使う前に `verifyExamPackageFileV2WithRegistry` で出題者の署名を確かめる
 - **版の違うファイルは「壊れたファイル」と分ける**: 読み手は、違う版のファイル (`exam-package@1` を含む) を `code: "spec-version-mismatch"` で拒否し、ファイルが名乗る版を `unsupportedVersion` (1 以上の整数) に載せる。`specVersion` が無い・整数でないなど、版の形をしていないファイルは壊れているので、`code` は同じでも `unsupportedVersion` は付かない。案内を分けるときは `code` ではなく `unsupportedVersion` の有無を見る
-- **/author の書き出しと editor の取込 (#1144)**: /author の既定の出力で (#1402)、`seb: null` で書き出し、`input` と `variant` は試験定義に書かれたとおりに入れる (#1321・§4.10。キーが無ければ `input: null`・`variant: null`)。`exam-package@2` を開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。知らない版 (3 以上) は「対応するより新しい形式」、読むのをやめた `exam-package@1` は「対応していない古い形式」と案内し、壊れたファイルと分ける (#1403)。`seb` が null でないファイルも開く (#1054。次の「editor の SEB モード」)
+- **/author の書き出しと editor の取込 (#1144)**: /author の既定の出力で (#1402)、`seb`・`input`・`variant` は試験定義に書かれたとおりに入れる (#1605・#1321・§4.10。キーが無ければどれも null。`seb` は、指した `.seb` の Config Key 1 つ)。`exam-package@2` を開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。知らない版 (3 以上) は「対応するより新しい形式」、読むのをやめた `exam-package@1` は「対応していない古い形式」と案内し、壊れたファイルと分ける (#1403)。`seb` が null でないファイルも開く (#1054。次の「editor の SEB モード」)
 - **editor の SEB モード** (#1054、[ADR-0064](adr/0064-seb-mode-with-config-key-attestation.md) 決定 4・5): 試験の作業スペースで開く `exam-package@2` の `seb` が null でないとき、SEB の中か外かで振る舞いを変える。
   - **SEB の中か**: UA の `SEB/<版>` と、SEB の JS API (`window.SafeExamBrowser`) の両方があるとき (`app/browserSupport.ts` の `isInsideSafeExamBrowser`。エンジンは見ない)。どちらも偽装できるので、SEB で受けたことの保証にはしない (設定の値の照合は、署名つきの記録 `sebAttestation` = #1052 と §6.4 が受け持つ)
   - **決める時**: 起動時に 1 回だけ決め、起動後に変えない (授業の方針と同じ。#646)。見るのは、入口から届いたファイル (解錠の前)、無ければ前に開いたファイル (再開) で、どちらもゲートが開けるものだけを数える。作業スペースの URL を直に開いたゲートで指定の違うファイルを選んだら、解錠の前に読み込み直して決め直す

@@ -1299,6 +1299,31 @@ body {
   display: block;
   font-weight: 600;
 }
+.author-setting > .btn {
+  margin-top: 6px;
+}
+.author-setting > .text-input:has(~ .btn) {
+  margin-right: 6px;
+}
+.author-seb-warnings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.author-seb-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 0;
+}
+.author-seb-warning i {
+  margin-top: 1px;
+  color: var(--accent-warning);
+}
+.author-seb-warning span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .author-exam-field-error {
   margin: 0;
   color: var(--accent-danger);

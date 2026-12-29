@@ -54,6 +54,7 @@ function index(): WorkspaceIndex {
     ],
     exams: [EXAM_PATH],
     examDefinitions: [],
+    sebFiles: [],
   };
 }
 

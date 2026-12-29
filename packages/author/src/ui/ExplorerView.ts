@@ -78,7 +78,7 @@ export class ExplorerView {
   private readonly list: HTMLElement;
   private readonly tree: FileTree;
   private input: ExplorerTreeInput = {
-    index: { files: [], folders: [], problems: [], exams: [], examDefinitions: [] },
+    index: { files: [], folders: [], problems: [], exams: [], examDefinitions: [], sebFiles: [] },
     checks: [],
     activePath: null,
   };

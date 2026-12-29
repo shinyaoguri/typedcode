@@ -27,6 +27,7 @@ import {
   type ExamSecrets,
 } from '../distribution.js';
 import { AuthorWorkspace } from '../workspace/authorWorkspace.js';
+import type { ExamDefinition } from '../workspace/definitions.js';
 import { applyExamFormOp } from '../workspace/examForm.js';
 import { MaterialFolder } from '../workspace/materialFolder.js';
 import { FakeFileSystem } from '../workspace/__tests__/fakeDirectoryHandle.js';
@@ -323,6 +324,32 @@ describe('exporting an exam definition', () => {
       const { workspace } = await setup({ ...material(), 'e.exam.yaml': exam });
       const conditions = { input: { externalText: 'deny', assist: null }, variant: null } as const;
       await expect(exportWithConditions(workspace, 'legacy', conditions)).rejects.toThrow(/cannot carry/);
+    });
+
+    // #1605 / ADR-1605
+    const KEY = 'a'.repeat(64);
+    const problem = { problemId: '合計', statement: '# 合計\n' };
+    const definition: ExamDefinition = { examId: 'e', kind: 'exam', languages: ['c'], problems: ['合計.problem.yaml'] };
+    const now = new Date('2026-06-10T01:00:00.000Z');
+    const seal = async (format: ExamPackageFormat, seb: string | undefined, sebConfigKey: string | null) => {
+      const exam = { ...definition, ...(seb ? { seb } : {}) };
+      const { content } = await createDistribution(exam, [problem], { secrets, now, format, sebConfigKey });
+      return (JSON.parse(content) as Record<string, unknown>).seb;
+    };
+
+    it.each([
+      ['the one Config Key of the chosen .seb file', 'quiz.seb', KEY, { configKeys: [KEY] }],
+      ['no SEB when no .seb file is chosen', undefined, null, null],
+    ])('writes %s into an exam-package@2', async (_name, seb, key, expected) => {
+      expect(await seal('exam-package@2', seb, key)).toEqual(expected);
+    });
+
+    it('refuses to drop the chosen .seb file silently when its Config Key is not given', async () => {
+      await expect(seal('exam-package@2', 'quiz.seb', null)).rejects.toThrow(/Config Key/);
+    });
+
+    it('leaves the chosen .seb file out of the legacy format, which cannot carry it', async () => {
+      expect(await seal('legacy', 'quiz.seb', KEY)).toBeUndefined();
     });
 
     it('writes a legacy .tcexam (no kind, a formatVersion) when no format is given', async () => {

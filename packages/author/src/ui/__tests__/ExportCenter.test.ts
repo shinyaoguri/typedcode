@@ -8,6 +8,7 @@
 import { CLASS_POLICY_PRESETS } from '@typedcode/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceChecks } from '../../verification/workspaceChecks.js';
+import { MOODLE_SETTINGS, sebText } from '../../seb/__tests__/sebText.js';
 import { FakeFileSystem } from '../../workspace/__tests__/fakeDirectoryHandle.js';
 import { AuthorWorkspace } from '../../workspace/authorWorkspace.js';
 import { MaterialFolder } from '../../workspace/materialFolder.js';
@@ -60,6 +61,7 @@ const errorReason = () => q('#author-build-error').dataset.reason;
 beforeEach(() => {
   document.body.replaceChildren();
   downloads.length = 0;
+  vi.stubEnv('VITE_EDITOR_URL', 'https://typedcode.example');
   vi.spyOn(URL, 'createObjectURL').mockImplementation((value) => {
     blob = value as Blob;
     return 'blob:test';
@@ -69,7 +71,10 @@ beforeEach(() => {
     downloads.push({ name: this.download, text: blob!.text() });
   });
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe('export list', () => {
   it('lists every exam definition with its kind and marks the ones that cannot be exported', async () => {
@@ -148,6 +153,54 @@ describe('reasons before exporting', () => {
     await vi.waitFor(() => expect(errorReason()).toBe('dirty'));
     expect(downloads).toEqual([]);
   });
+});
+
+describe('Safe Exam Browser settings', () => {
+  const notice = () => q('[data-export-seb-warnings]');
+  const choosing = (settings: Parameters<typeof sebText>[0]) => ({
+    [EXAM]: `${FILES[EXAM]}seb: quiz.seb\n`,
+    'quiz.seb': sebText(settings),
+  });
+
+  it('counts the warnings of the chosen exam and opens its settings, without blocking the export', async () => {
+    const { host } = await setup(choosing({ ...MOODLE_SETTINGS, allowUploads: false, allowScreenCapture: true }));
+    row(EXAM).click();
+    notice().click();
+    expect([notice().hidden, notice().dataset.exportSebWarnings, reasons(), host.openTarget.mock.lastCall]).toEqual([
+      false,
+      '2',
+      [],
+      [{ path: EXAM, section: 'seb' }],
+    ]);
+  });
+
+  it('shows no notice for a file without warnings', async () => {
+    await setup(choosing(MOODLE_SETTINGS));
+    row(EXAM).click();
+    expect(notice().hidden).toBe(true);
+  });
+
+  it('gives an encrypted file as a reason not to export and opens the settings, not the file', async () => {
+    const { host } = await setup({ ...choosing(MOODLE_SETTINGS), 'quiz.seb': 'pswd…' });
+    row(EXAM).click();
+    q('[data-export-reason="invalid-seb"]').click();
+    expect([reasons(), host.openTarget.mock.lastCall]).toEqual([['invalid-seb'], [{ path: EXAM, section: 'seb' }]]);
+  });
+
+  it('writes the Config Key of the chosen file into the exam package', async () => {
+    const { workspace } = await setup(choosing(MOODLE_SETTINGS));
+    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const jwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+    row(EXAM).click();
+    q<HTMLInputElement>('#author-keyid').value = 'exam-test';
+    q<HTMLTextAreaElement>('#author-jwk').value = JSON.stringify(jwk);
+    press();
+    await vi.waitFor(() => expect(downloads.map(({ name }) => name)).toEqual(['midterm.tcexam']), 30_000);
+    const [file] = workspace.index.sebFiles;
+    expect(JSON.parse(await downloads[0]!.text).seb).toEqual({
+      configKeys: [file?.status === 'ok' ? file.configKey : 'unreadable'],
+    });
+  }, 40_000);
 });
 
 describe('exporting', () => {

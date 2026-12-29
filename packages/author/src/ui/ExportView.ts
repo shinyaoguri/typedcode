@@ -8,7 +8,8 @@
  * - 状態契約: `#author-export` に `data-export-target` (選んでいる試験定義のパス。無ければ空文字)。一覧の行は
  *   `data-export-path`・`data-kind` (`exam` / `class` / `invalid`)・書き出せない理由があれば `data-blocked="true"`。
  *   理由は `button[data-export-reason]` に、直すファイルの `data-open-path`・試験の設定の節なら `data-open-section`・
- *   問題の理由なら `data-problem`。操作は `data-action` = `open-exam` / `save-all` / `new-exam`。書き出すボタン
+ *   問題の理由なら `data-problem`。書き出せるが確かめるとよい `.seb` の警告 (#1605) は `button[data-export-seb-warnings]` に
+ *   件数。操作は `data-action` = `open-exam` / `save-all` / `new-exam`。書き出すボタン
  *   `#author-build-btn` に `data-kind` (`exam` / `class`。読めない定義なら属性なし) と `data-package-format`、押した後の
  *   誤り `#author-build-error` に `data-reason`
  */
@@ -30,6 +31,8 @@ import { renderIssueList } from './issueList.js';
 export interface ExportEntry {
   readonly exam: IndexedExam;
   readonly reasons: readonly ExportReason[];
+  /** 選んだ `.seb` の警告の数 (#1605)。書き出しは止めない */
+  readonly sebWarnings: number;
 }
 
 export interface ExportViewState {
@@ -75,6 +78,16 @@ function button(className: string, action: string, icon: string, label: string):
   return node;
 }
 
+/** 押すと直す場所が開く知らせ 1 件 (「指摘」のパネルと同じ見た目) */
+function findingButton(severity: 'error' | 'warning', text = ''): HTMLButtonElement {
+  const node = el('button', 'author-finding');
+  node.type = 'button';
+  node.dataset.severity = severity;
+  const icon = severity === 'error' ? 'codicon codicon-error' : 'codicon codicon-warning';
+  node.append(glyph(icon), el('span', 'author-finding-text', text));
+  return node;
+}
+
 function glyph(className: string): HTMLElement {
   const icon = el('i', className);
   icon.setAttribute('aria-hidden', 'true');
@@ -89,6 +102,7 @@ export class ExportView {
   private readonly list: HTMLElement;
   private readonly tree: FileTree;
   private readonly openExam: HTMLButtonElement;
+  private readonly sebWarnings: HTMLButtonElement;
   private readonly reasons: HTMLElement;
   private readonly reasonList: HTMLElement;
   private readonly saveAll: HTMLButtonElement;
@@ -136,6 +150,14 @@ export class ExportView {
     const actions = el('div', 'author-export-block');
     actions.append(this.openExam);
 
+    this.sebWarnings = findingButton('warning');
+    this.sebWarnings.title = t('author.export.openSettings');
+    this.sebWarnings.dataset.openSection = 'seb';
+    this.sebWarnings.addEventListener(
+      'click',
+      () => this.target !== null && handlers.onFix({ path: this.target, section: 'seb' })
+    );
+
     this.reasons = el('section', 'author-export-reasons');
     const heading = el('h3', 'author-export-subhead', t('author.export.reasons'));
     heading.id = 'author-export-reasons-heading';
@@ -147,7 +169,7 @@ export class ExportView {
     save.append(this.saveAll);
     this.reasons.append(heading, this.reasonList, save);
 
-    this.content.append(this.list, actions, this.reasons, this.secrets.element);
+    this.content.append(this.list, actions, this.sebWarnings, this.reasons, this.secrets.element);
 
     this.foot = el('div', 'author-export-foot');
     this.error = el('div', 'author-error');
@@ -180,7 +202,14 @@ export class ExportView {
     if (this.kind) this.build.dataset.kind = this.kind;
     else delete this.build.dataset.kind;
     this.renderBuildButton();
+    this.renderSebWarnings(selected?.sebWarnings ?? 0);
     this.renderReasons(selected?.reasons ?? [], problemName);
+  }
+
+  private renderSebWarnings(count: number): void {
+    this.sebWarnings.hidden = count === 0;
+    this.sebWarnings.dataset.exportSebWarnings = String(count);
+    this.sebWarnings.querySelector('span')!.textContent = t('author.export.sebWarnings', { n: count });
   }
 
   /** 書き出している間。押せない間も、終わった後に続けられるようにフォーカスは外さない */
@@ -246,15 +275,12 @@ export class ExportView {
 
   private reasonButton(reason: ExportReason, text: string): HTMLButtonElement {
     const { path, section } = reason.target;
-    const node = el('button', 'author-finding');
-    node.type = 'button';
+    const node = findingButton('error', text);
     node.dataset.exportReason = reason.kind === 'finding' ? reason.finding.issue.kind : reason.kind;
-    node.dataset.severity = 'error';
     node.dataset.openPath = path;
     if (section) node.dataset.openSection = section;
     if (reason.kind === 'finding' && reason.finding.problem !== null) node.dataset.problem = reason.finding.problem;
     node.title = section ? t('author.export.openSettings') : t('author.findings.open', { path });
-    node.append(glyph('codicon codicon-error'), el('span', 'author-finding-text', text));
     node.addEventListener('click', () => this.handlers.onFix(reason.target));
     return node;
   }

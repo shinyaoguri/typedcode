@@ -1,19 +1,24 @@
 /**
  * 試験定義 (`*.exam.yaml`) の設定のフォーム (#797 / ADR-1445)。エディタ群の表示 `form` (`documentViews.ts`)。
  *
- * - 左に目次、右に「見出し / 説明 / 入力」を並べた設定の画面。節は 基本・出題する問題・実施のしかた (授業だけ)・入力の条件・
- *   配布物の区分 (試験だけ)。目次は節の見出しへ移るだけで、種類に合わない節は目次からも消す
+ * - 左に目次、右に「見出し / 説明 / 入力」を並べた設定の画面。節は 基本・出題する問題・実施のしかた (授業だけ)・
+ *   Safe Exam Browser (試験だけ)・入力の条件・配布物の区分 (試験だけ)。目次は節の見出しへ移るだけで、種類に合わない節は
+ *   目次からも消す
  * - 操作は文書の編集として扱う: `applyExamFormOp` で作った新しいテキストを `AuthorWorkspace.setText` に渡す
  *   (未保存の印・保存・競合は他の文書と同じ。コメントと未知のキーは残る)
  * - 入力欄は作り直さず、打っている欄は書き換えない (フォーカス・カーソル・IME の変換を保つ)
  * - 並べ替えは行の 上へ / 下へ ボタン (キーボード) と、行のドラッグの両方。操作の後は同じ行のボタンへフォーカスを戻す
  * - YAML が読めないときは理由を出し、テキストの表示に切り替えるボタンを出す
+ * - Safe Exam Browser (#1605) は、教材フォルダの `.seb` から選ぶ。読んだ結果と警告は `workspace/examSeb.ts` が決め、ここは出すだけ
  * - 署名鍵と監督コードはここに出さない (配布のビューの入力欄だけに置く)
  * - 状態契約: `[data-exam-form]` に `data-state` (`ok` / `invalid`)。節は `[data-exam-section]` (`basic` / `problems` /
- *   `policy` / `input` / `variant`)、目次は `button[data-exam-toc]` (同じ値)。入力欄は `[data-field]` = `exam-id` / `kind` /
- *   `languages` / `external-text` / `assist` / `class-policy` / `variant` と、補助の項目 `input[data-assist]`
+ *   `policy` / `seb` / `input` / `variant`)、目次は `button[data-exam-toc]` (同じ値)。入力欄は `[data-field]` = `exam-id` / `kind` /
+ *   `languages` / `seb` / `external-text` / `assist` / `class-policy` / `variant` と、補助の項目 `input[data-assist]`
  *   (`completion` / `brackets` / `indent`)。使えない値の欄は `aria-invalid="true"`。案内は `[data-note]`
- *   (`accommodation` / `accommodation-class` / `seb-separate`)。先頭の `data-action="open-export"` は配布のビューを開く。
+ *   (`accommodation` / `accommodation-class` / `seb-separate`)。`seb` の値は `.seb` のパス (指定しないなら空文字、
+ *   見つからない参照は `missing:<参照>`)、取り込むボタンは `data-action="import-seb"`、読めた `.seb` の
+ *   `[data-seb-summary]` に `data-config-key` (先頭 8 桁)・`data-start-host`、警告は `li[data-seb-warning]`
+ *   (`SebWarningKind`。`url-filter` は `data-hosts` も)。先頭の `data-action="open-export"` は配布のビューを開く。
  *   採用した行 `[data-exam-problem="<問題定義のパス>"]` (参照が解決できなければ参照の綴り) に `data-index`・`data-state`
  *   (`ok` / `missing` / `invalid`)・欠損なら `data-missing="true"`、行の操作は `data-action` = `move-up` / `move-down` /
  *   `remove`。未採用の行 `[data-available-problem="<パス>"]` の操作は `data-action="adopt"`
@@ -31,6 +36,8 @@ import {
   toPackageInput,
   UNSPECIFIED_INPUT,
 } from '../inputConditions.js';
+import type { SebWarning } from '../seb/sebWarnings.js';
+import { isSebPath, SEB_FILE_SUFFIX } from '../workspace/authorWorkspace.js';
 import { type ExamDefinition, parseExamDefinition } from '../workspace/definitions.js';
 import {
   type AdoptedProblem,
@@ -40,16 +47,22 @@ import {
   examFormModel,
   parseLanguageList,
 } from '../workspace/examForm.js';
+import { type ExamSeb, examSeb } from '../workspace/examSeb.js';
 import type { ExamSection } from '../workspace/exportReasons.js';
+import { parentPath } from '../workspace/paths.js';
 import type { ViewContext, ViewInstance } from './documentViews.js';
 import { el, iconButton } from './dom.js';
+import { describeSebError, describeSebWarning } from './messages.js';
 
 /** 行のドラッグに載せるデータの種類。この画面だけのもの */
 const ROW_DRAG_TYPE = 'application/x-typedcode-exam-row';
 
-const SECTIONS: readonly ExamSection[] = ['basic', 'problems', 'policy', 'input', 'variant'];
+const SECTIONS: readonly ExamSection[] = ['basic', 'problems', 'policy', 'seb', 'input', 'variant'];
 
 const ASSISTS = ['completion', 'brackets', 'indent'] as const;
+
+/** Config Key のうち画面に出す桁数 (取り違えに気づければよい) */
+const CONFIG_KEY_DIGITS = 8;
 
 /** フォームごとの id の接頭辞 (同じ試験を左右の群で開いても、欄と見出しの対応を取り違えない) */
 let formCount = 0;
@@ -74,13 +87,17 @@ function choice(field: string, options: readonly (readonly [value: string, label
   return select;
 }
 
-/** 使えない値の知らせ。欄と `aria-describedby` でつなぎ、`show` で出し入れする */
-function fieldError(input: HTMLInputElement, text: string): { element: HTMLElement; show: (invalid: boolean) => void } {
+/** 使えない値の知らせ。欄と `aria-describedby` でつなぎ、`show` で出し入れする (文は `message` で差し替えられる) */
+function fieldError(
+  input: HTMLInputElement | HTMLSelectElement,
+  text = ''
+): { element: HTMLElement; show: (invalid: boolean, message?: string) => void } {
   const element = el('p', 'author-exam-field-error', text);
   element.hidden = true;
   return {
     element,
-    show: (invalid) => {
+    show: (invalid, message = text) => {
+      element.textContent = message;
       element.hidden = !invalid;
       if (invalid) input.setAttribute('aria-invalid', 'true');
       else input.removeAttribute('aria-invalid');
@@ -99,6 +116,37 @@ export function focusExamSection(host: HTMLElement, section: ExamSection): void 
   const target = host.querySelector<HTMLElement>(`[data-exam-section="${section}"]:not([hidden]) > h3`);
   target?.focus();
   target?.scrollIntoView?.({ block: 'start' });
+}
+
+/** 見出しと値の 1 組 */
+function fact(name: string, value: HTMLElement): HTMLElement[] {
+  const description = el('dd');
+  description.append(value);
+  return [el('dt', undefined, name), description];
+}
+
+function sebWarningRow(warning: SebWarning): HTMLLIElement {
+  const row = el('li', 'author-seb-warning');
+  row.dataset.sebWarning = warning.kind;
+  if (warning.kind === 'url-filter') row.dataset.hosts = warning.hosts.join(' ');
+  const icon = el('i', 'codicon codicon-warning');
+  icon.setAttribute('aria-hidden', 'true');
+  row.append(icon, el('span', undefined, describeSebWarning(warning)));
+  return row;
+}
+
+/** `.seb` を使えない理由。使えるか、指定していなければ null */
+function sebErrorText(seb: ExamSeb): string | null {
+  switch (seb.state) {
+    case 'missing':
+      return t('author.exam.sebMissing');
+    case 'unreadable':
+      return t('author.notices.readFailed', { path: seb.path });
+    case 'invalid':
+      return describeSebError(seb.error);
+    default:
+      return null;
+  }
 }
 
 /** 値を変えたときに出る案内を、読み上げにも伝える */
@@ -230,6 +278,39 @@ export function mountExamForm(context: ViewContext): ViewInstance {
   const policyEffect = hint('');
   sections.policy.append(setting(t('author.exam.policy'), t('author.exam.policyHint'), classPolicy, policyEffect));
 
+  // Safe Exam Browser (試験だけ。#1605)
+  const seb = choice('seb', []);
+  const sebError = fieldError(seb);
+  const importSeb = el('button', 'btn btn-secondary', t('author.exam.sebImport'));
+  importSeb.type = 'button';
+  importSeb.dataset.action = 'import-seb';
+  const sebFile = el('input');
+  sebFile.type = 'file';
+  sebFile.accept = SEB_FILE_SUFFIX;
+  sebFile.hidden = true;
+  const sebSummary = el('dl', 'author-meta');
+  sebSummary.dataset.sebSummary = '';
+  const sebStartHost = el('span');
+  const sebConfigKey = el('code');
+  sebSummary.append(
+    ...fact(t('author.exam.sebStartHost'), sebStartHost),
+    ...fact(t('author.exam.sebConfigKey'), sebConfigKey)
+  );
+  const sebWarnings = el('div');
+  const sebWarningList = el('ul', 'author-seb-warnings');
+  sebWarnings.append(el('h4', 'author-exam-heading', t('author.exam.sebWarnings')), sebWarningList);
+  sections.seb.append(
+    setting(
+      t('author.exam.seb'),
+      t('author.exam.sebHint'),
+      seb,
+      sebError.element,
+      importSeb,
+      sebFile,
+      live(sebSummary, sebWarnings)
+    )
+  );
+
   // 入力の条件 (貼り付けは試験だけ、補助は両方。#1321 / #1315)
   const externalText = choice('external-text', [
     ['unspecified', t('author.exam.externalTextUnspecified')],
@@ -278,6 +359,7 @@ export function mountExamForm(context: ViewContext): ViewInstance {
   host.replaceChildren(root);
 
   let signature = '';
+  let sebSignature = '';
   let dragFrom: number | null = null;
 
   /** 操作を当てる。当てられなければ false */
@@ -313,6 +395,19 @@ export function mountExamForm(context: ViewContext): ViewInstance {
   classPolicy.addEventListener('change', () => {
     const { value } = classPolicy;
     apply({ kind: 'set-class-policy', classPolicy: value === 'classroom' || value === 'take-home' ? value : null });
+  });
+  seb.addEventListener('change', () => {
+    apply({ kind: 'set-seb', path: seb.value || null });
+  });
+  importSeb.addEventListener('click', () => sebFile.click());
+  sebFile.addEventListener('change', () => {
+    const file = sebFile.files?.[0];
+    if (!file) return;
+    void context.importFile(file, parentPath(path)).then((imported) => {
+      // 同じファイルをもう 1 度選んでも change が来るようにする
+      sebFile.value = '';
+      if (imported !== null) apply({ kind: 'set-seb', path: imported });
+    });
   });
   externalText.addEventListener('change', () => {
     const { value } = externalText;
@@ -455,6 +550,46 @@ export function mountExamForm(context: ViewContext): ViewInstance {
     availableEmpty.hidden = model.available.length > 0;
   };
 
+  /** 今の `.seb` と一覧に合わせる。変わらなければ触らない (開いている選択肢を閉じず、読み上げを繰り返さない) */
+  const renderSeb = (state: ExamSeb): void => {
+    const files = workspace.index.files.filter((file) => isSebPath(file) || ('path' in state && file === state.path));
+    const next = JSON.stringify([files, state]);
+    if (next === sebSignature) return;
+    sebSignature = next;
+    const options: [value: string, label: string][] = [
+      ['', t('author.exam.sebNone')],
+      ...files.map((file): [string, string] => [file, file]),
+    ];
+    let value = 'path' in state ? state.path : '';
+    if (state.state === 'missing') {
+      // 別のものを選ぶと状態が変わって消えるので、選び直されることは無い
+      value = `missing:${state.reference}`;
+      options.push([value, t('author.exam.sebMissingOption', { path: state.reference })]);
+    }
+    seb.replaceChildren(
+      ...options.map(([optionValue, label]) => {
+        const option = el('option', undefined, label);
+        option.value = optionValue;
+        return option;
+      })
+    );
+    seb.value = value;
+    const error = sebErrorText(state);
+    sebError.show(error !== null, error ?? '');
+
+    const file = state.state === 'ok' ? state : null;
+    const key = file?.configKey.slice(0, CONFIG_KEY_DIGITS) ?? '';
+    const host = file?.startHost ?? '';
+    sebSummary.hidden = file === null;
+    sebSummary.dataset.configKey = key;
+    sebSummary.dataset.startHost = host;
+    sebConfigKey.textContent = key;
+    sebStartHost.textContent = host || t('author.exam.sebStartHostNone');
+    const warnings = file?.warnings ?? [];
+    sebWarnings.hidden = warnings.length === 0;
+    sebWarningList.replaceChildren(...warnings.map(sebWarningRow));
+  };
+
   /** 種類と形式に合わせて、節・欄・案内を出し分け、値を合わせる */
   const renderSettings = (exam: ExamDefinition): void => {
     const isExam = exam.kind === 'exam';
@@ -463,6 +598,7 @@ export function mountExamForm(context: ViewContext): ViewInstance {
       basic: true,
       problems: true,
       policy: !isExam,
+      seb: isExam && conditions,
       input: conditions,
       variant: isExam && conditions,
     };
@@ -484,13 +620,15 @@ export function mountExamForm(context: ViewContext): ViewInstance {
     policyEffect.textContent =
       exam.classPolicy === 'classroom' ? t('author.exam.policyClassroomHint') : t('author.exam.policyTakeHomeHint');
 
+    renderSeb(examSeb(path, exam, workspace.index, import.meta.env.VITE_EDITOR_URL));
+
     const input: InputConditionChoice = exam.input ?? UNSPECIFIED_INPUT;
     externalTextSetting.hidden = !isExam;
     externalText.value = input.externalText;
     assist.value = input.assist === 'unspecified' ? 'unspecified' : 'specified';
     assistItems.hidden = input.assist === 'unspecified';
     for (const { name, box } of assistBoxes) box.checked = input.assist === 'unspecified' || input.assist[name];
-    const notes = inputConditionNotes(toPackageInput(input));
+    const notes = inputConditionNotes(toPackageInput(input), isExam && exam.seb !== undefined);
     sebSeparate.hidden = !notes.sebSeparate;
     accommodation.hidden = !(isExam && notes.accommodation);
     accommodationClass.hidden = isExam || !toClassAssist(input);

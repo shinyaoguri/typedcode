@@ -244,6 +244,7 @@ export class AuthorPage {
           this.sideBar.show('export');
           this.exports.view.focusSelected();
         },
+        onImportFile: (file, folder) => files.importFile(file, folder),
       },
       () => this.monacoTheme
     );

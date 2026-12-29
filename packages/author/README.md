@@ -11,6 +11,7 @@ TypedCode の作問画面 (`/author`)。教員が教材フォルダ (問題文�
 | `src/workspace/` | 教材フォルダの読み書き・文書の状態 (`AuthorWorkspace`)・定義ファイルの読み書き・問題のコピー |
 | `src/ui/` | エクスプローラー・エディタ群・フォーム・プレビュー・ダイアログ・解答例の確認のビュー (`ChecksView.ts`)・下のパネル (`BottomPanel.ts` = 指摘 `IssuesPanel.ts` / ターミナル / テスト結果 `VerificationPanel.ts`)。確認と指摘の配線は `CheckCenter.ts`、配布のビュー (`ExportView.ts`) と書き出しの配線は `ExportCenter.ts` |
 | `src/verification/` | 解答例 × ケースの一括検証 (実行は `@typedcode/code-runtime`)。画面での進行 (1 問・全問) とターミナルの実行との排他は `verificationRun.ts`、問題ごとの記録と「古い」の判定は `workspaceChecks.ts`、足りないものの判定は `problemFindings.ts` |
+| `src/seb/` | `.seb` の読み取り・Config Key の計算・設定の警告 |
 | `src/distribution.ts` ほか | 試験定義と問題列から配布物を組み立てる |
 | `src/config/deliveryHeaders.ts` | 配信ヘッダ (COOP / COEP / CSP) の正本。build が `_headers` を出し、`vite preview` も同じ値を返す |
 | `src/i18n/` | `/author` の翻訳 (ja / en) |
@@ -56,7 +57,9 @@ TypedCode の作問画面 (`/author`)。教員が教材フォルダ (問題文�
 
 ## 試験の設定と書き出し
 
-試験 1 つの設定 (ID・種類・言語・出題する問題・授業の実施のしかた・入力の条件・配布物の区分) は、試験定義 (`*.exam.yaml`) のタブで決め、ファイルに残る (形は [docs/system-spec.md](../../docs/system-spec.md) §4.10)。書き出しは左端のバーの「書き出し」で行う。試験定義を選ぶと、まだ書き出せない理由 (未保存の変更・欠けたファイルなど) が押す前から並び、理由を押すと直す場所が開く。署名鍵と監督コードは試験を選んだときにここで入れる。どちらもファイルには残らない。
+試験 1 つの設定 (ID・種類・言語・出題する問題・授業の実施のしかた・Safe Exam Browser の設定ファイル・入力の条件・配布物の区分) は、試験定義 (`*.exam.yaml`) のタブで決め、ファイルに残る (形は [docs/system-spec.md](../../docs/system-spec.md) §4.10)。書き出しは左端のバーの「書き出し」で行う。試験定義を選ぶと、まだ書き出せない理由 (未保存の変更・欠けたファイルなど) が押す前から並び、理由を押すと直す場所が開く。署名鍵と監督コードは試験を選んだときにここで入れる。どちらもファイルには残らない。
+
+Safe Exam Browser で受ける試験では、試験の設定で受験者が開く `.seb` を選ぶ。書き出すたびに設定から Config Key を計算して、試験パッケージに入れる。受験か提出に困る設定が見つかると知らせる (書き出しは止めない)。Moodle の小テストで使うときは、小テストの画面からダウンロードした `.seb` を選ぶ (手順は [docs/seb-macos-guide.md](../../docs/seb-macos-guide.md)、項目は [docs/system-spec.md](../../docs/system-spec.md) §4.10)。
 
 試験を書き出すと、監督コードと一緒に「試験を開くリンク」をコピーできる。学習管理システムの説明文などに貼ると、受験者はファイルを選ばずに監督コードの入力から始められる。Safe Exam Browser で使うときは SEB 用のリンクを貼る。リンクには書き出した試験が封印されたまま入っているので、書き出し直したら貼り直す (貼り方は [docs/seb-macos-guide.md](../../docs/seb-macos-guide.md)、形は [docs/system-spec.md](../../docs/system-spec.md) §4.7)。
 

@@ -138,6 +138,8 @@ export class WorkspaceChecks implements CheckRecorder {
     this.contents = new CurrentContents(workspace);
     this.unsubscribe = workspace.onChange((change) => {
       if (change.kind === 'index') {
+        // `.seb` は索引がフォルダから読み直しているので、控えも合わせる (同じ名前で置き換えたとき)
+        for (const { path } of workspace.index.sebFiles) this.contents.forget(path);
         void this.sync();
         return;
       }

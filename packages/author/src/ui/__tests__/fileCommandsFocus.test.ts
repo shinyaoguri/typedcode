@@ -8,7 +8,7 @@ import { FileCommands, type FileCommandsHost } from '../FileCommands.js';
 vi.mock('monaco-editor', () => ({}));
 
 const indexOf = (files: string[], folders: string[] = []): WorkspaceIndex =>
-  ({ problems: [], exams: [], examDefinitions: [], files, folders }) as unknown as WorkspaceIndex;
+  ({ problems: [], exams: [], examDefinitions: [], sebFiles: [], files, folders }) as unknown as WorkspaceIndex;
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve));
 const row = (path: string): HTMLElement => document.querySelector<HTMLElement>(`[data-explorer-path="${path}"]`)!;
 const focusedPath = (): string | undefined => (document.activeElement as HTMLElement | null)?.dataset.explorerPath;
