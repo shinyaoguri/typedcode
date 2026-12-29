@@ -830,6 +830,8 @@ export interface TranslationKeys {
       errorUnusableId: string;
       /** 保存領域に書けず、試験の作業スペースへ移れなかった (#889) */
       errorMoveFailed: string;
+      /** 試験を開くリンクから、問題パッケージを読めなかった (#1603) */
+      errorInvalidLink: string;
       errorUntrusted: string;
       errorWrongCode: string;
       errorUnlockFailed: string;

@@ -38,6 +38,9 @@ export {
 export type { ExamPackageBuildInputV2, ExamPackageFileV2, ExamPackageParseResultV2 } from './examPackageV2.js';
 export type { ExamPackageDecryptResult } from './examPackageFile.js';
 
+// 試験を開くリンク (#1603 / ADR-1603)。封印されたままのファイルを URL の `#` の後ろに入れる
+export { decodeExamLinkHash, encodeExamLinkHash, isExamLinkHash, MAX_EXAM_LINK_LENGTH } from './examLink.js';
+
 export { matchExamStarter } from './examStarter.js';
 export { examAllowedLanguages, isExamLanguageAllowed, checkExamLanguage } from './examLanguage.js';
 export type { ExamLanguageCheck } from './examLanguage.js';

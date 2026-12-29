@@ -110,6 +110,16 @@ describe('file step at the /exam entry', () => {
     for (const id of ['exam-gate-code', 'exam-gate-attestation', 'exam-gate-start']) expect(byId(id)).toBeNull();
   });
 
+  it('shows why the exam link did not open, and still starts from a chosen file (#1603)', async () => {
+    const { gate, place } = gateAt(null);
+    gate.showFileStep('invalid-link');
+    expect(rejection()).toBe('invalid-link');
+
+    await choose(midterm);
+    expect(place.moveTo).toHaveBeenCalledTimes(1);
+    expect(rejection()).toBeUndefined();
+  });
+
   it('hands the still sealed file to the workspace of its examId and variant', async () => {
     const { gate, place } = gateAt(null);
     gate.showFileStep();

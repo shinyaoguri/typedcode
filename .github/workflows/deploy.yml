@@ -71,7 +71,7 @@ concurrency:
 #   - author: プロジェクト名は variable の CLOUDFLARE_AUTHOR_PROJECT_NAME (verify と同じ理由で variable)。正規の入口は
 #     production が https://author.typedcode.dev、beta が https://author-beta.typedcode.dev、dev と PR の preview は
 #     <branch>.<author のプロジェクト>.pages.dev
-#   - 互いの origin はビルド時の公開値で渡す (editor / author は VITE_VERIFY_URL、verify は VITE_EDITOR_URL、editor は
+#   - 互いの origin はビルド時の公開値で渡す (editor / author は VITE_VERIFY_URL、verify / author は VITE_EDITOR_URL、editor は
 #     VITE_AUTHOR_URL)。editor の dist の _redirects が、editor の origin の旧入口 /verify を VITE_VERIFY_URL へ、
 #     /author と /author.html を VITE_AUTHOR_URL へ 302 で転送する
 #

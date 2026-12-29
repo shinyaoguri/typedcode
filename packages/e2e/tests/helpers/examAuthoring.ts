@@ -8,7 +8,7 @@ import { refetch } from './refetch.js';
  * 作問画面で試験を書き出して受験につなぐ e2e の手順 (#936 / #1144)。鍵はテストごとの使い捨てで、秘密鍵はディスクに置かない。
  */
 
-/** このテストだけの出題者鍵を作り、editor のゲートと verify-cli がその公開鍵を信頼するようにする */
+/** このテストだけの出題者鍵を作り、editor のゲート (このページから開いた別のウィンドウも) と verify-cli がその公開鍵を信頼するようにする */
 export async function trustFreshAuthorityKey(page: Page, keyId: string) {
   const pair = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const privateJwk = await webcrypto.subtle.exportKey('jwk', pair.privateKey);
@@ -21,7 +21,7 @@ export async function trustFreshAuthorityKey(page: Page, keyId: string) {
     validFrom: '2026-01-01T00:00:00.000Z',
   };
   let trusted = false;
-  await page.route('**/fixtures/exam/authority-keys.mjs*', async (route) => {
+  await page.context().route('**/fixtures/exam/authority-keys.mjs*', async (route) => {
     const response = await refetch(route);
     const body = await response.text();
     const marker = 'LOCAL_EXAM_AUTHORITY_KEYS = [';

@@ -397,6 +397,10 @@ export {
   decryptExamPackageV2,
   verifyExamPackageFileV2WithRegistry,
   examPackageCoreOfV2,
+  decodeExamLinkHash,
+  encodeExamLinkHash,
+  isExamLinkHash,
+  MAX_EXAM_LINK_LENGTH,
 } from './exam/index.js';
 
 export type {

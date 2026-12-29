@@ -1096,6 +1096,28 @@ body {
 .author-token-actions {
   justify-content: center;
 }
+.author-link {
+  margin-top: var(--spacing-lg);
+}
+.author-link h4 {
+  margin: 0 0 var(--spacing-xs);
+  font-size: 13px;
+}
+.author-link p {
+  margin: 0 0 var(--spacing-sm);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.author-link .author-btn-row {
+  align-items: center;
+  margin-bottom: var(--spacing-sm);
+}
+.author-link-status {
+  font-size: 12px;
+}
+.author-link-status[data-copied="failed"] {
+  color: var(--accent-danger);
+}
 .author-meta {
   display: grid;
   grid-template-columns: max-content 1fr;
