@@ -65,6 +65,16 @@ export async function retype(editor: ClipboardEditor, text: string): Promise<voi
   await editor.app.page.keyboard.type(text, { delay: 12 });
 }
 
+/**
+ * 言語を切り替えた後、その言語の設定 (括弧・字下げ・色分け) が届くまで、数字の色で待つ。Monaco は設定を初めて使うときに
+ * 読みに行くので、待たないと括弧が閉じず、切った補助の検査は何も確かめずに通る (#1575)
+ */
+export async function waitForLanguage(editor: ClipboardEditor, language: string): Promise<void> {
+  await retype(editor, '1');
+  await expect(editor.app.page.locator('.view-line [class^="mtk"]:not(.mtk1)').first()).toHaveText('1');
+  if (language === 'typescript') await waitForTypeScript(editor);
+}
+
 /** 言語の候補を返す側 (TypeScript の worker) が動きだすまで、型の誤りの下線で待つ */
 export async function waitForTypeScript(editor: ClipboardEditor): Promise<void> {
   await retype(editor, 'const n: number = true;');
@@ -138,14 +148,17 @@ export async function expectBracketsOff(page: Page, editor: ClipboardEditor): Pr
   });
 }
 
-/** 改行しても字下げしない。`bracketsClose` は、括弧の自動閉じを切っていないとき (閉じた `}` が末尾に残る) */
+/**
+ * 改行しても字下げしない。`bracketsClose` は、括弧の自動閉じを切っていないとき (閉じた `}` が末尾に残る)。
+ * 改行の前は `;` にする (`y` だと、候補の `yield` が出ていれば Enter がその確定になる。#1575)
+ */
 export async function expectIndentOff(
   editor: ClipboardEditor,
   language: string,
   { bracketsClose = false } = {}
 ): Promise<void> {
   await test.step('改行: 字下げしない', async () => {
-    const code = language === 'python' ? 'if x:\n    y\nz' : 'f {\n    y\nz';
+    const code = language === 'python' ? 'if x:\n    y;\nz' : 'f {\n    y;\nz';
     await retype(editor, code);
     await expectCode(editor, bracketsClose && language !== 'python' ? `${code}}` : code);
   });

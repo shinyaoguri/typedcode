@@ -130,8 +130,10 @@ test('@nightly SEB 用の入口で、本物の Turnstile・clang・Pyodide の�
       pypiJson: `${pypi}/pypi/${PYPI_PROBE_PACKAGE}/json`,
     }
   );
+  // 同じ名前の宣言は、app-ui の分と Monaco の分で 2 つある (#1575)
+  expect(parts.fontFaces).not.toEqual([]);
   expect(parts).toEqual({
-    fontFaces: ['loaded'],
+    fontFaces: parts.fontFaces.map(() => 'loaded'),
     clang: 200,
     pyodidePackage: 200,
     pypi: 200,

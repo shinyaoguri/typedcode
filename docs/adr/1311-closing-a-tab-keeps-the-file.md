@@ -78,6 +78,6 @@ ADR-0057 は、閉じたタブを消さずに「閉じたタブ」(tabs 行の `
 ## References
 
 - Issue #1311・#1305 (エクスプローラー)・#317・#145・#342・#1270
-- [ADR-0057](0057-keep-closed-tabs-as-archive.md)・[ADR-0011](0011-separate-exam-route.md)
+- [ADR-0057](0057-keep-closed-tabs-as-archive.md)・[ADR-0011](0011-course-modes-and-path-routing.md)
 - `packages/editor/src/ui/tabs/TabManager.ts` (`closeTab` / `deleteTab` / `getOpenTabs`)、`packages/editor/src/ui/dialogs/DeleteFileDialog.ts`、`packages/editor/src/app/noOpenTab.ts`、`packages/editor/src/ui/components/SelfReviewDialog.ts`
 - `packages/e2e/tests/scenarios/kept-files.spec.ts`・`closed-tabs.spec.ts`
