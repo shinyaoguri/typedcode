@@ -133,6 +133,9 @@ describe('verify deliveryHeaderRules with the status page (#1506)', () => {
       'https://author.typedcode.dev',
       'https://*.workers.dev',
       'https://*.typedcode.dev',
+      'https://*.typedcode-verify.pages.dev',
+      'https://*.typedcode.pages.dev',
+      'https://*.typedcode-author.pages.dev',
       'https://api.github.com',
       'https://cloudflareinsights.com',
     ]);

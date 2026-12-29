@@ -1,0 +1,89 @@
+name: Backfill revision aliases
+
+# 開発版へ配信済みのコミットに、`rev-<コミット>.<project>.pages.dev` の名前を後から付ける (#1585)。これから配信するコミットには
+# publish-app.yml が付ける。手で 1 度だけ起こす:
+#   gh workflow run backfill-revisions.yml
+# 済んだら、このファイルを消す (#1538)。
+#
+# 中身は、main の push の Deploy が残した成果物 (`<app>-dev`。#1534 より前は `<app>-staging`) をそのまま送る。version.json を持たない
+# 版 (#1515 より前) にだけ、状況ページがコミットを確かめられるように足す。
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  backfill:
+    name: backfill ${{ matrix.app }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # dev のトークンを使うためだけに参照し、dev へ配信したという記録は作らない
+    environment:
+      name: dev
+      deployment: false
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [editor, verify, author]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      # package-lock.json の wrangler を使う (publish-app.yml と同じ版で送る)
+      - name: Install dependencies
+        run: npm ci --include=optional
+
+      - name: Deploy the saved builds to their revision aliases
+        env:
+          APP: ${{ matrix.app }}
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # 式の `a && x || y` は secret が空だと次の値へ落ちるので、アプリごとに選んでから形を確かめる
+          EDITOR_PROJECT: ${{ secrets.CLOUDFLARE_PROJECT_NAME }}
+          VERIFY_PROJECT: ${{ vars.CLOUDFLARE_VERIFY_PROJECT_NAME }}
+          AUTHOR_PROJECT: ${{ vars.CLOUDFLARE_AUTHOR_PROJECT_NAME }}
+        run: |
+          set -euo pipefail
+          case "$APP" in
+            editor) project="$EDITOR_PROJECT" ;;
+            verify) project="$VERIFY_PROJECT" ;;
+            *) project="$AUTHOR_PROJECT" ;;
+          esac
+          if [[ ! "$project" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+            echo "::error::$APP の Pages のプロジェクト名が空か、プロジェクト名の形でない"
+            exit 1
+          fi
+          # beta.24 (2026-12-27 14:06 JST) より後の main の push。event=push なので、fork の run は混ざらない
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?branch=main&event=push&per_page=100&created=>2026-12-27T05:00:00Z" \
+            --jq '.workflow_runs[] | select(.conclusion == "success") | "\(.id) \(.head_sha)"' > "$RUNNER_TEMP/runs"
+          failed=0
+          while read -r run commit; do
+            dir="$RUNNER_TEMP/build-$run"
+            if ! gh run download "$run" -R "$GITHUB_REPOSITORY" -n "$APP-dev" -D "$dir" 2>/dev/null \
+              && ! gh run download "$run" -R "$GITHUB_REPOSITORY" -n "$APP-staging" -D "$dir"; then
+              echo "::warning::run $run に $APP の成果物が無い ($commit)"
+              failed=1
+              continue
+            fi
+            (cd "$dir/dist" && sha256sum --quiet -c ../manifest.sha256)
+            if [ ! -f "$dir/dist/version.json" ]; then
+              jq -n --arg app "$APP" --arg commit "${commit:0:7}" \
+                '{app: $app, version: "dev+\($commit)", gitCommit: $commit}' > "$dir/dist/version.json"
+            fi
+            # 標準入力を渡すと、残りの行を wrangler が読んでしまう
+            npx wrangler pages deploy "$dir/dist" --project-name="$project" --branch="rev-${commit:0:12}" \
+              --commit-hash="$commit" --commit-message="$commit" < /dev/null || failed=1
+            rm -rf "$dir"
+          done < "$RUNNER_TEMP/runs"
+          echo "$(wc -l < "$RUNNER_TEMP/runs") 件の run を見た"
+          exit "$failed"

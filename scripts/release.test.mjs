@@ -1652,6 +1652,23 @@ describe('publish-app.yml gives every environment its own values', () => {
     });
   }
 
+  it('deploys the same dist under the name of the commit for dev only (#1585)', () => {
+    const revision = publishSteps.filter((step) => step.text.includes('evision alias'));
+    assert.equal(revision.length, 2);
+    for (const { if: condition } of revision) {
+      const runs = (environment, app) => Boolean(evaluateExpression(condition, contextFor(environment, app)));
+      assert.deepEqual(
+        ['editor', 'verify', 'author', 'workers'].map((app) => runs('dev', app)),
+        [true, true, true, false]
+      );
+      assert.equal(runs('beta', 'editor'), false);
+      assert.equal(runs('production', 'editor'), false);
+    }
+    const [published, named] = values('command', 'dev').filter((command) => command.startsWith('pages deploy'));
+    assert.match(published, /^pages deploy packages\/editor\/dist --project-name=editor-project --branch=dev /);
+    assert.match(named, /^pages deploy packages\/editor\/dist --project-name=editor-project --branch=\S* /);
+  });
+
   it('points the dev build at the dev origins of the other apps', () => {
     const { text } = publishSteps.find((step) => step.text.includes('- name: Build (staging API)'));
     const origins = [...text.matchAll(/^ +(VITE_\w+_URL): (https:.*)$/gm)].map(([, key, value]) => [
