@@ -1,6 +1,6 @@
 # ADR-0041: ユーザーの JS / TS を opaque origin の sandbox iframe 内の Worker で実行し、停止・タイムアウトで実行環境ごと終わらせる
 
-- **Status**: Accepted (runner の配信は srcdoc から専用ページへ ADR-0060 で改訂。#897)
+- **Status**: Accepted (runner の配信は srcdoc から専用ページへ ADR-0060 で改訂。#897。Worker の起こし方は Decision の CSP の追記で改訂。#1574)
 - **Date**: 2026-11-04
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#290 を閉じる PR)
@@ -52,6 +52,7 @@ editor の JavaScript 実行 (`JavaScriptExecutor`) は、ユーザーのコー�
   - `'unsafe-eval'` は Worker の中の AsyncFunction (top-level await) のため
   - `blob:` は Worker のため
   - `connect-src 'none'` で fetch / XHR / WebSocket による外部送信の経路を作らない (学習用途では要らない)
+  - 追記 (#1574): `script-src` と `worker-src` に `data:` を足した。macOS 27 の WebKit (Safe Exam Browser。ADR-0064) は、COEP `require-corp` の opaque origin の iframe が起こす `blob:` の Worker を読み込みの段階で止めるので、`blob:` の Worker が応答の前に失敗したときだけ、同じソースを data URL の Worker で動かす。`blob:` を既に許しているので、実行コードにできることは増えない。sandbox のトークンと `connect-src` は変えない
 - **通信**
   - 親は `e.source === iframe.contentWindow` と、メッセージの形 `{type, runId, ...}` (フィールドの型を含む) を検査する。別の run のメッセージと形の違うメッセージは捨てる。runId は run ごとに `crypto.randomUUID()` で作る
   - Worker は起動時に受け取った MessagePort だけで runner に返す。ユーザーコードは port に触れないので、`postMessage` で結果を偽れない

@@ -1,11 +1,11 @@
 /**
- * sandbox runner が Blob Worker として起動するスクリプト (#290 / ADR-0041)。
+ * sandbox runner が Worker (`blob:` か data URL。`workerUrlSource.ts`) として起動するスクリプト (#290 / ADR-0041)。
  *
  * ユーザーの JS (TS は transpile 後の JS) はこの Worker の中でだけ実行する。Worker は
  * opaque origin の sandbox iframe の中で作られるので、親 DOM・localStorage・IndexedDB (proof の
  * イベント)・`/author` の `#author-jwk` に届かない。同期の無限ループでも親のメインスレッドは止まらない。
  *
- * 文字列定数にしているのは、Blob にそのまま入れてバンドラの変換 (minify・ヘルパの注入・外側の
+ * 文字列定数にしているのは、Worker の URL にそのまま入れてバンドラの変換 (minify・ヘルパの注入・外側の
  * 識別子の参照) を受けないため。テストは同じ文字列を node の `vm` で評価して確かめる
  * (`__tests__/workerSource.test.ts`)。テンプレートリテラルと `${` は中で使わない (String.raw の都合)。
  *

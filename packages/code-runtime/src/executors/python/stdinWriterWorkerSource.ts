@@ -20,7 +20,7 @@
  *   (どちらの port からでも) 前の run の状態を捨てて、その run を始める。古い runId のメッセージは捨てる
  * - 領域が届く前の offer は、貯めがあれば何も返さない (領域が届いたときに書くので、Pyodide の Worker は起きる)
  *
- * 文字列定数にしているのは Blob にそのまま入れるため。テストは node の vm で評価する
+ * 文字列定数にしているのは Worker の URL にそのまま入れるため。テストは node の vm で評価する
  * (`__tests__/stdinWriterWorkerSource.test.ts`)。テンプレートリテラルと `${` は中で使わない。
  */
 
@@ -98,7 +98,7 @@ const WRITER_BODY = `
   self.addEventListener('message', onConnect);
 `;
 
-/** runner が Blob に入れて classic Worker として起動する、stdin の書き手のソース */
+/** runner が classic Worker として起動する、stdin の書き手のソース */
 export const STDIN_WRITER_WORKER_SOURCE = `(function () {
   'use strict';
 ${STDIN_CHANNEL_SOURCE}

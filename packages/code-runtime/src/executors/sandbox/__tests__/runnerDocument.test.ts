@@ -8,6 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import vm from 'node:vm';
 import { buildSandboxRunnerScript, SANDBOX_RUNNER_CSP, scriptLiteral } from '../runnerDocument.js';
+import { ScriptUrls } from './scriptUrls.js';
 
 const APP = 'https://typedcode.example';
 
@@ -21,11 +22,11 @@ function directives(csp: string): Map<string, string[]> {
 }
 
 describe('SANDBOX_RUNNER_CSP', () => {
-  it("allows only the runner's own script, eval and blob workers, and no network or inline script", () => {
+  it("allows only the runner's own script, eval and its own blob: and data: workers, and no network or inline script", () => {
     const csp = directives(SANDBOX_RUNNER_CSP);
     expect(csp.get('default-src')).toEqual(["'none'"]);
-    expect(csp.get('script-src')).toEqual(["'self'", "'unsafe-eval'", 'blob:']);
-    expect(csp.get('worker-src')).toEqual(['blob:']);
+    expect(csp.get('script-src')).toEqual(["'self'", "'unsafe-eval'", 'blob:', 'data:']);
+    expect(csp.get('worker-src')).toEqual(['blob:', 'data:']);
     expect(csp.get('connect-src')).toEqual(["'none'"]);
   });
 });
@@ -35,11 +36,16 @@ interface Posted {
   target: string;
 }
 
-/** runner のスクリプトを偽の window で動かす。`origin` は runner の文書の origin (sandbox なら 'null') */
-function startRunner(opts: { origin?: string; topLevel?: boolean } = {}) {
+/**
+ * runner のスクリプトを偽の window で動かす。`origin` は runner の文書の origin (sandbox なら 'null')、`blobWorkers` は
+ * `blob:` の Worker が応答の前に失敗するか (macOS 27 の WebKit。#1574)、応答しないままか
+ */
+function startRunner(opts: { origin?: string; topLevel?: boolean; blobWorkers?: 'fail' | 'silent' } = {}) {
   const toParent: Posted[] = [];
-  const workers: { source: string; posted: Record<string, unknown>[] }[] = [];
-  const blobs = new Map<string, string>();
+  const workers: { source: string; scheme: string; posted: Record<string, unknown>[] }[] = [];
+  /** 検出のために起こした Worker の URL の種類 */
+  const probes: string[] = [];
+  const urls = new ScriptUrls();
   let listener: ((e: { source: unknown; origin: string; data: unknown }) => void) | null = null;
   const parentWindow = {
     postMessage: (message: Record<string, unknown>, target: string) => toParent.push({ message, target }),
@@ -47,20 +53,24 @@ function startRunner(opts: { origin?: string; topLevel?: boolean } = {}) {
   const port1: { onmessage: ((e: { data: unknown }) => void) | null } = { onmessage: null };
   class FakeWorker {
     posted: Record<string, unknown>[] = [];
-    onerror: unknown = null;
+    onerror: ((e: unknown) => void) | null = null;
+    private messageHandler: ((e: unknown) => void) | null = null;
+    private readonly scheme: string;
     constructor(url: string) {
-      workers.push({ source: blobs.get(url) as string, posted: this.posted });
+      this.scheme = new URL(url).protocol;
+      const source = urls.read(url);
+      if (source === 'WORKER') workers.push({ source, scheme: this.scheme, posted: this.posted });
+      else probes.push(this.scheme);
     }
+    // 偽物なので、受け手が付いたところで結果を同期で返す
+    set onmessage(fn: (e: unknown) => void) {
+      this.messageHandler = fn;
+      if (opts.blobWorkers === undefined) this.messageHandler({ data: 1 });
+      else if (opts.blobWorkers === 'fail') queueMicrotask(() => this.onerror?.({}));
+    }
+    terminate() {}
     postMessage(m: Record<string, unknown>) {
       this.posted.push(m);
-    }
-  }
-  class FakeURL extends URL {
-    static override createObjectURL(blob: Blob | MediaSource): string {
-      const url = `blob:${blobs.size}`;
-      // 偽の Blob (上の class) は部品を parts に持つ
-      blobs.set(url, (blob as unknown as { parts: string[] }).parts.join(''));
-      return url;
     }
   }
   const context = vm.createContext({
@@ -69,10 +79,12 @@ function startRunner(opts: { origin?: string; topLevel?: boolean } = {}) {
     addEventListener: (type: string, fn: typeof listener) => {
       if (type === 'message') listener = fn;
     },
-    Blob: class {
-      constructor(public parts: string[]) {}
-    },
-    URL: FakeURL,
+    ...urls.globals,
+    TextEncoder,
+    Uint8Array,
+    btoa,
+    setTimeout: () => 0,
+    clearTimeout: () => {},
     Worker: FakeWorker,
     MessageChannel: class {
       port1 = port1;
@@ -87,7 +99,7 @@ function startRunner(opts: { origin?: string; topLevel?: boolean } = {}) {
     listener?.({ source: e.source ?? parentWindow, origin: e.origin ?? APP, data });
   const fromWorker = (data: Record<string, unknown>) => port1.onmessage?.({ data });
   const run = { type: 'run', runId: 'run-1', code: 'console.log(1)', outputBudgetChars: 10 };
-  return { toParent, workers, fromParent, fromWorker, hasListener: () => listener !== null, run };
+  return { toParent, workers, probes, fromParent, fromWorker, hasListener: () => listener !== null, run };
 }
 
 describe('JS runner script', () => {
@@ -128,6 +140,28 @@ describe('JS runner script', () => {
       { type: 'stdout', text: 'hi', runId: 'run-1' },
       { type: 'done', outcome: 'success', exitCode: 0, runId: 'run-1' },
     ]);
+  });
+});
+
+describe('JS runner script and the kind of worker it starts (#1574)', () => {
+  it('starts no data URL worker where blob: workers run', () => {
+    const r = startRunner();
+    r.fromParent(r.run);
+    expect(r.probes).toEqual(['blob:']);
+    expect(r.workers.map((w) => w.scheme)).toEqual(['blob:']);
+  });
+
+  it('runs the code in a data URL worker when a blob: worker fails before it answers', async () => {
+    const r = startRunner({ blobWorkers: 'fail' });
+    await Promise.resolve();
+    expect(r.toParent.map((p) => p.message)).toEqual([{ type: 'ready' }]);
+    r.fromParent(r.run);
+    expect(r.workers.map((w) => [w.scheme, w.source])).toEqual([['data:', 'WORKER']]);
+    expect(r.workers[0]?.posted[0]).toMatchObject({ code: 'console.log(1)' });
+  });
+
+  it('says it is ready only after the worker kind is known', () => {
+    expect(startRunner({ blobWorkers: 'silent' }).toParent).toEqual([]);
   });
 });
 

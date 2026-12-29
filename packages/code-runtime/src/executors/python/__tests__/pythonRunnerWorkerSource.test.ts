@@ -8,6 +8,7 @@
 
 import { describe, it, expect } from 'vitest';
 import vm from 'node:vm';
+import { ScriptUrls } from '../../sandbox/__tests__/scriptUrls.js';
 import { PYODIDE_FILE_NAMES } from '../pyodideLibrary.js';
 import { MAX_RUNNER_TEXT_CHARS, OUTPUT_CHUNK_CHARS } from '../pythonRunnerProtocol.js';
 import { PYTHON_RUNNER_WORKER_SOURCE } from '../pythonRunnerWorkerSource.js';
@@ -75,14 +76,15 @@ type FetchLike = (input: FetchInput) => Promise<Response>;
 function startWorker(options: {
   programs?: Record<string, (py: FakePy) => unknown | Promise<unknown>>;
   importFails?: boolean;
+  /** Worker を起こした URL の種類 (`location.protocol`) */
+  protocol?: 'blob:' | 'data:';
   /** 偽の `loadPyodide` の中身 (Worker の `fetch` を渡す)。既定は何も読まずに終わる */
   loading?: (fetch: FetchLike) => Promise<void>;
 }) {
   const listeners = new Map<string, (e: unknown) => void>();
-  /** importScripts に渡された URL と、その Blob の中身 */
+  /** importScripts に渡された URL と、その中身 */
   const imported: { url: string; source: string }[] = [];
-  const revoked: string[] = [];
-  const blobs = new Map<string, Blob>();
+  const urls = new ScriptUrls();
   /** Worker の元の fetch (差し替えられずに外へ出た要求) */
   const outside: string[] = [];
   const nativeFetch: FetchLike = async (input) => {
@@ -102,26 +104,13 @@ function startWorker(options: {
     addEventListener: (type: string, fn: (e: unknown) => void) => listeners.set(type, fn),
     removeEventListener: (type: string) => listeners.delete(type),
     Response,
-    // 本物の Blob は中身を同期で読めないので、部品を持つだけの偽物にする
-    Blob: class {
-      constructor(
-        public parts: ArrayBuffer[],
-        public options: { type: string }
-      ) {}
-    },
-    URL: {
-      createObjectURL: (blob: Blob) => {
-        const url = `blob:null/${blobs.size}`;
-        blobs.set(url, blob);
-        return url;
-      },
-      revokeObjectURL: (url: string) => revoked.push(url),
-    },
+    ...urls.globals,
+    btoa,
+    location: { protocol: options.protocol ?? 'blob:' },
     fetch: nativeFetch,
     importScripts: (url: string) => {
-      const parts = (blobs.get(url) as unknown as { parts: ArrayBuffer[] } | undefined)?.parts ?? [];
-      imported.push({ url, source: parts.map((part) => new TextDecoder().decode(part)).join('') });
-      if (options.importFails) throw new Error('script failed to load');
+      imported.push({ url, source: urls.read(url) });
+      if (options.importFails) throw new Error(`The script at '${url}' failed to load.`);
       (context as { loadPyodide?: unknown }).loadPyodide = async () => {
         await options.loading?.((input) => (context as unknown as { fetch: FetchLike }).fetch(input));
         return fakePyodide(options.programs ?? {});
@@ -168,7 +157,7 @@ function startWorker(options: {
     messages,
     toWriter,
     imported,
-    revoked,
+    revoked: urls.revoked,
     outside,
     nativeFetch,
     request,
@@ -200,6 +189,35 @@ describe('Python runner worker', () => {
     expect(w.imported.map((i) => i.source)).toEqual(['body of pyodide.js', 'body of pyodide.asm.js']);
     expect(w.imported.every((i) => i.url.startsWith('blob:'))).toBe(true);
     expect(w.revoked).toEqual(w.imported.map((i) => i.url));
+  });
+
+  it('imports the Pyodide scripts, non-ASCII included, from data URLs when it was itself started from one (#1574)', async () => {
+    const w = startWorker({ protocol: 'data:' });
+    const files = pyodideFiles();
+    files['pyodide.asm.js'] = new TextEncoder().encode('/* 日本語 */').buffer as ArrayBuffer;
+    w.request({ type: 'init', files });
+    await w.next('ready');
+    expect(w.imported.map((i) => i.source)).toEqual(['body of pyodide.js', '/* 日本語 */']);
+    expect(w.imported.every((i) => i.url.startsWith('data:'))).toBe(true);
+  });
+
+  it('keeps the body of a data URL script out of load errors and tracebacks (#1574)', async () => {
+    const broken = startWorker({ protocol: 'data:', importFails: true });
+    broken.init();
+    expect((await broken.next('init-error')).error).toBe("The script at 'runner.js' failed to load.");
+
+    const w = startWorker({
+      protocol: 'data:',
+      programs: {
+        bad: () => {
+          throw new Error(`File "${w.imported[1]?.url}", line 10, in call\nJsException: boom`);
+        },
+      },
+    });
+    w.init();
+    await w.next('ready');
+    run(w, 'bad');
+    expect((await w.next('done')).error).toBe('File "runner.js", line 10, in call\nJsException: boom');
   });
 
   it('reports the interpreter stage, the finished stage and ready once it has the files', async () => {
@@ -289,7 +307,7 @@ describe('Python runner worker', () => {
   it('reports init-error when Pyodide cannot be loaded', async () => {
     const w = startWorker({ importFails: true });
     w.init();
-    expect(await w.next('init-error')).toMatchObject({ error: 'script failed to load' });
+    expect(await w.next('init-error')).toMatchObject({ error: "The script at 'blob:null/0' failed to load." });
   });
 
   it('keeps the port and other state out of the global scope that Python sees as js', async () => {

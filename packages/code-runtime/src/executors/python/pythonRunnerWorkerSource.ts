@@ -1,12 +1,12 @@
 /**
- * Python の runner (opaque origin の sandbox iframe) が Blob の classic Worker として起動するスクリプト
- * (#649 / #719)。利用者の Python はこの Worker の中の Pyodide でだけ実行する。
+ * Python の runner (opaque origin の sandbox iframe) が classic Worker として起動するスクリプト
+ * (#649 / #719。`blob:` の URL から。`blob:` の Worker が起きないブラウザでは data URL から = #1574)。利用者の Python はこの Worker の中の Pyodide でだけ実行する。
  *
  * - classic Worker にしているのは、opaque origin の Blob からは module Worker を起動できないため
  *   (#719 の PoC で実測)
  * - Pyodide の本体を、この Worker は自分の配信元へ取りに行かない (#1499。WebKit では `importScripts` も `fetch` も CSP で
- *   止まる。理由は pyodideFiles.ts)。親が読んだ中身を `init` で受け取り、スクリプトは Blob の URL から `importScripts` し、
- *   Pyodide が自分で fetch する残り
+ *   止まる。理由は pyodideFiles.ts)。親が読んだ中身を `init` で受け取り、スクリプトは Blob の URL から `importScripts` し
+ *   (自分が data URL から起きたときは data URL から。#1574)、Pyodide が自分で fetch する残り
  *   (wasm・標準ライブラリ・lock file) には、`loadPyodide` の間だけ差し替えた `fetch` で答える。ほかの URL (追加ライブラリの
  *   配信元と PyPI) は元の `fetch` へ通し、終わったら (失敗でも) 元に戻す (利用者の Python に差し替えた `fetch` を見せない)
  * - 全体を即時関数で包み、MessagePort などを global に置かない。Pyodide の `js` は Worker の
@@ -23,10 +23,11 @@
  * - 出力は予算 (stdout + stderr の文字数) を 1 文字超えたところで送るのをやめる。判定の正本は親
  * - `done` の error / result は上限 (MAX_RUNNER_TEXT_CHARS) までに切り詰める
  *
- * 文字列定数にしているのは Blob にそのまま入れるため。テストは node の vm で評価する
+ * 文字列定数にしているのは Worker の URL にそのまま入れるため。テストは node の vm で評価する
  * (`__tests__/pythonRunnerWorkerSource.test.ts`)。テンプレートリテラルと `${` は中で使わない。
  */
 
+import { SCRIPT_URL_SOURCE } from '../sandbox/workerUrlSource.js';
 import { PYODIDE_FILE_TYPES, PYODIDE_SCRIPT_NAMES } from './pyodideLibrary.js';
 import { MAX_RUNNER_TEXT_CHARS, OUTPUT_CHUNK_CHARS } from './pythonRunnerProtocol.js';
 import { STDIN_CHANNEL_SOURCE } from './stdinChannelSource.js';
@@ -36,6 +37,8 @@ const WORKER_BODY = String.raw`
   var nativeSetTimeout = g.setTimeout.bind(g);
   var now = g.performance && g.performance.now ? g.performance.now.bind(g.performance) : Date.now;
   var FLUSH_INTERVAL_MS = 16;
+  // この Worker が data URL から起きたか (blob: の Worker が起きないブラウザ。#1574)
+  var fromDataUrl = !!g.location && g.location.protocol === 'data:';
 
   var port = null;
   var portPost = null;
@@ -62,7 +65,10 @@ const WORKER_BODY = String.raw`
   }
 
   function errorMessage(error) {
-    return error && error.message ? String(error.message) : String(error);
+    var message = error && error.message ? String(error.message) : String(error);
+    // スクリプトの読み込みの失敗と、JavaScript の例外の traceback には、読んだスクリプトの URL が入る。
+    // data URL ではスクリプト全体 (1 MB を超える) なので、短い名前に替える
+    return fromDataUrl ? message.replace(/data:text\/javascript;[^\s'")]+/g, 'runner.js') : message;
   }
 
   function clip(text) {
@@ -127,7 +133,8 @@ const WORKER_BODY = String.raw`
   }
 
   function importScriptFrom(buffer) {
-    var url = g.URL.createObjectURL(new g.Blob([buffer], { type: 'text/javascript' }));
+    // data URL の Worker は blob: の URL を読めない (WebKit で NetworkError。#1574)
+    var url = tcScriptUrl(buffer, fromDataUrl ? 'data' : 'blob');
     try {
       g.importScripts(url);
     } finally {
@@ -298,7 +305,7 @@ const WORKER_BODY = String.raw`
   g.addEventListener('message', onConnect);
 `;
 
-/** runner が Blob に入れて classic Worker として起動するソース */
+/** runner が classic Worker として起動するソース */
 export const PYTHON_RUNNER_WORKER_SOURCE = `(function () {
   'use strict';
   var MAX_TEXT = ${MAX_RUNNER_TEXT_CHARS};
@@ -306,6 +313,7 @@ export const PYTHON_RUNNER_WORKER_SOURCE = `(function () {
   var FILE_TYPES = ${JSON.stringify(PYODIDE_FILE_TYPES)};
   var SCRIPT_NAMES = ${JSON.stringify(PYODIDE_SCRIPT_NAMES)};
 ${STDIN_CHANNEL_SOURCE}
+${SCRIPT_URL_SOURCE}
 ${WORKER_BODY}
 })();
 `;

@@ -20,9 +20,13 @@ interface WorkerHarness {
   stderr(): string;
 }
 
-function startWorker(code: string, outputBudgetChars = 1_000_000): WorkerHarness {
+/** 偽の `blob:` の Worker の `location` */
+const BLOB_LOCATION = { protocol: 'blob:', href: 'blob:null/1' };
+
+function startWorker(code: string, outputBudgetChars = 1_000_000, location = BLOB_LOCATION): WorkerHarness {
   const listeners = new Map<string, Set<(e: unknown) => void>>();
   const context = vm.createContext({
+    location,
     setTimeout,
     clearTimeout,
     setInterval,
@@ -157,5 +161,31 @@ describe('sandbox worker: output budget', () => {
     const w = startWorker('for (let i = 0; i < 1000; i++) console.log("0123456789");', 25);
     await w.done;
     expect(w.stdout() + w.stderr()).toHaveLength(26);
+  });
+
+  // V8 はスタックに data URL の全体を、WebKit は先頭の 1,024 文字だけを入れる (実機の実測)
+  it.each([
+    ['whole (V8)', Number.POSITIVE_INFINITY],
+    ['cut at 1,024 characters (WebKit)', 1_024],
+  ])(
+    'prints a short name in place of the data URL the worker was started from, %s, before counting the budget (#1574)',
+    async (_name, shown) => {
+      const href = `data:text/javascript;charset=utf-8;base64,${'QUJD'.repeat(1_000)}QQ==`;
+      const stack = (name: string) => `anonymous@\nstart@${name}:283:29\n    at eval (eval at start (${name}:280:25))`;
+      const w = startWorker(`console.log(${JSON.stringify(stack(href.slice(0, shown)))});`, 200, {
+        protocol: 'data:',
+        href,
+      });
+      await expect(w.done).resolves.toMatchObject({ outcome: 'success' });
+      expect(w.stdout()).toBe(`${stack('runner.js')}\n`);
+    }
+  );
+
+  it('leaves other data URLs in the output as they are (#1574)', async () => {
+    const other = `data:text/javascript;charset=utf-8;base64,${'WFla'.repeat(100)}`;
+    const href = `data:text/javascript;charset=utf-8;base64,${'QUJD'.repeat(1_000)}`;
+    const w = startWorker(`console.log(${JSON.stringify(other)});`, 1_000, { protocol: 'data:', href });
+    await expect(w.done).resolves.toMatchObject({ outcome: 'success' });
+    expect(w.stdout()).toBe(`${other}\n`);
   });
 });

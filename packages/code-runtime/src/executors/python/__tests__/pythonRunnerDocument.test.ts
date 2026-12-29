@@ -16,6 +16,7 @@ import {
 } from '../pythonRunnerDocument.js';
 import { PYODIDE_FILE_NAMES } from '../pyodideLibrary.js';
 import { PYODIDE_CDN_URL } from '../pythonRunnerProtocol.js';
+import { ScriptUrls } from '../../sandbox/__tests__/scriptUrls.js';
 import { RUNNER_READY_TIMEOUT_MS } from '../../sandbox/limits.js';
 import { STDIN_CHANNEL_SOURCE } from '../stdinChannelSource.js';
 import { STDIN_WRITER_WORKER_SOURCE } from '../stdinWriterWorkerSource.js';
@@ -34,11 +35,11 @@ function directives(csp: string): Map<string, string[]> {
 }
 
 describe('Python runner CSP', () => {
-  it('declares a CSP without eval or inline script that loads scripts only from itself and blobs, and connects only to the Pyodide package CDN and PyPI, not to its own origin (#1499)', () => {
+  it('declares a CSP without eval or inline script that loads scripts only from itself, blob: and data:, and connects only to the Pyodide package CDN and PyPI, not to its own origin (#1499)', () => {
     const csp = directives(PYTHON_RUNNER_CSP);
     expect(csp.get('default-src')).toEqual(["'none'"]);
-    expect(csp.get('script-src')).toEqual(["'self'", "'wasm-unsafe-eval'", 'blob:']);
-    expect(csp.get('worker-src')).toEqual(['blob:']);
+    expect(csp.get('script-src')).toEqual(["'self'", "'wasm-unsafe-eval'", 'blob:', 'data:']);
+    expect(csp.get('worker-src')).toEqual(['blob:', 'data:']);
     expect(csp.get('connect-src')).toEqual([PYODIDE_CDN_URL, 'https://pypi.org', 'https://files.pythonhosted.org']);
     expect(PYTHON_RUNNER_CSP).not.toContain("'unsafe-eval'");
     expect(PYTHON_RUNNER_CSP).not.toContain("'unsafe-inline'");
@@ -56,6 +57,7 @@ interface Posted {
  * 検査用の Worker の振る舞い。`ok` と `*-not-isolated` / `copy` / `no-wait` / `clone-error` / `messageerror` は、本物の
  * ソースを vm で動かし、Worker の環境 (自分の crossOriginIsolated・Worker 同士の受け渡し・Atomics.wait) を変える
  * - `reader-not-isolated` / `writer-not-isolated`: その Worker の `crossOriginIsolated` が false
+ * - `no-sab`: 検査用の Worker に SharedArrayBuffer が無い (Chromium の data URL の Worker)
  * - `copy`: Worker 同士で SharedArrayBuffer が共有されず、中身の写しが届く
  * - `no-wait`: 読み手の Worker で `Atomics.wait` が使えない (呼ぶと投げる)
  * - `clone-error`: Worker 同士の `postMessage` が SharedArrayBuffer で DataCloneError を投げる
@@ -68,6 +70,7 @@ type ProbeMode =
   | 'ok'
   | 'reader-not-isolated'
   | 'writer-not-isolated'
+  | 'no-sab'
   | 'copy'
   | 'no-wait'
   | 'clone-error'
@@ -82,6 +85,7 @@ const VM_PROBES = new Set<ProbeMode>([
   'ok',
   'reader-not-isolated',
   'writer-not-isolated',
+  'no-sab',
   'copy',
   'no-wait',
   'clone-error',
@@ -98,6 +102,11 @@ interface RunnerOptions {
   /** runner の文書に SharedArrayBuffer があるか */
   sharedArrayBuffer?: boolean;
   probe?: ProbeMode;
+  /**
+   * `blob:` の検査用の Worker が、返事の前に失敗する (macOS 27 の WebKit。#1574)。`error`: error が届く /
+   * `construct-error`: Worker を作れない。data URL の Worker は `probe` のとおりに動く
+   */
+  blobWorkers?: 'error' | 'construct-error';
   /** runner の文書の origin (sandbox なら 'null') */
   origin?: string;
   topLevel?: boolean;
@@ -149,10 +158,12 @@ class FakePort {
 }
 
 /** 検査用の Worker のソースを、Worker の中に見立てた vm の context で動かす。返り値は起動メッセージを渡す関数 */
-function startProbe(mode: ProbeMode, reply: (data: unknown) => void): (data: { role: string }) => void {
+function startProbe(mode: ProbeMode, scheme: string, reply: (data: unknown) => void): (data: { role: string }) => void {
   let deliver: (data: { role: string }) => void = () => {};
   deliver = (data) => {
     const isolated =
+      // data URL の Worker は、親が isolated でも false になる (SharedArrayBuffer があるかは別。#1574 の実測)
+      scheme === 'blob:' &&
       !(mode === 'reader-not-isolated' && data.role === 'reader') &&
       !((mode === 'writer-not-isolated' || mode === 'writer-fails-first') && data.role === 'writer');
     // 偽物の受け渡しは同期なので、読み手が待つ時間は短くしてよい (待つ前に書き手が書き終えている)
@@ -166,7 +177,7 @@ function startProbe(mode: ProbeMode, reply: (data: unknown) => void): (data: { r
     });
     const scope = vm.createContext({
       crossOriginIsolated: isolated,
-      SharedArrayBuffer,
+      SharedArrayBuffer: mode === 'no-sab' ? undefined : SharedArrayBuffer,
       Int32Array,
       Atomics: atomics,
       postMessage: mode === 'writer-fails-first' && data.role === 'reader' ? () => {} : reply,
@@ -210,16 +221,15 @@ function startRunner(opts: RunnerOptions = {}) {
   const script = buildPythonRunnerScript('9.8.7', 'WORKER');
   const toParent: Posted[] = [];
   /** Pyodide の Worker と stdin の書き手の Worker (検査用の Worker は probes) */
-  const workers: { source: string; posted: Msg[]; crash(message: string): void }[] = [];
-  const probes: { role?: string; terminated: boolean }[] = [];
-  const revoked: string[] = [];
+  const workers: { source: string; scheme: string; posted: Msg[]; crash(message: string): void }[] = [];
+  const probes: { role?: string; scheme: string; terminated: boolean }[] = [];
+  const urls = new ScriptUrls();
   /** runner の文書が取りに行った URL */
   const fetched: string[] = [];
   let parentListener: ((e: { source: unknown; origin: string; data: unknown }) => void) | null = null;
   const parentWindow = {
     postMessage: (message: Msg, target: string) => toParent.push({ message, target }),
   };
-  const blobs = new Map<string, string>();
 
   class FakeWorker {
     posted: Msg[] = [];
@@ -227,17 +237,22 @@ function startRunner(opts: RunnerOptions = {}) {
     onmessage: ((e: { data: unknown }) => void) | null = null;
     onmessageerror: ((e: unknown) => void) | null = null;
     terminated = false;
-    private readonly probe: { role?: string; terminated: boolean } | null = null;
+    private readonly probe: { role?: string; scheme: string; terminated: boolean } | null = null;
+    /** この検査用の Worker の失敗のしかた (失敗しないなら null) */
+    private readonly failure: 'error' | 'construct-error' | null = null;
     private readonly deliver: ((data: never) => void) | null = null;
     constructor(public url: string) {
-      const source = blobs.get(url) as string;
+      const source = urls.read(url);
+      const scheme = new URL(url).protocol;
       if (source === PYTHON_ISOLATION_PROBE_SOURCE) {
-        if (env.probe === 'construct-error') throw new Error('blocked by CSP');
-        this.probe = { terminated: false };
+        if (scheme === 'blob:' && opts.blobWorkers) this.failure = opts.blobWorkers;
+        else if (env.probe === 'error' || env.probe === 'construct-error') this.failure = env.probe;
+        if (this.failure === 'construct-error') throw new Error('blocked by CSP');
+        this.probe = { scheme, terminated: false };
         probes.push(this.probe);
-        if (VM_PROBES.has(env.probe)) {
+        if (!this.failure && VM_PROBES.has(env.probe)) {
           // 偽物なので返事は同期で返す (runner は postMessage の前に受け手を付けている)。止めた後の返事は捨てる
-          this.deliver = startProbe(env.probe, (data) => {
+          this.deliver = startProbe(env.probe, scheme, (data) => {
             if (!this.terminated) this.onmessage?.({ data });
           });
         }
@@ -245,6 +260,7 @@ function startRunner(opts: RunnerOptions = {}) {
       }
       workers.push({
         source,
+        scheme,
         posted: this.posted,
         crash: (message) => this.onerror?.({ preventDefault() {}, message }),
       });
@@ -256,7 +272,7 @@ function startRunner(opts: RunnerOptions = {}) {
       this.posted.push(m);
       if (this.probe) {
         this.probe.role = m.role as string;
-        if (env.probe === 'error') {
+        if (this.failure === 'error') {
           this.onerror?.({ preventDefault() {}, message: 'probe crashed' });
           return;
         }
@@ -275,20 +291,8 @@ function startRunner(opts: RunnerOptions = {}) {
     addEventListener: (type: string, fn: typeof parentListener) => {
       if (type === 'message') parentListener = fn;
     },
-    Blob: class {
-      constructor(public parts: string[]) {}
-    },
-    URL: class extends URL {
-      static override createObjectURL(blob: Blob | MediaSource): string {
-        const url = `blob:${blobs.size}`;
-        // 偽の Blob (上の class) は部品を parts に持つ
-        blobs.set(url, (blob as unknown as { parts: string[] }).parts.join(''));
-        return url;
-      }
-      static override revokeObjectURL(url: string): void {
-        revoked.push(url);
-      }
-    },
+    ...urls.globals,
+    btoa,
     origin: opts.origin ?? 'null',
     location: { href: `${PARENT}/runner/python/?v=1` },
     Worker: FakeWorker,
@@ -348,7 +352,7 @@ function startRunner(opts: RunnerOptions = {}) {
     toParent,
     workers,
     probes,
-    revoked,
+    revoked: urls.revoked,
     fetched,
     fromParent,
     bind,
@@ -442,6 +446,53 @@ describe('Python runner script', () => {
     r.bind();
     expect(r.workers).toEqual([]);
   });
+
+  it('starts no data URL worker where the blob: probe workers answer and share a buffer (#1574)', () => {
+    const r = startRunner();
+    r.bind();
+    expect([...r.probes, ...r.workers].map((w) => w.scheme)).toEqual(['blob:', 'blob:', 'blob:', 'blob:']);
+  });
+
+  it.each(['error', 'construct-error'] as const)(
+    'runs every worker from a data URL when the blob: probe workers fail before they answer (%s, #1574)',
+    (blobWorkers) => {
+      const r = startRunner({ webkit: true, blobWorkers });
+      expect(r.toParent.map((p) => p.message)).toEqual([{ type: 'runner-ready', crossOriginIsolated: true }]);
+      expect(r.probes.filter((p) => p.scheme === 'data:').map((p) => p.role)).toEqual(['writer', 'reader']);
+      expect(r.probes.every((p) => p.terminated)).toBe(true);
+      r.bind();
+      expect(r.workers.map((w) => [w.scheme, w.source])).toEqual([
+        ['data:', 'WORKER'],
+        ['data:', STDIN_WRITER_WORKER_SOURCE],
+      ]);
+
+      // stdin も data URL の Worker 同士で届く
+      r.fromParent({ type: 'run', runId: 1, code: 'input()', packages: [], outputBudgetChars: 10 });
+      const sab = r.pyodide().handBuffer(1);
+      r.fromParent({ type: 'stdin', runId: 1, text: 'あ\n' });
+      expect(readOnce(sab)).toBe('あ\n');
+    }
+  );
+
+  it.each<ProbeMode>(['reader-not-isolated', 'writer-not-isolated', 'copy', 'no-wait', 'clone-error', 'messageerror'])(
+    'does not retry with data URLs when a blob: probe worker answered that it cannot share a buffer (%s, #1574)',
+    (probe) => {
+      const r = startRunner({ probe });
+      expect(r.toParent.map((p) => p.message)).toEqual([{ type: 'runner-ready', crossOriginIsolated: false }]);
+      expect(new Set(r.probes.map((p) => p.scheme))).toEqual(new Set(['blob:']));
+    }
+  );
+
+  it.each<ProbeMode>(['no-sab', 'copy', 'no-wait', 'clone-error', 'messageerror', 'error', 'construct-error'])(
+    'fails closed when blob: workers do not start and data URL workers cannot share a buffer either (%s, #1574)',
+    (probe) => {
+      const r = startRunner({ blobWorkers: 'error', probe });
+      expect(r.toParent.map((p) => p.message)).toEqual([{ type: 'runner-ready', crossOriginIsolated: false }]);
+      expect(r.probes.every((p) => p.terminated)).toBe(true);
+      r.bind();
+      expect(r.workers).toEqual([]);
+    }
+  );
 
   it('sends no ready reply and ignores the parent while the probe workers do not answer', () => {
     const r = startRunner({ probe: 'silent' });

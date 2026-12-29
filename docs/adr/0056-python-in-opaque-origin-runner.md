@@ -1,6 +1,6 @@
 # ADR-0056: Python (Pyodide) を opaque origin の sandbox iframe の中の Worker で実行し、記録の保存領域から隔離する
 
-- **Status**: Accepted (runner の配信は srcdoc から専用ページへ ADR-0060 で改訂。#897。Pyodide の本体の配信元は決定 6 の追記で改訂。#1414 / #1499)
+- **Status**: Accepted (runner の配信は srcdoc から専用ページへ ADR-0060 で改訂。#897。Pyodide の本体の配信元は決定 6 の追記で改訂。#1414 / #1499。Worker の起こし方は決定 3 と 6 の追記で改訂。#1574)
 - **Date**: 2026-11-20
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#719 を閉じる PR。方式の決定と PoC の実測は #650)
@@ -50,6 +50,8 @@ ADR-0047 は Python (Pyodide) をメインスレッドから専用の module Wor
 2. **fail closed**: runner が cross-origin isolated でない・準備の応答が上限までに来ない・Worker が落ちた、のどれでも、iframe を除去してエラーで終える。同じ origin の Worker での実行へは戻さない
 3. **stdin**: SAB は runner が作って Worker と共有する。親は、ターミナルが確定した行と EOF (#707 の `InteractiveStdin`) を postMessage で runner へ送る。親は SAB を持たない
    - **追記 (#1050)**: SAB は runner の文書ではなく、runner が起こした Worker 同士の間でだけ共有する。WebKit (Safe Exam Browser。ADR-0064) では、opaque origin の runner の文書と Worker の間で SAB を受け渡せない (文書から Worker へは DataCloneError、Worker から文書へは届かない)。Worker 同士 (MessageChannel) なら受け渡せ、`Atomics.wait` / `notify` も通る (Playwright の WebKit で実測。Chromium も同じ)。そこで、Pyodide の Worker が run ごとに SAB を作り、runner が並べて起こす stdin の書き手の Worker へ渡す。runner は親から来た行を書き手へ中継するだけで、SAB に触れない。runner が isolated かどうか (準備の応答) も、文書の `crossOriginIsolated` (WebKit では false になる) ではなく、検査用の Worker 2 本で同じ形の受け渡しが通るかで確かめ、通らなければ今までどおり実行しない。iframe の属性・opaque origin・CSP・親から渡すもの・fail closed は変えていない。WebKit で runner が別のプロセスになるかは確かめていない (Consequences の「実行コードが高精度のタイマーと SAB を持つ」の追記)
+   - **追記 (#1574)**: 上の形は、macOS 27 の WebKit (22626。実機の Safe Exam Browser 3.7.2 と WKWebView) では動かなかった。この WebKit は、COEP `require-corp` の opaque origin の iframe が起こす `blob:` の Worker を読み込みの段階で `error` にする (Playwright の WebKit では起きないので、CI では見つからなかった)。同じ iframe の中で data URL の classic Worker は起き、Worker 同士の SAB の共有と `Atomics.wait` / `notify` も通る。そこで、`blob:` の検査用の Worker が返事の前に失敗したときだけ、runner の Worker をすべて data URL から起こす。一律に data URL にはしない: Chromium は data URL の Worker に SAB を持たせない。
+     data URL の Worker の `crossOriginIsolated` は、SAB を使えても false なので、このときだけ値を見ず、受け渡しが実際に通ることで判定する。`blob:` の条件は変えず、`blob:` の Worker が「共有できない」と返事をしたときは data URL を試さない。どちらも通らなければ今までどおり実行しない (決定 2)。`allow-same-origin` を足せば `blob:` のまま起きるが、隔離が無くなるので採らない。実機の data URL の Worker でも、`eval`・許していない配信元と自分の配信元への `fetch`・IndexedDB が止まることを確かめた
 4. **親から渡すもの**: コード・パッケージ名・stdin の行・出力の予算だけ (公開の Pyodide の本体も渡す。決定 6 の #1499 の追記)。proof・sessionStartToken・鍵・DB 名は渡さない
 5. **親が受け取るものの検査**: 送り手が runner の window (`e.source`) で、origin が `'null'` (opaque origin) であること。そのうえで、runner ごとの ID・run の番号・`type` の許可リスト・各フィールドの型と長さ (65,536 文字まで) を検査し、知っているフィールドだけを写す。**runner と Worker の中は実行コードの支配下にあるとみなす**: 親は、型と長さを通ったメッセージの中身を「実行コードの出力」として扱い、それ以上は信用しない (下の「既知の限界」)
 6. **CSP と通信の権限** (runner の `meta`):
@@ -67,6 +69,7 @@ ADR-0047 は Python (Pyodide) をメインスレッドから専用の module Wor
 
      `'self'` で、実行コードはアプリの配信元の URL へも要求を送れるようになる。そこにあるのは認証なしで公開している静的なファイルだけで、API (Workers) は別の origin なので今までどおり届かない。runner は opaque origin のままなので、要求は `Origin: null` の別 origin 扱いになり、保存領域や親の DOM には届かない。Pyodide の本体を読めるように、`_headers` に CORS の規則を足した。iframe の属性・fail closed・親から渡すもの・本体を最初の実行まで読まないことは変えていない
    - **追記 (2026-12-27 / #1499)**: Pyodide の本体は親 (editor・author の画面) が読み、中身を `init` に付けて runner へ渡す。上の追記では runner の中の Worker が自分で読んでいて、WebKit (SEB) で Python が起動しなくなった。WebKit では、opaque origin の iframe の中で CSP の `'self'` が配信元に一致するのは文書の `<script src>` だけで、文書の `fetch` も、Blob の Worker の `importScripts` と `fetch` も止まる (Playwright の WebKit で、CSP の書き方ごとに実測)。CSP に配信元のホスト名を並べれば読めるが、正式版・beta・staging・PR のプレビューごとに一覧が要り、自分で動かす人の環境にも効かないので採らない。Worker は、スクリプトを Blob の URL から読み、Pyodide が自分で `fetch` するファイルには、初期化の間だけ差し替えた `fetch` で答える。runner は自分の配信元から何も取得しなくなるので、`connect-src` の `'self'` と、上の追記で足した CORS の規則は外す。実行コードからアプリの配信元の URL へ要求を送れない、#1414 の前の状態に戻る。決定 4 の「親から渡すもの」には、公開の Pyodide の本体が加わる
+   - **追記 (2026-12-29 / #1574)**: `script-src` と `worker-src` に `data:` を足す (決定 3 の #1574 の追記の Worker と、その中で `importScripts` する Pyodide のスクリプト。data URL の Worker は `blob:` の URL を読めない)。`blob:` を既に許しているので、実行コードにできることは増えない。`connect-src` は変えない
 7. **出力**: Worker がまとめて送り (8 KiB・16ms・入力待ちの前・終了の前)、親が JS / TS (ADR-0041) と同じ予算 (100 万文字) で打ち切る
 8. **寿命**: ADR-0047 と同じ。初期化で runner を作って実行をまたいで保ち、停止・タイムアウト・異常・予算の超過で iframe を除去して、次の実行で作り直す
 
