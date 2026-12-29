@@ -1,6 +1,6 @@
 # typing-proof-1 (読み書きをやめた typing-proof@1 の凍結 proof)
 
-`typing-proof@1` (#914) を読んでいた頃に作った proof・問題パッケージと鍵。この版は beta にしか出ておらず、#1403 で書き手・検証器・Workers の発行を外した ([ADR-0069](../../../../../../../docs/adr/0069-typing-proof-v2-and-exam-package-v2.md) 決定 8)。
+`typing-proof@1` (#914) を読んでいた頃に作った proof・問題パッケージと鍵。この版は beta にしか出ておらず、#1403 で書き手・検証器・Workers の発行を外した ([ADR-0069](../../../../../../../docs/adr/0069-typing-proof-v2-contents-and-rollout.md) 決定 8)。
 
 いまは、当時の検証器で `proven` だった proof と開けた問題パッケージを、どの入口も「対応していない版」として断り、「失敗」とも「合格」とも言わないことを見る素材に使う (`../../../specRetiredVersions.test.ts`、editor・検証 Web・CLI のテスト、E2E)。
 

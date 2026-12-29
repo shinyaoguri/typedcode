@@ -14,6 +14,7 @@ import {
   parameterHints,
   retype,
   suggestions,
+  waitForLanguage,
   waitForTypeScript,
   type Assist,
 } from './helpers/typingAssist.js';
@@ -80,7 +81,7 @@ for (const language of LANGUAGES) {
     await expect(html(page)).toHaveAttribute('data-assist-off', 'completion brackets indent');
     await app.setLanguage(language);
     await app.focusEditor();
-    if (language === 'typescript') await waitForTypeScript(editor);
+    await waitForLanguage(editor, language);
 
     await expectCompletionOff(page, editor);
     await expectBracketsOff(page, editor);

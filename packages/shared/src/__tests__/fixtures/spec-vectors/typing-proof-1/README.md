@@ -1,6 +1,6 @@
 # spec-vectors/typing-proof-1 (読み書きをやめた `typing-proof@1` の固定ベクタ)
 
-`typing-proof@1` (と組む `session-token@1`・`signed-checkpoint@1`・`exam-package@1`) の式の固定ベクタ (#913)。この版は beta にしか出ておらず、#1403 で書き手・検証器・Workers の発行を外した ([ADR-0069](../../../../../../../docs/adr/0069-typing-proof-v2-and-exam-package-v2.md) 決定 8)。
+`typing-proof@1` (と組む `session-token@1`・`signed-checkpoint@1`・`exam-package@1`) の式の固定ベクタ (#913)。この版は beta にしか出ておらず、#1403 で書き手・検証器・Workers の発行を外した ([ADR-0069](../../../../../../../docs/adr/0069-typing-proof-v2-contents-and-rollout.md) 決定 8)。
 
 いまの使い道は 2 つ。
 
