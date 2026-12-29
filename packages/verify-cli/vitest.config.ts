@@ -24,7 +24,7 @@ export default defineConfig({
         autoUpdate: process.env.COVERAGE_RATCHET === '1' ? (value: number) => Math.floor(value) : false,
         lines: 94,
         functions: 96,
-        branches: 85,
+        branches: 86,
         statements: 94,
       },
     },
