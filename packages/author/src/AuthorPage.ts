@@ -84,6 +84,7 @@ import {
 import { defaultPartName } from './ui/partNames.js';
 import { QuickOpen } from './ui/QuickOpen.js';
 import { SearchView } from './ui/SearchView.js';
+import { TabCommands } from './ui/TabCommands.js';
 import { ariaShortcut, commandFor, type CommandId, withShortcut } from './ui/shortcuts.js';
 import { SideBar, type SideView } from './ui/SideBar.js';
 import { WelcomeView } from './ui/WelcomeView.js';
@@ -221,10 +222,20 @@ export class AuthorPage {
       choices: () => this.fileChoices(),
       open: (path) => void this.openFile(path).then(() => this.area?.focusActive()),
     });
+    const tabs = new TabCommands({
+      area: () => this.area,
+      workspace: () => this.workspace,
+      revealInExplorer: (path) => {
+        this.sideBar.show('explorer');
+        this.explorer.reveal(path);
+      },
+      notify: (text, kind, id) => this.showNotice(text, kind, id),
+    });
     this.area = new EditorArea(
       {
         onStateChange: () => this.onEditorStateChange(),
-        onRequestClose: (path, group, keepFocus) => void this.handleCloseTab(path, group, keepFocus),
+        onRequestClose: (path, group, keepFocus) => void tabs.close([path], group, keepFocus),
+        onTabMenu: (path, group, x, y) => tabs.showMenu(path, group, x, y),
         onRequestCloseGroup: (group) => void this.handleCloseGroup(group),
         onOpenExport: (path) => {
           this.exports.select(path);
@@ -587,18 +598,6 @@ export class AuthorPage {
   private async openFixTarget({ path, section }: FixTarget): Promise<void> {
     await this.openFile(path);
     if (section && this.area?.activePath === path) focusExamSection(this.area.showActive('form'), section);
-  }
-
-  private async handleCloseTab(path: string, group: GroupIndex, keepFocus: boolean): Promise<void> {
-    const area = this.area;
-    if (!area) return;
-    const other = area.layout.group(group === 0 ? 1 : 0)?.tabs ?? [];
-    const dirty = this.workspace?.document(path)?.dirty === true;
-    if (dirty && !other.includes(path)) {
-      const ok = await confirmDiscard(t('author.dialogs.closeDirtyBody', { path }), t('author.dialogs.closeDiscard'));
-      if (!ok) return;
-    }
-    area.close(path, group, keepFocus);
   }
 
   private async handleCloseGroup(group: GroupIndex): Promise<void> {

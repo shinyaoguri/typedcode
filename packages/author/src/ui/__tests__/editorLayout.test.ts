@@ -110,4 +110,86 @@ describe('EditorLayout', () => {
     layout.reset();
     expect([layout.groupCount, layout.activePath, layout.openPaths()]).toEqual([1, null, []]);
   });
+
+  it.each([
+    [0, ['c.md', 'a.md', 'b.md']],
+    [1, ['a.md', 'c.md', 'b.md']],
+    [2, ['a.md', 'b.md', 'c.md']],
+  ])('moves a tab to position %i of its group and makes it active', (at, tabs) => {
+    const layout = layoutWith('a.md', 'b.md', 'c.md');
+    layout.open('a.md');
+    layout.move('c.md', 0, 0, at);
+    expect(layout.group(0)).toEqual({ tabs, active: 'c.md' });
+  });
+
+  it('moves a tab with its view to the other group, keeping one tab for the same document', () => {
+    const layout = layoutWith('a.md', 'b.md');
+    layout.split();
+    layout.open('c.md', 1);
+    layout.setView('b.md', 0, 'preview');
+    layout.move('b.md', 0, 1, 1);
+    expect([layout.group(0), layout.group(1), layout.view('b.md', 1), layout.activeGroup]).toEqual([
+      { tabs: ['a.md'], active: 'a.md' },
+      { tabs: ['c.md', 'b.md'], active: 'b.md' },
+      'preview',
+      1,
+    ]);
+  });
+
+  it('collapses the group left empty by a move', () => {
+    const layout = layoutWith('a.md');
+    layout.split();
+    layout.open('b.md', 1);
+    layout.move('a.md', 0, 1, 0);
+    expect([layout.groupCount, layout.activeGroup, layout.group(0)]).toEqual([
+      1,
+      0,
+      { tabs: ['a.md', 'b.md'], active: 'a.md' },
+    ]);
+  });
+
+  function reopenAll(layout: EditorLayout): string[] {
+    const paths: string[] = [];
+    for (let tab = layout.lastClosed(); tab; tab = layout.lastClosed()) {
+      paths.push(tab.path);
+      layout.reopen(tab);
+    }
+    return paths;
+  }
+
+  it('reopens closed tabs from the last one at their places, with the new names and without the deleted files', () => {
+    const layout = layoutWith('a.md', 'b.md', 'c.md', 'd.md');
+    layout.setView('b.md', 0, 'preview');
+    for (const path of ['b.md', 'a.md', 'd.md']) layout.close(path, 0);
+    layout.rename('b.md', 'z.md');
+    layout.forget('a.md');
+    expect(reopenAll(layout)).toEqual(['d.md', 'z.md']);
+    expect([layout.group(0), layout.view('z.md', 0)]).toEqual([
+      { tabs: ['c.md', 'z.md', 'd.md'], active: 'z.md' },
+      'preview',
+    ]);
+  });
+
+  it('does not offer a closed tab that is open again', () => {
+    const layout = layoutWith('a.md', 'b.md');
+    layout.close('b.md', 0);
+    layout.open('b.md');
+    expect(layout.lastClosed()).toBeUndefined();
+  });
+
+  it('reopens the tabs of a closed group in the remaining group', () => {
+    const layout = layoutWith('a.md');
+    layout.split();
+    layout.open('b.md', 1);
+    layout.open('c.md', 1);
+    layout.closeGroup(1);
+    expect(reopenAll(layout)).toEqual(['b.md', 'c.md']);
+  });
+
+  it('forgets the closed tabs of the previous folder', () => {
+    const layout = layoutWith('a.md');
+    layout.close('a.md', 0);
+    layout.reset();
+    expect(layout.lastClosed()).toBeUndefined();
+  });
 });

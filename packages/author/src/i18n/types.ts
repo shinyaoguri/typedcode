@@ -269,6 +269,21 @@ export interface TranslationKeys {
       runNoFile: string;
       runMaterialsBlocked: string;
     };
+    /** タブの右クリックのメニュー (#1576) */
+    tabMenu: {
+      menu: string;
+      closeOthers: string;
+      closeRight: string;
+      closeSaved: string;
+      closeAll: string;
+      moveLeft: string;
+      moveRight: string;
+      moveGroup: string;
+      copyPath: string;
+      copyFailed: string;
+      reveal: string;
+      reopen: string;
+    };
     /** ファイル名で開く・フォルダ全体の検索・サイドバーとパネルの開閉 (#1512) */
     quickOpen: {
       label: string;

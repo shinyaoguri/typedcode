@@ -5,6 +5,7 @@
  * - 同じ文書を両方の群で開ける (Monaco のモデルは文書ごとに 1 つで、群は表示だけを持つ)
  * - 文書の表示 (Markdown の編集 / プレビュー、試験定義のフォーム / テキスト / 学生プレビューなど) は群ごとに切り替える
  *   (群とパスの組で覚える)。表示の名前と種類ごとの既定は `documentViews.ts` が持ち、ここは名前を覚えるだけ
+ * - 閉じたタブは、群・位置・表示を覚えておき、後に閉じた方から戻せる (#1576)
  * - 群のタブが空になったら群を畳む (2 つ目なら消す。1 つ目が空になったら 2 つ目を 1 つ目に繰り上げる)
  */
 
@@ -25,6 +26,14 @@ interface GroupRecord {
   views: Map<string, DocumentView>;
 }
 
+/** 閉じたタブ */
+export interface ClosedTab {
+  readonly path: string;
+  readonly group: GroupIndex;
+  readonly at: number;
+  readonly view: DocumentView | undefined;
+}
+
 function emptyGroup(): GroupRecord {
   return { tabs: [], active: null, views: new Map() };
 }
@@ -32,6 +41,8 @@ function emptyGroup(): GroupRecord {
 export class EditorLayout {
   private groups: GroupRecord[] = [emptyGroup()];
   private activeGroupIndex: GroupIndex = 0;
+  /** 後に閉じたものが最後 */
+  private closed: ClosedTab[] = [];
 
   get groupCount(): number {
     return this.groups.length;
@@ -87,7 +98,10 @@ export class EditorLayout {
 
   /** 群を閉じる (群が 1 つなら何もしない) */
   closeGroup(index: GroupIndex): void {
-    if (this.groups.length <= 1 || index >= this.groups.length) return;
+    const group = this.groups[index];
+    if (this.groups.length <= 1 || !group) return;
+    // 1 つずつ閉じたときと同じに覚える (後ろのタブから閉じたことにすると、位置がずれない)
+    for (const [at, path] of [...group.tabs.entries()].reverse()) this.remember(group, path, index, at);
     this.groups.splice(index, 1);
     this.activeGroupIndex = 0;
   }
@@ -95,9 +109,65 @@ export class EditorLayout {
   /** 群のタブを閉じる。空になった群は畳む */
   close(path: string, index: GroupIndex): void {
     const group = this.groups[index];
-    if (!group) return;
+    const at = group?.tabs.indexOf(path) ?? -1;
+    if (!group || at === -1) return;
+    this.remember(group, path, index, at);
+    this.take(path, index);
+  }
+
+  /**
+   * タブを群 `to` の `at` 番目 (このタブを除いて数える) へ動かし、アクティブにする。同じ文書がその群にもう在れば、1 つにする。
+   * 空になった群は畳む
+   */
+  move(path: string, from: GroupIndex, to: GroupIndex, at: number): void {
+    const source = this.groups[from];
+    const target = this.groups[to];
+    if (!source?.tabs.includes(path) || !target) return;
+    const view = source.views.get(path);
+    if (from !== to) this.take(path, from);
+    target.tabs = target.tabs.filter((tab) => tab !== path);
+    target.tabs.splice(at, 0, path);
+    if (view !== undefined) target.views.set(path, view);
+    target.active = path;
+    this.activeGroupIndex = this.groups.indexOf(target) as GroupIndex;
+  }
+
+  private remember(group: GroupRecord, path: string, index: GroupIndex, at: number): void {
+    this.closed.push({ path, group: index, at, view: group.views.get(path) });
+  }
+
+  /** 最後に閉じたタブ (もう開いているものは飛ばす)。無ければ undefined */
+  lastClosed(): ClosedTab | undefined {
+    while (this.closed.length > 0) {
+      const last = this.closed[this.closed.length - 1]!;
+      if (!this.groupFor(last.group).tabs.includes(last.path)) return last;
+      this.closed.pop();
+    }
+    return undefined;
+  }
+
+  /** 閉じたタブを、元の群 (もう無ければ最後の群) と位置に戻して、アクティブにする */
+  reopen({ path, group: index, at, view }: ClosedTab): void {
+    const group = this.groupFor(index);
+    this.closed = this.closed.filter((tab) => tab.path !== path || tab.group !== index);
+    if (!group.tabs.includes(path)) group.tabs.splice(at, 0, path);
+    if (view !== undefined) group.views.set(path, view);
+    group.active = path;
+    this.activeGroupIndex = this.groups.indexOf(group) as GroupIndex;
+  }
+
+  /** 消えたファイルは、開き直す候補から外す */
+  forget(path: string): void {
+    this.closed = this.closed.filter((tab) => tab.path !== path);
+  }
+
+  private groupFor(index: GroupIndex): GroupRecord {
+    return this.groups[Math.min(index, this.groups.length - 1)]!;
+  }
+
+  private take(path: string, index: GroupIndex): void {
+    const group = this.groups[index]!;
     const at = group.tabs.indexOf(path);
-    if (at === -1) return;
     group.tabs.splice(at, 1);
     group.views.delete(path);
     if (group.active === path) group.active = group.tabs[Math.min(at, group.tabs.length - 1)] ?? null;
@@ -111,6 +181,7 @@ export class EditorLayout {
 
   /** 文書のパスが変わった: タブの位置・アクティブ・選んだ表示を保って付け替える */
   rename(from: string, to: string): void {
+    this.closed = this.closed.map((tab) => (tab.path === from ? { ...tab, path: to } : tab));
     for (const group of this.groups) {
       const at = group.tabs.indexOf(from);
       if (at === -1) continue;
@@ -122,9 +193,10 @@ export class EditorLayout {
     }
   }
 
-  /** すべての群から文書を外す */
+  /** 消えたファイル: すべての群から外し、開き直す候補にも残さない */
   remove(path: string): void {
     for (let i = this.groups.length - 1; i >= 0; i--) this.close(path, i as GroupIndex);
+    this.forget(path);
   }
 
   /** どれかの群で開いているか */
@@ -152,5 +224,6 @@ export class EditorLayout {
   reset(): void {
     this.groups = [emptyGroup()];
     this.activeGroupIndex = 0;
+    this.closed = [];
   }
 }

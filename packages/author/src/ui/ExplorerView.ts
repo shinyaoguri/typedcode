@@ -250,6 +250,12 @@ export class ExplorerView {
     if (id !== undefined) this.tree.focus(id);
   }
 
+  /** このパスの行を見える所に出して、フォーカスを移す */
+  reveal(path: string): void {
+    const id = this.idOfPath(path);
+    if (id !== undefined) this.tree.focus(id);
+  }
+
   /** 一覧へフォーカスを移す */
   focus(): void {
     if (this.tree.current !== null) this.tree.focus(this.tree.current);
