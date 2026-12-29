@@ -225,26 +225,16 @@ export async function getTurnstileToken(action: string, options?: GetTurnstileTo
     let resolved = false;
     let widgetId: string | null = null;
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
-    /** 成功のチェックマークを見せる待ちのタイマー (中断されたら待たずに返す) */
-    let successDelayId: ReturnType<typeof setTimeout> | null = null;
-    /** 取得済みの token (成功表示の待ち中に中断されても、token は捨てずに返す) */
-    let acquiredToken: string | null = null;
 
     // 中断 (#375): 待ちを打ち切り、widget とコンテナを今すぐ片付けて返す。片付けを後回しにすると、
     // 次のタブ作成が同じコンテナに描いた widget を、この実行の後始末が消してしまう。
-    // token を得た後 (成功表示の待ち中) に中断されたら token を返す (呼び出し側は session/start へ進む)。
-    // resolve 済みの経路はリスナーを外しているので、ここに来るのは未決着か成功表示の待ち中だけ。
+    // resolve 済みの経路はリスナーを外しているので、ここに来るのは token を得る前だけ。
     const onAbort = () => {
       resolved = true;
       if (timeoutId) clearTimeout(timeoutId);
-      if (successDelayId) clearTimeout(successDelayId);
       cleanup();
-      if (acquiredToken) {
-        resolve({ token: acquiredToken, isNetworkError: false });
-      } else {
-        console.warn('[Turnstile] Challenge aborted');
-        resolve({ token: null, failureReason: 'timeout', isNetworkError: false });
-      }
+      console.warn('[Turnstile] Challenge aborted');
+      resolve({ token: null, failureReason: 'timeout', isNetworkError: false });
     };
 
     const resolve = (result: TokenResult) => {
@@ -308,12 +298,10 @@ export async function getTurnstileToken(action: string, options?: GetTurnstileTo
             resolved = true;
             if (timeoutId) clearTimeout(timeoutId);
             console.log('[Turnstile] Token acquired for action:', action);
-            acquiredToken = token;
-            // Wait a moment so user can see the success checkmark
-            successDelayId = setTimeout(() => {
-              cleanup();
-              resolve({ token, isNetworkError: false });
-            }, 1500);
+            // 成功の表示を見せる待ちは挟まない。タブ作成の上限を食い、上限の直前に得た token が
+            // 時間切れになる (#1589)
+            cleanup();
+            resolve({ token, isNetworkError: false });
           }
         },
         'error-callback': () => {
