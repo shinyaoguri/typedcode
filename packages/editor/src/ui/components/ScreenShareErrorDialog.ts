@@ -184,6 +184,8 @@ export function detectErrorType(error: string | Error | undefined): ScreenShareE
 interface ScreenShareErrorDialogOptions {
   /** 再試行ボタンを表示するか */
   showRetry?: boolean;
+  /** 再試行を押したクリックの中で呼ぶ (画面共有の要求は、閉じるのを待つと WebKit に拒否される。#1588) */
+  onRetry?: () => void;
 }
 
 /**
@@ -199,7 +201,7 @@ export async function showScreenShareErrorDialog(
   rawError?: string,
   options?: ScreenShareErrorDialogOptions
 ): Promise<boolean> {
-  const { showRetry = false } = options ?? {};
+  const { showRetry = false, onRetry } = options ?? {};
 
   // エラータイプを判定
   let resolvedErrorType: ScreenShareErrorType;
@@ -255,6 +257,7 @@ export async function showScreenShareErrorDialog(
       icon: 'codicon codicon-refresh',
       onClick: () => {
         shouldRetry = true;
+        onRetry?.();
         return true;
       },
     });

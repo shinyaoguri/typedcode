@@ -1,6 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { showScreenShareChoiceDialog, showScreenShareOptOutConfirmDialog } from '../ScreenCaptureDialogs.js';
+import type { ScreenshotTracker } from '../../../tracking/ScreenshotTracker.js';
+import {
+  requestScreenCaptureWithRetry,
+  showScreenCaptureLockOverlay,
+  showScreenShareChoiceDialog,
+  showScreenShareOptOutBanner,
+  showScreenShareOptOutConfirmDialog,
+} from '../ScreenCaptureDialogs.js';
 
 function pressKey(init: KeyboardEventInit): KeyboardEvent {
   const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
@@ -139,5 +146,98 @@ describe('screen capture dialogs accessibility', () => {
         remove.mockRestore();
       }
     );
+  });
+});
+
+/**
+ * WebKit は、押した操作からタイマーや非同期の待ちを挟んだ getDisplayMedia を拒否する (#1588)。
+ * どのボタンも、クリックの処理が終わるまでに要求を始めていることを確かめる (await もタイマーも進めない)。
+ */
+describe('starting a screen share inside the click (#1588)', () => {
+  type Result = Awaited<ReturnType<ScreenshotTracker['requestPermissionAndAttach']>>;
+
+  function fakeTracker(...results: Result[]) {
+    const request = vi.fn<ScreenshotTracker['requestPermissionAndAttach']>();
+    for (const result of results) request.mockResolvedValueOnce(result);
+    return { request, tracker: { requestPermissionAndAttach: request } as unknown as ScreenshotTracker };
+  }
+  const click = (selector: string): void => document.querySelector<HTMLElement>(selector)!.click();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '';
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+  });
+
+  it('calls onShare during the click on the share option', () => {
+    const onShare = vi.fn();
+    void showScreenShareChoiceDialog(onShare);
+    click('[data-choice="share"]');
+    expect(onShare).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call onShare when the user chooses to go without sharing', () => {
+    const onShare = vi.fn();
+    void showScreenShareChoiceDialog(onShare);
+    click('[data-choice="optOut"]');
+    vi.advanceTimersByTime(250);
+    expect(onShare).not.toHaveBeenCalled();
+  });
+
+  it('calls onCancel during the click on cancel in the opt-out confirmation, and not on confirm', () => {
+    const onCancel = vi.fn();
+    void showScreenShareOptOutConfirmDialog(onCancel);
+    click('[data-action="confirm"]');
+    vi.advanceTimersByTime(250);
+    expect(onCancel).not.toHaveBeenCalled();
+
+    void showScreenShareOptOutConfirmDialog(onCancel);
+    click('[data-action="cancel"]');
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    'User denied screen capture permission',
+    'monitor_required',
+    'getDisplayMedia must be called from a user gesture handler.',
+  ])('asks again during the click on retry after "%s"', async (error) => {
+    const { request, tracker } = fakeTracker({ success: false, error }, { success: true });
+    const done = requestScreenCaptureWithRetry(tracker);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(request).toHaveBeenCalledTimes(1);
+
+    click('[data-dialog="screen-share-error"] .btn-primary');
+    expect(request).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(250);
+    await expect(done).resolves.toBe(true);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses the request that the click already started instead of asking twice', async () => {
+    const { request, tracker } = fakeTracker();
+    await expect(requestScreenCaptureWithRetry(tracker, undefined, Promise.resolve({ success: true }))).resolves.toBe(
+      true
+    );
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('asks during the click on the banner and on the lock overlay', () => {
+    const banner = fakeTracker({ success: true });
+    showScreenShareOptOutBanner(() => requestScreenCaptureWithRetry(banner.tracker));
+    click('#notice-bar-action');
+    expect(banner.request).toHaveBeenCalledTimes(1);
+
+    const lock = fakeTracker({ success: true });
+    showScreenCaptureLockOverlay(() => requestScreenCaptureWithRetry(lock.tracker));
+    click('[data-dialog="screen-capture-lock"] [data-action="resume"]');
+    expect(lock.request).toHaveBeenCalledTimes(1);
   });
 });
