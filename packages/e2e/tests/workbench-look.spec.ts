@@ -3,6 +3,7 @@ import { EditorApp } from './helpers/app.js';
 import { editorGroup, explorerItem, openAuthorFolder, openFromExplorer, tab, TWO_PROBLEMS } from './helpers/author.js';
 import { setBuildVersion } from './helpers/buildVersion.js';
 import { writeFrozenProof } from './helpers/frozenProofs.js';
+import { startRun, waitOutcome } from './helpers/cExecution.js';
 import { openRunArgsDialog, showTerminal } from './helpers/runArgs.js';
 import { dropFileOnWorkbench, loadClassPackage, openSelfReviewForExport, templateYaml } from './helpers/scenario.js';
 import { settle } from './helpers/uiTour.js';
@@ -328,7 +329,7 @@ async function expectSharedControls(page: Page, theme: keyof typeof THEMES): Pro
           name: `${el.tagName.toLowerCase()}#${el.id}.${el.className}`,
           kind: kindOf(el.classList) ?? null,
           text: el.matches('.icon-btn-text, textarea'),
-          on: el.matches('.active, [aria-pressed="true"], [aria-expanded="true"]'),
+          on: el.matches('.active, .icon-btn-primary, [aria-pressed="true"], [aria-expanded="true"]'),
           disabled: el.matches(':disabled, [aria-disabled="true"]'),
           width,
           height,
@@ -876,6 +877,35 @@ test('editor: the buttons at the right end of the tabs open and close the termin
     await expect(page.locator(panel)).not.toHaveClass(/\bvisible\b/);
   }
 });
+
+for (const theme of ['dark', 'light'] as const) {
+  test.describe(`the run button in the ${theme} theme`, () => {
+    test.use({ colorScheme: theme });
+
+    test(`editor (${theme}): run and stop stand out from the toggles of the closed panels (#1610)`, async ({
+      page,
+    }) => {
+      const app = new EditorApp(page);
+      await app.openCasualFresh();
+      await app.setLanguage('javascript');
+      await app.focusEditor();
+      await app.injectCodeBlock('for (;;) {}');
+      await page.mouse.move(0, 0);
+      await settle(page);
+      const { color: plain, on: strong } = CONTROLS[theme].icon;
+      expect(await color(page.locator('#run-code-btn'), 'color')).toBe(strong);
+      expect(await color(page.locator('#toggle-terminal-btn'), 'color')).toBe(plain);
+      expect(await color(page.locator('#toggle-log-btn'), 'color')).toBe(plain);
+
+      const run = await startRun(page);
+      await page.mouse.move(0, 0);
+      await expect(page.locator('#stop-code-btn')).toBeVisible();
+      await expect.poll(() => color(page.locator('#stop-code-btn'), 'color')).toBe(strong);
+      await page.locator('#stop-code-btn').click();
+      expect(await waitOutcome(page, run, 30_000)).toBe('aborted');
+    });
+  });
+}
 
 test('editor: every icon on the screen is a codicon, 16px in the workbench and 24px in a dialog header (#1556)', async ({
   page,
