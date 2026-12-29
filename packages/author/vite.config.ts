@@ -57,6 +57,8 @@ const buildInfo = getBuildInfo();
 // (`import.meta.env.VITE_VERIFY_URL`。AuthorPage.ts) をビルドごとに決める。editor と同じ規則 (scripts/app-origins.mjs):
 // `VITE_VERIFY_URL` があればそれ、無ければ dev は手元の verify の dev サーバ、build と preview は production の正規の origin
 applyAppOrigin('verify', { env: process.env, dev: process.env.NODE_ENV !== 'production' });
+// editor の origin (#1603)。書き出した試験を開くリンク (`import.meta.env.VITE_EDITOR_URL`。ui/ExportCenter.ts) に同じ規則で使う
+applyAppOrigin('editor', { env: process.env, dev: process.env.NODE_ENV !== 'production' });
 
 // 本番 (Cloudflare Pages) では、このアプリの dist をそのまま author 用の Pages プロジェクト・自分の origin で配る (#858 /
 // ADR-0052。production は https://author.typedcode.dev)。以前は editor の dist に `author.html` と `author-assets/` として

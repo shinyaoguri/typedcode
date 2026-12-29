@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import JSZip from 'jszip';
-import type { Download, Page } from '@playwright/test';
+import type { BrowserContext, Download, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { isProofExportFilename } from '@typedcode/shared';
 import { type DrainSample, formatDrainTrajectory, judgeDrain } from '../../scripts/drain-wait.mjs';
@@ -677,10 +677,11 @@ const SYNC_STABLE_TIMEOUT_MS = 30_000;
  * 利用規約の同意フラグを、ページのスクリプトより先に localStorage へ入れる。
  * 形式は editor の `TermsHandler.markTermsAccepted` と同じ (`version` が一致しないと未同意扱い)。
  *
- * init script はページのスクリプトより先に走るので、規約チェック (起動フローの後段) の前に入っている。
+ * init script はページのスクリプトより先に走るので、規約チェック (起動フローの後段) の前に入っている。ページの中のリンクが開く
+ * 別のウィンドウにも要るときは、先に context を渡す (開いた後のページに足しても間に合わない)。
  */
-export async function installTermsAccepted(page: Page): Promise<void> {
-  await page.addInitScript(() => {
+export async function installTermsAccepted(target: Page | BrowserContext): Promise<void> {
+  await target.addInitScript(() => {
     const KEY = 'typedcode-terms-accepted';
     const now = Date.now();
     const value = JSON.stringify({ version: '1.1', timestamp: now, agreedAt: new Date(now).toISOString() });

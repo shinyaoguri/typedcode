@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { webcrypto } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,6 +65,7 @@ import {
   verifyCell,
   verifyPanel,
 } from './helpers/author.js';
+import { exportFromAuthor } from './helpers/examAuthoring.js';
 import { loadExamFixture } from './helpers/examFixture.js';
 import { failStorageProbe } from './helpers/faults.js';
 import {
@@ -703,6 +705,15 @@ const SHOTS = [
     file: '101-author-multi-select.png',
     caption: '作問画面: 3 つの行を選んで右クリックしたところ。base では最後に押した行だけが選ばれる (#1578)',
   },
+  {
+    file: '102-author-export-result.png',
+    caption:
+      '作問画面: 試験を書き出した後の画面と「試験を開くリンク」。base にはリンクが無い (#1603。監督コードは隠している)',
+  },
+  {
+    file: '102-author-export-result-en.png',
+    caption: '作問画面: 102 と同じ画面を英語で (#1603)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -728,6 +739,8 @@ const VOLATILE_VALUES = [
   '#event-count',
   '#author-sb-token',
   '#author-token',
+  '.author-token-value',
+  '.author-hash',
   '#vp-overall-time',
   '#status-fetched-at',
   // Monaco の右端の帯。起動の後に描かれるかどうかが、撮るたびに変わる
@@ -1120,6 +1133,31 @@ async function shootAuthorExamInput(page: Page, file: ShotFile): Promise<void> {
   await setExamInput(page, 'A');
   await page.mouse.move(5, 5);
   await shoot(examForm(page), file);
+}
+
+/** /author で試験を書き出した後の画面を撮る (#1603)。監督コードと packageHash は撮るたびに変わるので、値を隠す */
+async function shootAuthorExportResult(page: Page, file: ShotFile): Promise<void> {
+  const pair = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  await exportFromAuthor(
+    page,
+    {
+      folder: 'shots-material-1603',
+      files: {
+        ...TWO_PROBLEMS,
+        '中間試験.exam.yaml':
+          'format: tc-exam/1\nexamId: midterm\nkind: exam\nlanguages: [c]\nproblems:\n  - p2.problem.yaml\n  - p1.problem.yaml\n',
+      },
+    },
+    'shots-key',
+    await webcrypto.subtle.exportKey('jwk', pair.privateKey)
+  );
+  const copyLink = page.locator('[data-exam-link="seb"]');
+  if ((await copyLink.count()) > 0) {
+    await copyLink.click();
+    await expect(page.locator('.author-link [role="status"]')).toHaveAttribute('data-copied', 'seb');
+  }
+  await page.mouse.move(5, 5);
+  await shoot(page.locator('.author-result'), file);
 }
 
 /** 書き出しのパネルのある版 (base) で、56・67 の代わりにそのパネルを撮る */
@@ -1877,6 +1915,11 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await shootAuthorExamInput(page, '56-author-exam-input.png');
   });
 
+  // 102 (#1603): /author で試験を書き出した後の画面
+  test('/author の書き出した後の画面を撮る @shots', async ({ page }) => {
+    await shootAuthorExportResult(page, '102-author-export-result.png');
+  });
+
   // 57〜59 (#1322): 外からの貼り付けを禁止した試験
   test('貼り付けを禁止した試験を撮る @shots', async ({ page }) => {
     await shootExamPasteDenied(page, {
@@ -2009,6 +2052,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
     test('/author の入力の条件の選択を英語で撮る @shots', async ({ page }) => {
       await shootAuthorExamInput(page, '56-author-exam-input-en.png');
+    });
+
+    test('/author の書き出した後の画面を英語で撮る @shots', async ({ page }) => {
+      await shootAuthorExportResult(page, '102-author-export-result-en.png');
     });
 
     test('貼り付けを禁止した試験を英語で撮る @shots', async ({ page }) => {

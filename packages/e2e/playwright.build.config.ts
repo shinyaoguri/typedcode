@@ -11,7 +11,7 @@ import { E2E_BUILD_AUTHOR_ORIGIN, E2E_BUILD_VERIFY_ORIGIN, E2E_PORTS, E2E_PREVIE
  * ここでは editor・verify・author を `vite build` し、deploy.yml と同じくそれぞれの dist をそれぞれの `vite preview` で
  * 別の origin に配信する (#857 / #858。重ね合わせない): editor は `E2E_PREVIEW_PORT` (既定 4173)、verify は
  * `E2E_VERIFY_PREVIEW_PORT` (既定 4174)、author は `E2E_AUTHOR_PREVIEW_PORT` (既定 4175)。互いの origin はビルドに渡す
- * (editor は `VITE_VERIFY_URL` と `VITE_AUTHOR_URL`、author は `VITE_VERIFY_URL`、verify は `VITE_EDITOR_URL`) ので、
+ * (editor は `VITE_VERIFY_URL` と `VITE_AUTHOR_URL`、author は `VITE_VERIFY_URL` と `VITE_EDITOR_URL`、verify は `VITE_EDITOR_URL`) ので、
  * editor の「証明を検証」のリンクと旧入口 `/verify`・`/author`・`/author.html` の 302 はそれぞれの preview を指す。
  * 走らせるのは `tests/production-build.spec.ts` と、名前が `.production-build.spec.ts` で終わる spec だけ。
  *
@@ -149,7 +149,7 @@ export default defineConfig({
         `npm run preview -w @typedcode/author -- --port ${AUTHOR_PREVIEW_PORT} --strictPort`,
       ].join(' && '),
       // 「証明を検証」のリンクの先 (packages/author/vite.config.ts)
-      env: { VITE_VERIFY_URL: VERIFY_ORIGIN },
+      env: { VITE_VERIFY_URL: VERIFY_ORIGIN, VITE_EDITOR_URL: EDITOR_ORIGIN },
       cwd: '../..',
       port: AUTHOR_PREVIEW_PORT,
       reuseExistingServer: false,

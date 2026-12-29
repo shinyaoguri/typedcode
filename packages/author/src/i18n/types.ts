@@ -563,6 +563,17 @@ export interface TranslationKeys {
       proctorWarning: string;
       keyId: string;
       packageHash: string;
+      /** 試験を開くリンク (#1603) */
+      linkHeading: string;
+      linkHint: string;
+      copyLink: string;
+      copySebLink: string;
+      /** 貼り付けたときにリンクになる文字 */
+      linkText: string;
+      linkCopied: string;
+      linkCopyFailed: string;
+      linkNote: string;
+      linkTooLong: string;
     };
     memo: {
       title: string;

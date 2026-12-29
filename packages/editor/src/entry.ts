@@ -13,6 +13,7 @@
 import './styles/main.css';
 import { BaseThemeManager } from '@typedcode/shared';
 import { splitEntryPrefix } from './core/entryPrefix.js';
+import { stashExamLink } from './core/examLinkState.js';
 import { resolveRoute } from './core/mode.js';
 import { setAppState } from './core/stateContract.js';
 import { initDOMi18n } from './i18n/index.js';
@@ -42,6 +43,8 @@ if (resolveRoute(window.location.pathname) === 'not-found') {
 } else {
   // 状態契約 (packages/editor/AGENTS.md「状態契約」): main の chunk が届くまでの間も段階を出しておく
   setAppState('initializing');
+  // 試験を開くリンク (#1603) の中身を、main の chunk や計測の script を待たずにアドレス欄から外す
+  stashExamLink();
   // chunk の取得失敗や main の top-level の例外でも、スピナーのまま止めずにエラー画面を出す (#325)
   import('./main.js').catch((error: unknown) => showBootFailure(error));
 }

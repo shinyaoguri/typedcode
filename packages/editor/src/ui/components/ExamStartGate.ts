@@ -108,8 +108,8 @@ export interface ExamGatePlace {
 /** ゲートの段 (状態契約 `data-step`) */
 type ExamGateStep = 'file' | 'unlock';
 
-/** ファイルを開かなかった理由 (状態契約 `#exam-gate-error[data-reason]`) */
-type ExamFileError = ExamPackageRejection | Exclude<ExamMoveResult, 'moved'>;
+/** ファイルを開かなかった理由 (状態契約 `#exam-gate-error[data-reason]`)。`invalid-link` は、試験を開くリンクから読めなかった (#1603) */
+export type ExamFileError = ExamPackageRejection | Exclude<ExamMoveResult, 'moved'> | 'invalid-link';
 
 const FILE_ERROR_MESSAGES = {
   'invalid-file': 'exam.gate.errorInvalidFile',
@@ -119,6 +119,7 @@ const FILE_ERROR_MESSAGES = {
   'unusable-id': 'exam.gate.errorUnusableId',
   untrusted: 'exam.gate.errorUntrusted',
   'move-failed': 'exam.gate.errorMoveFailed',
+  'invalid-link': 'exam.gate.errorInvalidLink',
 } as const satisfies Record<ExamFileError, string>;
 
 export class ExamStartGate {
@@ -166,10 +167,12 @@ export class ExamStartGate {
   /**
    * `/exam` の入口: ファイルを選ぶ段だけを出す (#889)。監督コードの欄と人間確認は無い。選んだファイルの試験の
    * 作業スペースへページごと移るので、この段が閉じることはない (開けないファイルなら理由を出して選び直させる)。
+   * `rejected` は、試験を開くリンク (#1603) で開けなかった理由。
    */
-  showFileStep(): void {
+  showFileStep(rejected?: ExamFileError): void {
     const overlay = this.mount('file');
-    this.wireFileIntake(overlay, () => undefined);
+    const { reject } = this.wireFileIntake(overlay, () => undefined);
+    if (rejected) reject(rejected);
     this.trapFocus(overlay, overlay.querySelector<HTMLElement>('#exam-gate-dropzone')!);
   }
 

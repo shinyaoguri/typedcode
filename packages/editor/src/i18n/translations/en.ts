@@ -794,6 +794,8 @@ export const en: TranslationKeys = {
         'This problem package cannot be opened because of its exam ID or variant. Please ask the exam administrator for a new one.',
       errorMoveFailed:
         'The exam could not be opened because your browser could not save the problem package. Check the free storage space of your browser and choose the file again.',
+      errorInvalidLink:
+        'The exam could not be read from the link. Choose the distributed problem package (.tcexam), or open the link again.',
       errorUntrusted: 'This problem package could not be verified against a trusted exam authority signature.',
       errorWrongCode: 'Wrong proctor code. Please try again.',
       errorUnlockFailed: 'Unlock failed. Please check the package and the code.',

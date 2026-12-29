@@ -236,7 +236,8 @@ export default defineConfig({
       command: 'npm run dev -w @typedcode/author',
       // packages/author/vite.config.ts は AUTHOR_PORT があると server.port + strictPort にする
       // (別プロセスが握っていたら黙ってずらさず失敗する)。
-      env: { AUTHOR_PORT: String(AUTHOR_PORT) },
+      // EDITOR_PORT は、試験を開くリンク (#1603) の行き先
+      env: { AUTHOR_PORT: String(AUTHOR_PORT), EDITOR_PORT: String(EDITOR_PORT) },
       cwd: '../..',
       port: AUTHOR_PORT,
       reuseExistingServer: !isCI,

@@ -9,6 +9,7 @@
 
 import { resolvePackageFormat } from '../config/packageSpec.js';
 import { createDistribution, exportConditions } from '../distribution.js';
+import { createExamLinks } from '../examLinks.js';
 import { t } from '../i18n/index.js';
 import type { Finding } from '../verification/problemFindings.js';
 import { type AuthorWorkspace, type IndexedExam, problemName } from '../workspace/authorWorkspace.js';
@@ -158,7 +159,10 @@ export class ExportCenter {
       now: new Date(),
       format,
     });
-    downloadFile(distribution.filename, distribution.content, 'application/json');
-    if (distribution.kind === 'exam') showExportResult(this.host.root, distribution.created, distribution.filename);
+    const { filename } = distribution;
+    if (distribution.kind === 'class') return downloadFile(filename, distribution.content, 'application/json');
+    const links = await createExamLinks(distribution.created.manifest, import.meta.env.VITE_EDITOR_URL);
+    downloadFile(filename, distribution.content, 'application/json');
+    showExportResult(this.host.root, distribution.created, filename, links);
   }
 }

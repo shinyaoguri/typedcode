@@ -566,6 +566,17 @@ export const ja: TranslationKeys = {
       proctorWarning: 'このコードを確実に控えてください。平文に含まれないため、失うと問題を復号できなくなります。',
       keyId: 'keyId',
       packageHash: 'packageHash',
+      linkHeading: '試験を開くリンク',
+      linkHint:
+        '受験者がこのリンクを押すと、ファイルを選ばずに、監督コードの入力から始められます。Moodle の説明文などに貼り付けてください。',
+      copyLink: 'リンクをコピー',
+      copySebLink: 'SEB 用のリンクをコピー',
+      linkText: '試験を開く (${examId})',
+      linkCopied: 'コピーしました。',
+      linkCopyFailed: 'コピーできませんでした。',
+      linkNote:
+        'リンクには、いま書き出した試験が入っています。書き出し直したら貼り直し、開けないときのために .tcexam も並べて置いてください。',
+      linkTooLong: 'この試験は大きいため、リンクにできません。.tcexam を配ってください。',
     },
     memo: {
       title: 'TypedCode 試験問題 — 監督コード控え（教員用・学生に配布しない）',
@@ -573,7 +584,7 @@ export const ja: TranslationKeys = {
       problemFile: '問題ファイル',
       note1: 'この監督コードは平文パッケージに含まれません。紛失すると問題を復号できません。',
       note2: 'T0（開始時刻）に学生へ口頭・板書で解禁してください。',
-      note3: 'このファイルは教員用です。学生には .tcexam のみを配布してください。',
+      note3: 'このファイルは教員用です。学生には .tcexam か、試験を開くリンクだけを渡してください。',
     },
   },
 };

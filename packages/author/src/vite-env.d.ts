@@ -6,6 +6,8 @@ interface ImportMetaEnv {
    * 決めて必ず入れる (dev は手元の verify の dev サーバ、build は `VITE_VERIFY_URL` か production の正規の origin)
    */
   readonly VITE_VERIFY_URL: string;
+  /** editor の origin (末尾の `/` なし。#1603)。試験を開くリンクに使う。決め方は `VITE_VERIFY_URL` と同じ */
+  readonly VITE_EDITOR_URL: string;
 }
 
 // Vite Worker imports (app-ui の `monacoConfig.ts` が Monaco の worker を `?worker` で読む)

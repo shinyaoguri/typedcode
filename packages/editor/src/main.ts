@@ -27,6 +27,7 @@ import {
   Fingerprint,
   setSharedDebug,
   decodeExamPlaintext,
+  isExamLinkHash,
   computeProblemContentHash,
   computeBundleProblemHash,
   computeHash,
@@ -112,7 +113,7 @@ import { stopSketch } from './execution/stopSketch.js';
 import { monacoLanguageOf } from './config/SupportedLanguages.js';
 import { TabUIController } from './ui/tabs/TabUIController.js';
 import { ProblemPanel } from './ui/components/ProblemPanel.js';
-import { ExamStartGate, type ExamGatePlace } from './ui/components/ExamStartGate.js';
+import { ExamStartGate, type ExamFileError, type ExamGatePlace } from './ui/components/ExamStartGate.js';
 import { ExamPackageStore } from './services/ExamPackageStore.js';
 import { ClassProblemLoader } from './ui/components/ClassProblemLoader.js';
 import { ClassProblemStore } from './services/ClassProblemStore.js';
@@ -139,6 +140,8 @@ import {
   resumedInputConditions,
 } from './app/examWorkspace.js';
 import { checkExamEnvironment } from './app/examEnvironment.js';
+import { openExamLink } from './app/examLink.js';
+import { takeExamLink } from './core/examLinkState.js';
 import { removeStaleSebNonce, startSebAttestation } from './app/sebAttestation.js';
 import type { SebAttestationRecorder } from './services/SebAttestationRecorder.js';
 import { blockPageExits } from './app/pageExits.js';
@@ -987,11 +990,20 @@ function startsExamsInWorkspace(appCtx: AppContext): boolean {
   return appCtx.examMode && !appCtx.examWorkspace && !isLegacyWritingEnabled();
 }
 
-/** `/exam` の入口でファイルを選ぶ段を出す。ページごと移るので、初期化はここで終える。 */
-function showExamFileStep(appCtx: AppContext): void {
+/**
+ * `/exam` の入口でファイルを選ぶ段を出す。ページごと移るので、初期化はここで終える。`rejected` は、試験を開くリンクで
+ * 開けなかった理由 (#1603)。
+ */
+function showExamFileStep(appCtx: AppContext, rejected?: ExamFileError): void {
   hideInitOverlay();
   setAppState('gate');
-  new ExamStartGate(examGatePlace(appCtx)).showFileStep();
+  new ExamStartGate(examGatePlace(appCtx)).showFileStep(rejected);
+  // この段を出したままアドレス欄に貼ったリンクは、同じ文書の `#` が変わるだけなので、読み込み直して最初から通す
+  window.addEventListener('hashchange', () => {
+    if (!isExamLinkHash(window.location.hash)) return;
+    appCtx.skipUnloadConfirm = true;
+    window.location.reload();
+  });
 }
 
 /**
@@ -1578,10 +1590,16 @@ async function confirmTerms(): Promise<void> {
 }
 
 /**
- * Phase 1.1: 試験の入口 (#889 / ADR-0063)。`/exam` に続きを開ける試験が残っていなければ、ファイルだけを選ばせて
- * 試験の作業スペースへ移る
+ * Phase 1.1: 試験の入口 (#889 / ADR-0063)。試験を開くリンク (#1603 / ADR-1603) なら、その試験の作業スペースへ移る。
+ * リンクでなく、`/exam` に続きを開ける試験が残っていなければ、ファイルだけを選ばせて移る
  */
 async function passExamEntry(): Promise<boolean> {
+  const link = startsExamsInWorkspace(ctx) ? takeExamLink() : null;
+  if (link !== null) {
+    const result = await openExamLink(link, examGatePlace(ctx).moveTo);
+    if (result !== 'moved') showExamFileStep(ctx, result);
+    return false;
+  }
   if (startsExamsInWorkspace(ctx) && !(await hasExamLeftAtEntry(await initSessionStorageService()))) {
     showExamFileStep(ctx);
     return false;

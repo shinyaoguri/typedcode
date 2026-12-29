@@ -1,16 +1,23 @@
 /**
- * 試験パッケージを書き出した後の画面 (`#author-result-overlay`)。監督コード・控え・packageHash を出す。開いている間は
- * フォーカスを中に閉じ込め、閉じると書き出すボタンへ戻す (`dialogA11y`)。監督コードは閉じたら DOM から消す
+ * 試験パッケージを書き出した後の画面 (`#author-result-overlay`)。監督コード・控え・試験を開くリンク (#1603)・packageHash を
+ * 出す。開いている間はフォーカスを中に閉じ込め、閉じると書き出すボタンへ戻す (`dialogA11y`)。監督コードは閉じたら DOM から消す
  */
 
 import { attachDialogA11y } from '@typedcode/app-ui/dialog-a11y';
 import { escapeHtml } from '@typedcode/shared';
+import type { ExamLinks, ExamLinkTarget } from '../examLinks.js';
 import { type ExamResultSummary, formatProctorTokenForDisplay } from '../examPackageAuthoring.js';
 import { t } from '../i18n/index.js';
 import { buildProctorMemo } from '../proctorMemo.js';
+import { el } from './dom.js';
 import { downloadFile } from './download.js';
 
-export function showExportResult(host: HTMLElement, result: ExamResultSummary, filename: string): void {
+export function showExportResult(
+  host: HTMLElement,
+  result: ExamResultSummary,
+  filename: string,
+  links: ExamLinks
+): void {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.dataset.dialog = 'export-result';
@@ -52,6 +59,7 @@ export function showExportResult(host: HTMLElement, result: ExamResultSummary, f
   on('author-redownload-btn', () =>
     downloadFile(filename, `${JSON.stringify(result.manifest, null, 2)}\n`, 'application/json')
   );
+  overlay.querySelector('.author-meta')!.before(...linkSection(result.manifest.examId, links));
   host.append(overlay);
 
   const close = (): void => {
@@ -63,4 +71,63 @@ export function showExportResult(host: HTMLElement, result: ExamResultSummary, f
     onRequestClose: close,
   });
   on('author-result-close', close);
+}
+
+const LINK_LABELS = {
+  browser: 'author.result.copyLink',
+  seb: 'author.result.copySebLink',
+} as const satisfies Record<ExamLinkTarget, string>;
+
+/** 試験を開くリンク (#1603)。長いので URL は画面に出さず、コピーだけを置く。リンクで開けない形式なら何も出さない */
+function linkSection(examId: string, links: ExamLinks): HTMLElement[] {
+  if (links.status === 'unsupported') return [];
+  const section = el('section', 'author-link');
+  section.dataset.linkState = links.status;
+  const heading = el('h4', undefined, t('author.result.linkHeading'));
+  heading.id = 'author-link-heading';
+  section.setAttribute('aria-labelledby', heading.id);
+  section.append(heading);
+  if (links.status === 'too-long') {
+    section.append(el('p', undefined, t('author.result.linkTooLong')));
+    return [section];
+  }
+  const status = el('span', 'author-link-status');
+  status.setAttribute('role', 'status');
+  const buttons = (Object.keys(LINK_LABELS) as ExamLinkTarget[]).flatMap((target) => {
+    const url = links.urls[target];
+    if (url === undefined) return [];
+    const button = el('button', 'btn btn-secondary');
+    button.type = 'button';
+    button.dataset.examLink = target;
+    const icon = el('i', 'codicon codicon-link');
+    icon.setAttribute('aria-hidden', 'true');
+    button.append(icon, ` ${t(LINK_LABELS[target])}`);
+    button.addEventListener('click', async () => {
+      const copied = await copyLink(url, t('author.result.linkText', { examId }));
+      status.dataset.copied = copied ? target : 'failed';
+      status.textContent = t(copied ? 'author.result.linkCopied' : 'author.result.linkCopyFailed');
+    });
+    return [button];
+  });
+  const row = el('div', 'author-btn-row author-btn-wrap');
+  row.append(...buttons, status);
+  section.append(el('p', undefined, t('author.result.linkHint')), row, el('p', undefined, t('author.result.linkNote')));
+  return [section];
+}
+
+/**
+ * リンクをコピーする。文章の欄 (Moodle の説明文など) に貼ると文字に付いたリンクに、URL の欄に貼ると URL になるように、
+ * HTML と文字列の両方を入れる。新しいウィンドウで開かせるのは、SEB に戻るボタンが無く、提出のページへ戻れなくなるため
+ */
+async function copyLink(url: string, text: string): Promise<boolean> {
+  const link = el('a', undefined, text);
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'text/html': link.outerHTML, 'text/plain': url })]);
+    return true;
+  } catch {
+    return false;
+  }
 }

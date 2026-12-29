@@ -2,7 +2,7 @@
  * 相手のアプリの origin をビルドのときに決める (#857 / #858 / ADR-0052 §3)。
  *
  * verify と author は editor と別の Pages プロジェクト・別の origin で配る。editor と author は「証明を検証」のリンクに
- * verify の origin (`VITE_VERIFY_URL`) を、verify は「エディタを開く」のリンクに editor の origin (`VITE_EDITOR_URL`) を、
+ * verify の origin (`VITE_VERIFY_URL`) を、verify は「エディタを開く」のリンクに、author は試験を開くリンク (#1603) に editor の origin (`VITE_EDITOR_URL`) を、
  * editor は旧入口 `/author` の転送先に author の origin (`VITE_AUTHOR_URL`) を使う。
  * 値はビルドごとに違う (dev・e2e の preview・staging・PR の preview・production) ので、vite.config.ts がこのモジュールで
  * 決めて `process.env` に入れる。Vite は設定ファイルを読んだ後に env を集め、`process.env` の `VITE_*` を `.env` より

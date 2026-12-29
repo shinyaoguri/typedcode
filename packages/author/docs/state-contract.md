@@ -67,6 +67,7 @@
 | 配布のビューの書き出すボタン (`#author-build-btn`) | `data-kind` / `aria-disabled` | `exam` / `class` ・ 書き出している間だけ `true` | 選んでいるものの種類 (#797)。読めない定義なら `data-kind` なし。理由があっても押せて、最終の判定は押したときに保存済みの内容で行う |
 | 〃 | `#author-build-btn` の `data-package-format` | `legacy` / `exam-package@2` | 書き出す試験パッケージの形式 (#936)。既定は `exam-package@2` (#1402)。`exam-package@2` では公開鍵の同梱の選択肢 (`#author-embed-pubkey-field`) は `hidden` (新仕様は公開鍵を同梱しない。#916 決定 6)。`legacy` は dev ビルドの上書き (URL `?tcProofSpec=legacy` / localStorage `typedcode.dev.proofSpec`) のときだけで、そのとき同梱の選択肢が出る。授業 (`class`) の配布物には効かない |
 | `/author` の `#author-build-error` | `data-reason` | `unknown-exam` / `dirty` / `invalid` / `empty` / `no-languages` / `no-key` / `no-policy` / `invalid-variant` / `failed` | 書き出しを止めた理由 (#797)。`no-policy` = 種類が class なのに「実施のしかた」を選んでいない (#645。既定は当てない)。`invalid-variant` = 配布物の区分に使えない文字がある (#1321)。`no-key` のときは空いている署名鍵の欄へフォーカスが移る。`invalid` のときだけ中に `[data-issues]` を持つ |
+| 書き出した後の画面 (`#author-result-overlay`) の試験を開くリンク (`.author-link`) | `data-link-state` / `button` の `data-exam-link` / `[role="status"]` の `data-copied` | `ready` / `too-long` ・ `browser` / `seb` ・ コピーした `data-exam-link` の値 / `failed` | #1603 (`ui/exportResult.ts`)。`too-long` = 試験が大きくリンクにできない (ボタンは無い)。SEB を指定した試験では `seb` だけを出す。リンクで開けない legacy の形式では節ごと無い。`data-copied` は押すまで属性なし。リンクは長いので、画面にも属性にも出さない |
 
 ## 解答例の確認の状態 (`data-check-state`)
 

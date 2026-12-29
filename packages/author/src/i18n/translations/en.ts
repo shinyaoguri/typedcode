@@ -561,6 +561,17 @@ export const en: TranslationKeys = {
         'Record this code now. It is not contained in the plaintext, so losing it makes the problem undecryptable.',
       keyId: 'keyId',
       packageHash: 'packageHash',
+      linkHeading: 'Link that opens the exam',
+      linkHint:
+        'With this link, students start by entering the proctor code, without choosing a file. Paste it into a Moodle description, for example.',
+      copyLink: 'Copy link',
+      copySebLink: 'Copy link for SEB',
+      linkText: 'Open the exam (${examId})',
+      linkCopied: 'Copied.',
+      linkCopyFailed: 'Could not copy the link.',
+      linkNote:
+        'The link contains the exam you just exported. Paste it again after each export, and offer the .tcexam file next to it in case the link does not open.',
+      linkTooLong: 'This exam is too large for a link. Distribute the .tcexam file.',
     },
     memo: {
       title: 'TypedCode exam problem — proctor code record (for teachers; do NOT distribute to students)',
@@ -568,7 +579,7 @@ export const en: TranslationKeys = {
       problemFile: 'Problem file',
       note1: 'This proctor code is not contained in the plaintext package. If lost, the problem cannot be decrypted.',
       note2: 'Reveal it to students verbally / on the board at T0 (start time).',
-      note3: 'This file is for teachers. Distribute only the .tcexam file to students.',
+      note3: 'This file is for teachers. Give students only the .tcexam file or the link that opens the exam.',
     },
   },
 };
