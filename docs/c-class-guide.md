@@ -140,4 +140,4 @@ npm run bench:c -w @typedcode/e2e -- --channel chrome --headed --out c-bench.jso
 - 実際の Mac と Windows の Chrome での時間とメモリ、性能の低い端末
 - 学内の Wi-Fi と有線での取得の時間。フィルタやプロキシで `assets.typedcode.dev` と `challenges.cloudflare.com` が止められないか
 - 100 人を超える同時利用
-- Safe Exam Browser の実機
+- Safe Exam Browser での授業 (試験で確かめた範囲は [seb-macos-guide.md](seb-macos-guide.md))
