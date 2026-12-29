@@ -80,6 +80,8 @@ function startWorker(options: {
   protocol?: 'blob:' | 'data:';
   /** 偽の `loadPyodide` の中身 (Worker の `fetch` を渡す)。既定は何も読まずに終わる */
   loading?: (fetch: FetchLike) => Promise<void>;
+  /** Worker の元の fetch が拒否する理由 (既定は成功する) */
+  fetchFailure?: unknown;
 }) {
   const listeners = new Map<string, (e: unknown) => void>();
   /** importScripts に渡された URL と、その中身 */
@@ -89,6 +91,7 @@ function startWorker(options: {
   const outside: string[] = [];
   const nativeFetch: FetchLike = async (input) => {
     outside.push(String(input));
+    if ('fetchFailure' in options) throw options.fetchFailure;
     return new Response('from the network');
   };
   const context = vm.createContext({
@@ -119,6 +122,8 @@ function startWorker(options: {
   });
   vm.runInContext('globalThis.self = globalThis;', context);
   vm.runInContext(PYTHON_RUNNER_WORKER_SOURCE, context);
+  /** 利用者の Python が使う fetch (Pyodide を読み込む間の差し替えの前) */
+  const pythonFetch = (context as unknown as { fetch: FetchLike }).fetch;
 
   const messages: Msg[] = [];
   const waiters: { type: string; resolve: (m: Msg) => void }[] = [];
@@ -159,7 +164,7 @@ function startWorker(options: {
     imported,
     revoked: urls.revoked,
     outside,
-    nativeFetch,
+    pythonFetch,
     request,
     init,
     next,
@@ -281,8 +286,8 @@ describe('Python runner worker', () => {
     });
     w.init();
     await w.next(message);
-    expect(replaced).not.toBe(w.nativeFetch);
-    expect(w.context.fetch).toBe(w.nativeFetch);
+    expect(replaced).not.toBe(w.pythonFetch);
+    expect(w.context.fetch).toBe(w.pythonFetch);
     // 差し替えた関数を持ち続けた相手にも、渡した中身は返さない
     await replaced?.(`${INDEX_URL}pyodide.asm.wasm`);
     expect(w.outside).toEqual([`${INDEX_URL}pyodide.asm.wasm`]);
@@ -300,8 +305,31 @@ describe('Python runner worker', () => {
     w.init();
     await expect.poll(() => w.messages.filter((m) => m.type === 'ready').length).toBe(2);
     expect(loadings).toBe(2);
-    expect(w.context.fetch).toBe(w.nativeFetch);
+    expect(w.context.fetch).toBe(w.pythonFetch);
     expect(w.outside).toEqual([]);
+  });
+
+  it('gives a stack to a fetch error that has none, as in WebKit, and rejects with the same error (#1583)', async () => {
+    const error = new TypeError('Load failed');
+    Reflect.deleteProperty(error, 'stack');
+    const w = startWorker({ fetchFailure: error });
+    await expect(w.pythonFetch('https://example.com/')).rejects.toBe(error);
+    expect(error.stack).toBe('TypeError: Load failed');
+  });
+
+  it.each([
+    ['an error that has a stack', Object.assign(new TypeError('Failed to fetch'), { stack: 'original stack' })],
+    ['a reason that is not an object', 'aborted'],
+  ])('rejects with %s as it is', async (_name, reason) => {
+    const w = startWorker({ fetchFailure: reason });
+    await expect(w.pythonFetch('https://example.com/')).rejects.toBe(reason);
+    if (typeof reason === 'object') expect(reason.stack).toBe('original stack');
+  });
+
+  it('passes a successful response through', async () => {
+    const w = startWorker({});
+    expect(await (await w.pythonFetch('https://example.com/')).text()).toBe('from the network');
+    expect(w.outside).toEqual(['https://example.com/']);
   });
 
   it('reports init-error when Pyodide cannot be loaded', async () => {

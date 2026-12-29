@@ -9,6 +9,7 @@
  *   (自分が data URL から起きたときは data URL から。#1574)、Pyodide が自分で fetch する残り
  *   (wasm・標準ライブラリ・lock file) には、`loadPyodide` の間だけ差し替えた `fetch` で答える。ほかの URL (追加ライブラリの
  *   配信元と PyPI) は元の `fetch` へ通し、終わったら (失敗でも) 元に戻す (利用者の Python に差し替えた `fetch` を見せない)
+ * - 利用者の Python が使う `fetch` は、失敗の例外に `stack` を補うだけの薄い包み (#1583)
  * - 全体を即時関数で包み、MessagePort などを global に置かない。Pyodide の `js` は Worker の
  *   globalThis なので、Python のコードからは port に触れず、runner へ結果を偽れない。Worker の
  *   `postMessage` は runner が聞いていない
@@ -141,6 +142,22 @@ const WORKER_BODY = String.raw`
       g.URL.revokeObjectURL(url);
     }
   }
+
+  // WebKit は、CSP などで止めた fetch の例外に stack を付けない。Pyodide は stack の無い例外を Python の例外にできず、
+  // await したコードが終わらない (#1583) ので、無いときだけ足して同じ例外を投げ直す
+  function addMissingFetchStack() {
+    var original = g.fetch;
+    if (!original) return;
+    g.fetch = function fetch() {
+      return original.apply(g, arguments).catch(function (error) {
+        if (error && typeof error === 'object' && typeof error.stack !== 'string') {
+          Object.defineProperty(error, 'stack', { value: String(error), configurable: true, writable: true });
+        }
+        throw error;
+      });
+    };
+  }
+  addMissingFetchStack();
 
   // Pyodide が自分で fetch するファイルに、受け取った中身で答える。返り値で元の fetch に戻し、中身を手放す
   function serveFiles(files) {
