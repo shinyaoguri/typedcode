@@ -54,8 +54,18 @@ function broken(part: 'xml' | 'plist' = 'plist'): PlistFailure {
   return new PlistFailure({ kind: 'broken', part });
 }
 
+/**
+ * 文字列の中の CR を文字参照に直す。DOMParser は生の CRLF と CR を LF に直すが、macOS (SEB の読み手) はそのまま読むので、
+ * 直さないと Config Key が変わる。文字参照が効かない CDATA の中にあれば断る。
+ */
+function keepCarriageReturns(xml: string): string {
+  if (!xml.includes('\r')) return xml;
+  if (/<!\[CDATA\[(?:(?!\]\]>)[^\r])*\r/.test(xml)) throw broken();
+  return xml.replace(/<(string|key)>[^<]*<\/\1>/g, (element) => element.replaceAll('\r', '&#13;'));
+}
+
 function readRoot(xml: string): SebDict {
-  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  const doc = new DOMParser().parseFromString(keepCarriageReturns(xml), 'application/xml');
   if (doc.getElementsByTagName('parsererror').length > 0) throw broken('xml');
   const root = doc.documentElement;
   if (root?.nodeName !== 'plist') throw broken();

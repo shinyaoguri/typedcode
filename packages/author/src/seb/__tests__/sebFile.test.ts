@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MAX_SEB_BYTES, readSebFile, type SebFileError } from '../sebFile.js';
 
 const FIXTURE = new Uint8Array(readFileSync(join(import.meta.dirname, 'fixtures/local-exam-capture.seb')));
@@ -45,6 +45,15 @@ describe('readSebFile: readable files', () => {
   // happy-dom は XML 宣言の前の空白を許すので、空白を外す処理 (Chromium では要る) が消えてもここでは落ちない
   it('accepts a UTF-8 BOM and whitespace before the XML declaration', async () => {
     expect(await configKeyOf(withPrefix('\ufeff\r\n ', FIXTURE))).toBe(FIXTURE_CONFIG_KEY);
+  });
+
+  // happy-dom は CR を直さないので、値だけでは守れない。Chromium の DOMParser は生の CRLF を LF に直す
+  it('keeps CRLF inside strings, as macOS does', async () => {
+    const parse = vi.spyOn(DOMParser.prototype, 'parseFromString');
+    const result = await readSebFile(plist('<dict>\r\n<key>a</key>\r\n<string>x\r\ny</string>\r\n</dict>'));
+    expect(result.ok && result.settings.entries.get('a')).toEqual({ type: 'string', value: 'x\r\ny' });
+    expect(parse.mock.calls[0]![0]).toContain('<string>x&#13;\ny</string>');
+    parse.mockRestore();
   });
 
   it('returns the settings with their types, including originatorVersion', async () => {
