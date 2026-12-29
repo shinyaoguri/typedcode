@@ -164,4 +164,68 @@ describe('TabDragReorder', () => {
     expect(listeners(add)).toHaveLength(4);
     expect(listeners(remove)).toEqual(listeners(add));
   });
+
+  describe('with another row of tabs', () => {
+    let other: HTMLElement;
+    /** もう 1 つの列は y が 100–130、タブは幅 100px の x・y・z */
+    const y = 110;
+    const at = (type: string, clientX: number, clientY: number): void => {
+      document.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX, clientY }));
+    };
+
+    beforeEach(() => {
+      other = document.createElement('div');
+      for (const key of ['x', 'y']) {
+        const el = document.createElement('div');
+        el.className = 't';
+        el.dataset.key = key;
+        other.append(el);
+      }
+      document.body.append(other);
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        if (this === other) return { left: 0, right: 300, top: 100, bottom: 130 } as DOMRect;
+        const left = [...this.parentElement!.querySelectorAll('.t')].indexOf(this) * TAB_WIDTH;
+        return { left, top: 0, width: TAB_WIDTH } as DOMRect;
+      });
+    });
+
+    it.each([
+      ['between its tabs', 120, 'y'],
+      ['after its last tab', 280, null],
+    ])('reports the tab that follows when dropped %s', (_name, x, before) => {
+      const onDrop = vi.fn();
+      const { reorder } = setup({ other: { container: () => other, onDrop } });
+      mouse(tabEl('b'), 'mousedown', 150);
+      at('mousemove', x, y);
+      expect(other.querySelector('.sep')?.nextElementSibling?.getAttribute('data-key') ?? null).toBe(before);
+      at('mouseup', x, y);
+      expect([onDrop.mock.calls, reorder.mock.calls, document.querySelector('.sep')]).toEqual([
+        [['b', before]],
+        [],
+        null,
+      ]);
+    });
+
+    it('reorders its own tabs when dropped outside the other row, or while there is no other row', () => {
+      const onDrop = vi.fn();
+      const row = { current: other as HTMLElement | null };
+      const { reorder } = setup({ other: { container: () => row.current, onDrop } });
+      for (const [current, clientY] of [
+        [other, 10],
+        [null, y],
+      ] as const) {
+        row.current = current;
+        mouse(tabEl('a'), 'mousedown', 50);
+        at('mousemove', 260, clientY);
+        at('mouseup', 260, clientY);
+      }
+      expect([onDrop.mock.calls, reorder.mock.calls]).toEqual([
+        [],
+        [
+          [0, 2],
+          [0, 2],
+        ],
+      ]);
+    });
+  });
 });

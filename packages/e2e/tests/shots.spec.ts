@@ -686,6 +686,10 @@ const SHOTS = [
     file: '98-verify-narrow.png',
     caption: '検証 Web: 幅 768px のときの左端のバー (#1570)',
   },
+  {
+    file: '99-author-tab-menu.png',
+    caption: '作問画面: 分割したタブを右クリックしたところ。base にはメニューが無い (#1576)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -966,6 +970,21 @@ async function shootAuthorExplorerTree(page: Page, treeFile: ShotFile, menuFile:
   await folder.click({ button: 'right' });
   await expect(page.locator('[data-menu="explorer"]')).toBeVisible();
   await shoot(page, menuFile);
+}
+
+/** /author のタブのメニュー (#1576)。base にはメニューが無いので撮れない */
+async function shootAuthorTabMenu(page: Page, file: ShotFile): Promise<void> {
+  await openAuthorFolder(page, 'shots-material-1576', { ...TWO_PROBLEMS, 'メモ.txt': '次の回に使う案\n' });
+  for (const path of ['p1.problem.yaml', 'p2.problem.yaml', 'メモ.txt']) {
+    await explorerItem(page, path).click();
+    await expect(editorGroup(page)).toHaveAttribute('data-active-path', path);
+  }
+  await page.locator('#author-groups .editor-tab').nth(2).click({ button: 'middle' });
+  await page.locator('#author-split-btn').click();
+  await expect(page.locator('#author-groups .editor-tab')).toHaveCount(3);
+  await page.locator('#author-groups .editor-tab').first().click({ button: 'right' });
+  await expect(page.locator('[data-menu="tab"]')).toBeVisible();
+  await shoot(page, file);
 }
 
 /** /author で、ファイル名で開く一覧と、教材フォルダ全体の検索 (#1512)。base には無いので、撮らない */
@@ -1897,6 +1916,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
   test('/author のファイル名で開く・検索を撮る @shots', async ({ page }) => {
     await shootAuthorKeyboard(page, '91-author-quick-open.png', '92-author-search.png');
+  });
+
+  test('/author のタブのメニューを撮る @shots', async ({ page }) => {
+    await shootAuthorTabMenu(page, '99-author-tab-menu.png');
   });
 
   test('/author のフォルダのツリーを撮る @shots', async ({ page }) => {

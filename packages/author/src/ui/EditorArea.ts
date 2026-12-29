@@ -15,11 +15,15 @@
  * - タブにフォーカスがあるとき、左右の矢印・Home・End で移ると、開いている文書も切り替わる (下のパネルのタブと同じ。#1495)。
  *   Enter と Space は、選んでエディタへフォーカスを移す
  *
+ * - タブはドラッグで並べ替え、分割したもう片方の群へも動かせる (`@typedcode/app-ui/tab-drag-reorder`)。タブ列の右クリック・
+ *   メニューのキー・Shift+F10 でメニューを出す (項目は `TabCommands.ts`)。閉じたタブは `reopenClosed` で戻す (#1576)
+ *
  * タブを閉じる (未保存なら確かめる) かどうかはページが決めるので、閉じる操作は `onRequestClose` で渡す。
  */
 
 import * as monaco from 'monaco-editor';
 import { attachExternalTextDrop } from '@typedcode/app-ui/external-text-drop';
+import { TabDragReorder } from '@typedcode/app-ui/tab-drag-reorder';
 import { escapeHtml } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
 import type { AuthorWorkspace, WorkspaceChange } from '../workspace/authorWorkspace.js';
@@ -34,6 +38,8 @@ export interface EditorAreaHandlers {
   onStateChange(): void;
   /** タブの × (未保存なら確かめてから `close` を呼ぶのはページ)。`keepFocus` は `close` にそのまま渡す */
   onRequestClose(path: string, group: GroupIndex, keepFocus: boolean): void;
+  /** タブ列のメニューを (x, y) に出す。タブの無い所なら `path` は null */
+  onTabMenu(path: string | null, group: GroupIndex, x: number, y: number): void;
   /** 分割を閉じる (その群にしか無い未保存の文書を確かめるのはページ) */
   onRequestCloseGroup(group: GroupIndex): void;
   /** 試験の設定の「配布物を書き出す」 */
@@ -48,6 +54,7 @@ interface GroupSlot {
   /** Monaco 以外の表示を描く領域 */
   readonly view: HTMLElement;
   readonly empty: HTMLElement;
+  readonly drag: TabDragReorder;
   editor: monaco.editor.IStandaloneCodeEditor | null;
   /** 表示領域に描いている表示 (どの文書のどの表示か) */
   mounted: { path: string; view: string; instance: ViewInstance } | null;
@@ -121,13 +128,39 @@ export class EditorArea {
    * 群からタブを外す。どの群でも開いていなければモデルを捨て、文書を閉じる。`keepFocus` なら、群に残ったタブのうち選ばれたものへ
    * フォーカスを移す (キーボードで閉じると、押した × が無くなってフォーカスを失う。#1495)
    */
-  close(path: string, group: GroupIndex, keepFocus: boolean): void {
+  close(paths: readonly string[], group: GroupIndex, keepFocus: boolean): void {
     // 最後のタブを閉じた群は無くなり、もう片方の群が同じ番号になることがある
-    const tabsRemain = this.layout.group(group)?.tabs.some((other) => other !== path) === true;
-    this.layout.close(path, group);
-    this.disposeIfUnused(path);
+    const tabsRemain = this.layout.group(group)?.tabs.some((other) => !paths.includes(other)) === true;
+    for (const path of paths) this.layout.close(path, group);
+    for (const path of paths) this.disposeIfUnused(path);
     this.render();
     if (keepFocus && tabsRemain) this.focusSelectedTab(group);
+  }
+
+  /** タブを群 `to` の `at` 番目 (このタブを除いて数える) へ動かす */
+  moveTab(path: string, from: GroupIndex, to: GroupIndex, at: number): void {
+    this.layout.move(path, from, to, at);
+    this.render();
+    this.focusSelectedTab(this.layout.activeGroup);
+  }
+
+  /** 最後に閉じたタブを、元の群と位置に開き直す。もう開けないファイルは飛ばす */
+  async reopenClosed(): Promise<void> {
+    const workspace = this.workspace;
+    if (!workspace) return;
+    for (let tab = this.layout.lastClosed(); tab; tab = this.layout.lastClosed()) {
+      const opened = await workspace.open(tab.path);
+      if (workspace !== this.workspace) return;
+      if (!opened.ok) {
+        this.layout.forget(tab.path);
+        continue;
+      }
+      this.ensureModel(opened.document.path, opened.document.text);
+      this.layout.reopen(tab);
+      this.render();
+      this.focusSelectedTab(this.layout.activeGroup);
+      return;
+    }
   }
 
   split(): void {
@@ -219,6 +252,7 @@ export class EditorArea {
 
   /** ファイルの名前が変わった: タブの位置・元に戻す履歴・カーソルを保って、新しいパスに付け替える (#1508) */
   private renamePath(from: string, to: string): void {
+    this.layout.rename(from, to);
     const model = this.models.get(from);
     if (!model) return;
     this.models.delete(from);
@@ -227,7 +261,6 @@ export class EditorArea {
     this.modelListeners.delete(from);
     this.listenToModel(to, model);
     monaco.editor.setModelLanguage(model, monacoLanguageFor(to));
-    this.layout.rename(from, to);
     this.render();
   }
 
@@ -237,8 +270,9 @@ export class EditorArea {
       return;
     }
     if (change.kind === 'removed') {
-      if (!this.layout.isOpen(change.path)) return;
+      const open = this.layout.isOpen(change.path);
       this.layout.remove(change.path);
+      if (!open) return;
       this.disposeIfUnused(change.path);
       this.render();
       return;
@@ -279,9 +313,11 @@ export class EditorArea {
         <div class="author-preview" hidden></div>
         <p class="author-group-empty">${escapeHtml(t('author.editor.empty'))}</p>
       </div>`;
+    const tabs = element.querySelector<HTMLElement>('.editor-tabs')!;
     const slot: GroupSlot = {
       element,
-      tabs: element.querySelector<HTMLElement>('.editor-tabs')!,
+      tabs,
+      drag: this.createTabDrag(tabs, index),
       tools: element.querySelector<HTMLElement>('.author-group-tools')!,
       host: element.querySelector<HTMLElement>('.author-monaco')!,
       view: element.querySelector<HTMLElement>('.author-preview')!,
@@ -299,12 +335,43 @@ export class EditorArea {
       const path = (e.target as HTMLElement).closest<HTMLElement>('.editor-tab')?.dataset.path;
       if (e.button === 1 && path) this.handlers.onRequestClose(path, index, false);
     });
+    slot.tabs.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const path = (e.target as HTMLElement).closest<HTMLElement>('.editor-tab')?.dataset.path;
+      this.handlers.onTabMenu(path ?? null, index, e.clientX, e.clientY);
+    });
     slot.tools.addEventListener('click', (e) => this.onToolClick(e, index));
     // 群のどこを触っても、その群をアクティブにする
     element.addEventListener('focusin', () => this.focusGroup(index));
     element.addEventListener('mousedown', () => this.focusGroup(index));
     this.element.appendChild(element);
     return slot;
+  }
+
+  private createTabDrag(container: HTMLElement, index: GroupIndex): TabDragReorder {
+    const other: GroupIndex = index === 0 ? 1 : 0;
+    return new TabDragReorder({
+      container,
+      tabSelector: '.editor-tab',
+      tabIdOf: (tab) => tab.dataset.path,
+      ignoreSelector: '.tab-close-btn',
+      ghost: { className: 'editor-tab-ghost', parts: ['.tab-icon', '.tab-filename'] },
+      placeholderClassName: 'editor-tab-placeholder',
+      order: () => this.layout.group(index)?.tabs ?? [],
+      reorder: (from, to) => this.moveTab(this.layout.group(index)!.tabs[from]!, index, index, to),
+      other: {
+        container: () => (this.layout.group(other) ? this.slots[other]!.tabs : null),
+        onDrop: (path, before) => {
+          const tabs = this.layout.group(other)!.tabs.filter((tab) => tab !== path);
+          this.moveTab(path, index, other, before === null ? tabs.length : tabs.indexOf(before));
+        },
+      },
+      onClick: (path) => {
+        this.layout.open(path, index);
+        this.render();
+      },
+      render: () => this.renderTabs(),
+    });
   }
 
   private focusGroup(index: GroupIndex): void {
@@ -332,7 +399,14 @@ export class EditorArea {
   private onTabKeydown(e: KeyboardEvent, index: GroupIndex): void {
     const tab = (e.target as HTMLElement).closest<HTMLElement>('.editor-tab');
     const path = tab?.dataset.path;
-    if (!path || (e.target as HTMLElement).closest('.tab-close-btn')) return;
+    if (!path) return;
+    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+      e.preventDefault();
+      const { left, bottom } = tab.getBoundingClientRect();
+      this.handlers.onTabMenu(path, index, left, bottom);
+      return;
+    }
+    if ((e.target as HTMLElement).closest('.tab-close-btn')) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       this.layout.open(path, index);
@@ -429,7 +503,12 @@ export class EditorArea {
         })
         .join('');
       const owned = group.tabs.map((_, at) => tabId(at)).join(' ');
+      const focused =
+        document.activeElement?.matches('[role="tab"]') === true && slot.tabs.contains(document.activeElement);
       slot.tabs.innerHTML = owned && `<div role="tablist" aria-owns="${owned}"></div>${tabs}`;
+      for (const tab of slot.tabs.querySelectorAll<HTMLElement>('.editor-tab'))
+        slot.drag.attach(tab, tab.dataset.path!);
+      if (focused) this.focusSelectedTab(index);
     });
   }
 
