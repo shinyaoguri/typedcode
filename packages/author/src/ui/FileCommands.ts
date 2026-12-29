@@ -13,6 +13,7 @@ import type { AuthorWorkspace, PartReference, WorkspaceOpResult } from '../works
 import { splitStem } from '../workspace/copyInto.js';
 import { resolveWorkspaceReference, workspaceBasename } from '../workspace/paths.js';
 import { usersOf } from '../workspace/references.js';
+import type { TextReplacement } from '../workspace/textSearch.js';
 import { chooseImportConflict, confirmDelete, type DeletableFile, pickFileDialog } from './authorDialogs.js';
 import type { DroppedFile } from './droppedFiles.js';
 import { type ExplorerTarget, folderOf } from './explorerTree.js';
@@ -390,12 +391,43 @@ export class FileCommands {
     if (path !== null) this.report(await workspace.replacePart(part, path));
   }
 
+  /** 検索のビューからの、文字の置き換え (#1577) */
+  async replaceText(paths: readonly string[], edit: (text: string) => TextReplacement): Promise<void> {
+    const result = await this.host.workspace()?.replaceText(paths, edit);
+    if (!result) return;
+    const { files, count, unsaved, error } = result;
+    if (files > 0) {
+      const text = t(unsaved > 0 ? 'author.notices.replacedUnsaved' : 'author.notices.replaced', {
+        n: count,
+        files,
+        unsaved,
+      });
+      this.host.notify(
+        error ? `${describeOpError(error)} ${text}` : text,
+        error ? 'error' : 'info',
+        'replaced',
+        () => void this.undo()
+      );
+      this.host.refresh();
+    } else if (error) {
+      this.report({ ok: false, error });
+    } else {
+      this.host.notify(t('author.notices.replaceNone'), 'info', 'replaced');
+    }
+  }
+
   async undo(): Promise<void> {
     const workspace = this.host.workspace();
     if (!workspace?.canUndo) return;
     const result = await workspace.undo();
     if (!result.ok) {
       this.report(result);
+      if (result.error.kind === 'undo-changed') this.host.refresh();
+      return;
+    }
+    if (result.edited !== undefined) {
+      this.host.notify(t('author.notices.undoneReplace', { n: result.edited }), 'info', 'undone');
+      this.host.refresh();
       return;
     }
     this.host.notify(t('author.notices.undone', { path: result.path }), 'info', 'undone');

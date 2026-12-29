@@ -7,7 +7,15 @@
  */
 
 export type CommandId =
-  'save' | 'save-all' | 'split' | 'quick-open' | 'view-explorer' | 'view-search' | 'toggle-sidebar' | 'toggle-panel';
+  | 'save'
+  | 'save-all'
+  | 'split'
+  | 'quick-open'
+  | 'view-explorer'
+  | 'view-search'
+  | 'view-replace'
+  | 'toggle-sidebar'
+  | 'toggle-panel';
 
 const SHORTCUTS: Record<CommandId, { readonly key: string; readonly shift?: true }> = {
   save: { key: 's' },
@@ -16,6 +24,7 @@ const SHORTCUTS: Record<CommandId, { readonly key: string; readonly shift?: true
   'quick-open': { key: 'p' },
   'view-explorer': { key: 'e', shift: true },
   'view-search': { key: 'f', shift: true },
+  'view-replace': { key: 'h', shift: true },
   'toggle-sidebar': { key: 'b' },
   'toggle-panel': { key: 'j' },
 };

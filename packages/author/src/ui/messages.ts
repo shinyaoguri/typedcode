@@ -78,6 +78,8 @@ export function describeOpError(error: WorkspaceOpError): string {
       return t('author.notices.nothingToUndo');
     case 'undo-reference':
       return t('author.notices.undoReference', { path: error.path });
+    case 'undo-changed':
+      return t('author.notices.undoChanged', { paths: error.paths.join(', ') });
     case 'write-failed':
       return describeWriteFailure(error.result);
   }

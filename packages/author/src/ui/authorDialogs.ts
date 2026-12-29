@@ -8,6 +8,7 @@
  * - `replace-part` (別のファイルを選ぶ): `select[data-field="path"]`、`ok` / `cancel`
  * - `delete-files` (#1508): 消すファイルは `li[data-path]` (未保存の編集があれば `data-dirty="true"`、選べる行はチェックボックス)、
  *   使っている定義は `[data-used-by]` (定義のパス)、`delete` / `cancel`
+ * - `replace-all` (#1577): `replace` / `cancel`
  * - `conflict`: `reload` / `overwrite` / `cancel`
  * - `unsaved` (未保存のまま進むか): `discard` / `cancel`
  * - `copy-result` (問題のコピーの結果。#800): `close`。overlay に `data-copy-status`
@@ -423,6 +424,32 @@ export async function showCopyResult(view: CopyResultView): Promise<void> {
     }
   }
   await closed;
+}
+
+/** 「すべて置き換える」の前の確認 (#1577)。進むなら true */
+export async function confirmReplaceAll(paragraphs: readonly string[]): Promise<boolean> {
+  let confirmed = false;
+  const closed = showModal({
+    title: escapeHtml(t('author.replaceDialog.title')),
+    icon: 'codicon codicon-replace-all',
+    content: paragraphs.map((text) => `<p>${escapeHtml(text)}</p>`).join(''),
+    dialogName: 'replace-all',
+    className: 'author-dialog',
+    buttons: [
+      { text: escapeHtml(t('author.dialogs.cancel')), type: 'cancel', action: 'cancel' },
+      {
+        text: escapeHtml(t('author.replaceDialog.confirm')),
+        type: 'primary',
+        action: 'replace',
+        onClick: () => {
+          confirmed = true;
+          return true;
+        },
+      },
+    ],
+  });
+  await closed;
+  return confirmed;
 }
 
 /** 未保存の変更を捨てて進むか。進むなら true */

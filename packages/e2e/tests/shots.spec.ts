@@ -690,6 +690,10 @@ const SHOTS = [
     file: '99-author-tab-menu.png',
     caption: '作問画面: 分割したタブを右クリックしたところ。base にはメニューが無い (#1576)',
   },
+  {
+    file: '100-author-replace.png',
+    caption: '作問画面: 正規表現で探して置き換えるところ。base には置き換えの欄が無い (#1577)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -984,6 +988,23 @@ async function shootAuthorTabMenu(page: Page, file: ShotFile): Promise<void> {
   await expect(page.locator('#author-groups .editor-tab')).toHaveCount(3);
   await page.locator('#author-groups .editor-tab').first().click({ button: 'right' });
   await expect(page.locator('[data-menu="tab"]')).toBeVisible();
+  await shoot(page, file);
+}
+
+/** /author の検索の条件と置き換え (#1577)。base には置き換えの欄が無いので撮れない */
+async function shootAuthorReplace(page: Page, file: ShotFile): Promise<void> {
+  await openAuthorFolder(page, 'shots-material-1577', {
+    '第1回/最大値.c': 'int mx_value = a[0];\nfor (int i = 1; i < n; i++)\n  if (a[i] > mx_value) mx_value = a[i];\n',
+    '第1回/最大値.md': '`mx_value` に最大値を入れてください。\n',
+    '共通/util.h': 'extern int mx_count;\n',
+  });
+  await explorerItem(page, '第1回/最大値.c').click();
+  await page.keyboard.press('Control+Shift+h');
+  await page.locator('#author-search [data-field="query"]').fill('mx_(\\w+)');
+  await page.locator('#author-search [data-field="replacement"]').fill('max_$1');
+  await page.locator('#author-search [data-action="regex"]').click();
+  await expect(page.locator('#author-search')).toHaveAttribute('data-match-count', '5');
+  await page.locator('#author-search [data-line="1"]').first().hover();
   await shoot(page, file);
 }
 
@@ -1920,6 +1941,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
   test('/author のタブのメニューを撮る @shots', async ({ page }) => {
     await shootAuthorTabMenu(page, '99-author-tab-menu.png');
+  });
+
+  test('/author の置き換えを撮る @shots', async ({ page }) => {
+    await shootAuthorReplace(page, '100-author-replace.png');
   });
 
   test('/author のフォルダのツリーを撮る @shots', async ({ page }) => {

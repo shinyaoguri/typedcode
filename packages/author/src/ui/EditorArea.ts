@@ -283,7 +283,7 @@ export class EditorArea {
       if (model && doc && model.getValue() !== doc.text) {
         this.applyingFromWorkspace = true;
         try {
-          model.setValue(doc.text);
+          applyText(model, doc.text);
         } finally {
           this.applyingFromWorkspace = false;
         }
@@ -577,4 +577,20 @@ export class EditorArea {
     if (slot.editor && slot.editor.getModel() !== (model ?? null)) slot.editor.setModel(model ?? null);
     slot.editor?.updateOptions({ wordWrap: markdown ? 'on' : 'off' });
   }
+}
+
+/** 変わった所だけを 1 つの編集として当てる。`setValue` と違い、カーソルと「元に戻す」の履歴が残る (#1577) */
+function applyText(model: monaco.editor.ITextModel, text: string): void {
+  const before = model.getValue();
+  const shorter = Math.min(before.length, text.length);
+  let start = 0;
+  while (start < shorter && before[start] === text[start]) start++;
+  let end = 0;
+  while (end < shorter - start && before[before.length - 1 - end] === text[text.length - 1 - end]) end++;
+  const range = monaco.Range.fromPositions(model.getPositionAt(start), model.getPositionAt(before.length - end));
+  model.pushStackElement();
+  model.pushEditOperations([], [{ range, text: text.slice(start, text.length - end) }], () => null);
+  model.pushStackElement();
+  // 改行の種類が変わったときなど、編集では同じにならないもの
+  if (model.getValue() !== text) model.setValue(text);
 }

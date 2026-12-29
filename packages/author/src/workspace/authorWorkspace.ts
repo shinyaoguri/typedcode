@@ -38,7 +38,13 @@ import {
   type ProblemDefinitionPatch,
   updateProblemDefinitionText,
 } from './definitions.js';
-import { type DefinitionEdit, type FileMove, WorkspaceFileOperations, writeFailure } from './fileOperations.js';
+import {
+  type DefinitionEdit,
+  type FileMove,
+  type ReplaceTextResult,
+  WorkspaceFileOperations,
+  writeFailure,
+} from './fileOperations.js';
 import {
   buildExamBundleProblems,
   type ExamBundleBuildResult,
@@ -69,6 +75,7 @@ import { planCopy } from './copyInto.js';
 import type { WorkspaceReader } from './reader.js';
 import { entryFiles } from './references.js';
 import { decodeText } from './textFile.js';
+import type { TextReplacement } from './textSearch.js';
 
 /** 作問画面が使うフォルダの操作 (`MaterialFolder` が満たす)。 */
 export interface WorkspaceFolder extends WorkspaceReader {
@@ -203,6 +210,8 @@ export type WorkspaceOpError =
   | { readonly kind: 'nothing-to-undo' }
   /** 消したファイルは戻したが、定義が後から変わっていて、参照を戻せなかった */
   | { readonly kind: 'undo-reference'; readonly path: string }
+  /** 置き換えの後に中身が変わったファイルは戻さなかった (ほかは戻した) */
+  | { readonly kind: 'undo-changed'; readonly paths: readonly string[] }
   /** 書き込みが競合・失敗した (結果をそのまま持つ) */
   | {
       readonly kind: 'write-failed';
@@ -210,7 +219,9 @@ export type WorkspaceOpError =
     };
 
 export type WorkspaceOpResult =
-  { readonly ok: true; readonly path: string } | { readonly ok: false; readonly error: WorkspaceOpError };
+  /** `edited` は、文字の置き換えを取り消したときの、戻したファイルの数 */
+  | { readonly ok: true; readonly path: string; readonly edited?: number }
+  | { readonly ok: false; readonly error: WorkspaceOpError };
 
 /** 試験定義から書き出し用の問題列を作った結果。 */
 export type ExamExportResult =
@@ -352,6 +363,7 @@ export class AuthorWorkspace {
       definitionText: (path) => this.definitionText(path),
       document: (path) => this.document(path),
       definitionWritten: (path, text) => this.adoptSavedText(path, text),
+      setText: (path, text) => void this.setText(path, text),
       documentMoved: (from, to, text) => this.moveDocument(from, to, text),
       documentRemoved: (path) => {
         this.docs.delete(path);
@@ -1064,7 +1076,12 @@ export class AuthorWorkspace {
     return error ? fail(error) : { ok: true, path: resolved.path };
   }
 
-  /** 取り消せる操作 (名前の変更・移動・削除・取り外し) があるか */
+  /** ファイルの中の文字を置き換える (#1577)。未保存の編集がある文書は、開いている文書だけを直して保存しない */
+  replaceText(paths: readonly string[], edit: (text: string) => TextReplacement): Promise<ReplaceTextResult> {
+    return this.files.replaceText(paths, edit);
+  }
+
+  /** 取り消せる操作 (名前の変更・移動・削除・取り外し・置き換え) があるか */
   get canUndo(): boolean {
     return this.files.canUndo;
   }

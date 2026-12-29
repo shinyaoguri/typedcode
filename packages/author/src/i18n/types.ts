@@ -298,6 +298,23 @@ export interface TranslationKeys {
       summary: string;
       limited: string;
       none: string;
+      wholeWord: string;
+      regex: string;
+      invalidPattern: string;
+      toggleReplace: string;
+      replacePlaceholder: string;
+      replaceOne: string;
+      replaceFile: string;
+      replaceAll: string;
+      replaceLimited: string;
+    };
+    /** 「すべて置き換える」の確認 (#1577) */
+    replaceDialog: {
+      title: string;
+      body: string;
+      bodyEmpty: string;
+      unsaved: string;
+      confirm: string;
     };
     layout: { sidebar: string; panel: string };
     /** 行のメニューと、その場での名前の変更 (#1508) */
@@ -402,6 +419,11 @@ export interface TranslationKeys {
       changedOutside: string;
       oldRemains: string;
       deleteFailed: string;
+      undoChanged: string;
+      replaced: string;
+      replacedUnsaved: string;
+      replaceNone: string;
+      undoneReplace: string;
       nothingToUndo: string;
       undoReference: string;
     };

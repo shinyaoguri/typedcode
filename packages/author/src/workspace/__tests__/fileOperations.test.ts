@@ -257,6 +257,75 @@ describe('deleting', () => {
   });
 });
 
+describe('replacing text', () => {
+  const toMax = (text: string) => ({ text: text.replaceAll('最大値', 'MAX'), count: text.split('最大値').length - 1 });
+  const NAMES = ['最大値.md', '最大値-解答.c', '最大値.problem.yaml'];
+
+  it('saves closed files and unedited documents, reloads the definitions, and undoes all of it at once', async () => {
+    await workspace.open('最大値.md');
+    const before = fs.snapshot();
+    expect(await workspace.replaceText(NAMES, toMax)).toEqual({ files: 2, count: 4, unsaved: 0, error: null });
+    expect(fs.readFile('最大値.md')).toBe('# MAX\n');
+    expect(workspace.document('最大値.md')).toMatchObject({ text: '# MAX\n', dirty: false });
+    expect(workspace.problem('最大値.problem.yaml')).toMatchObject({ definition: { id: 'MAX' } });
+
+    expect(await workspace.undo()).toMatchObject({ ok: true, edited: 2 });
+    expect(fs.snapshot()).toEqual(before);
+    expect(workspace.document('最大値.md')).toMatchObject({ text: '# 最大値\n', dirty: false });
+    expect(workspace.canUndo).toBe(false);
+  });
+
+  it('changes a document with unsaved edits only in the document', async () => {
+    await workspace.open('最大値.md');
+    workspace.setText('最大値.md', '最大値 編集中');
+    expect(await workspace.replaceText(['最大値.md'], toMax)).toMatchObject({ files: 1, unsaved: 1 });
+    expect(workspace.document('最大値.md')).toMatchObject({ text: 'MAX 編集中', dirty: true });
+    expect(fs.readFile('最大値.md')).toBe(FILES['最大値.md']);
+    await workspace.undo();
+    expect(workspace.document('最大値.md')).toMatchObject({ text: '最大値 編集中', dirty: true });
+    expect(fs.readFile('最大値.md')).toBe(FILES['最大値.md']);
+  });
+
+  it('works on what is in the file now, not on what was searched', async () => {
+    await workspace.open('最大値.md');
+    fs.writeExternally('最大値.md', '外で直した 最大値\n');
+    fs.writeExternally('共通.md', '最大値 も\n');
+    fs.deleteExternally('最大値-解答.c');
+    expect(await workspace.replaceText(['最大値.md', '共通.md', '最大値-解答.c'], toMax)).toMatchObject({
+      files: 2,
+      error: null,
+    });
+    expect([fs.readFile('最大値.md'), fs.readFile('共通.md')]).toEqual(['外で直した MAX\n', 'MAX も\n']);
+  });
+
+  it('keeps the byte order mark of a closed file', async () => {
+    fs.writeExternally('共通.md', '\uFEFF最大値\n');
+    await workspace.replaceText(['共通.md'], toMax);
+    expect(new TextDecoder('utf-8', { ignoreBOM: true }).decode(fs.readBytes('共通.md'))).toBe('\uFEFFMAX\n');
+  });
+
+  it('undoes the rest and names the files changed since', async () => {
+    fs.writeExternally('共通.md', '最大値\n');
+    await workspace.replaceText(['最大値.md', '共通.md'], toMax);
+    fs.writeExternally('最大値.md', 'MAX と追記\n');
+    expect(errorOf(await workspace.undo())).toEqual({ kind: 'undo-changed', paths: ['最大値.md'] });
+    expect([fs.readFile('最大値.md'), fs.readFile('共通.md')]).toEqual(['MAX と追記\n', '最大値\n']);
+  });
+
+  it('stops at a file that cannot be written, and undoes what was written', async () => {
+    fs.failWrites = (path) => (path === '最大値.problem.yaml' ? new Error('disk') : undefined);
+    const result = await workspace.replaceText(NAMES, toMax);
+    expect(result).toMatchObject({ files: 1, count: 1, error: { kind: 'write-failed' } });
+    expect((await workspace.undo()).ok).toBe(true);
+    expect(fs.readFile('最大値.md')).toBe(FILES['最大値.md']);
+  });
+
+  it('leaves nothing to undo when nothing matched', async () => {
+    expect(await workspace.replaceText(['共通.md'], toMax)).toMatchObject({ files: 0, count: 0, error: null });
+    expect(workspace.canUndo).toBe(false);
+  });
+});
+
 describe('parts whose file is missing', () => {
   const starter = { problem: '過去問/探索.problem.yaml', role: 'starter', reference: '探索.py' } as const;
 
