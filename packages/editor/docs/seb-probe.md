@@ -67,7 +67,7 @@ SEB モードの文書を COEP `require-corp` にし、Turnstile を迂回せず
 
 ## 結果の持ち出し
 
-SEB のクリップボードは SEB の中に閉じていて、外のアプリに貼れない。結果は「結果を送信」で workers へ POST し、`npm run dev` を動かしているターミナル (wrangler のログ) に `[seb-probe] report {...}` の 1 行として出たものを写す (echo の GET は `[seb-probe] echo {...}`)。SEB は設定 (禁止するプロセスの一覧) によって起動時に他のアプリを終了させ、Claude Code などのアプリから起こしたプロセスも一緒に止まりうるので、`npm run dev` は Terminal.app で起こし、`npm run dev 2>&1 | tee <ログのファイル>` のようにファイルにも残しておくと、SEB を終えた後に読める。鍵の照合も、送った結果に生の値と URL が入っているので、SEB を終えた後に 4 の式で計算できる (SEB の中で鍵を貼らなくてよい)。本文の上限は他の POST と同じ (`MAX_JSON_BODY_BYTES`。`packages/workers/src/body.ts`) で、超えると 400 になる。
+SEB のクリップボードは SEB の中に閉じていて、外のアプリに貼れない。結果は「結果を送信」で workers へ POST し、`npm run dev` を動かしているターミナル (wrangler のログ。下のとおりファイルに残す) に `[seb-probe] report {...}` の 1 行として出たものを写す (echo の GET は `[seb-probe] echo {...}`)。SEB 3.7.2 は起動時に Terminal.app を終了させ、そこで動かしていた `npm run dev` も一緒に止まる。`npm run dev` は端末から切り離したプロセス (新しいセッションの子。Python なら `subprocess.Popen(..., start_new_session=True)`) で起こし、出力をファイルに残す。切り離したプロセスは SEB の起動の後も動き続け、アセスメントモードの SEB からも `localhost` に届いた (#1041)。ログは SEB を終えた後に読む。鍵の照合も、送った結果に生の値と URL が入っているので、SEB を終えた後に 4 の式で計算できる (SEB の中で鍵を貼らなくてよい)。本文の上限は他の POST と同じ (`MAX_JSON_BODY_BYTES`。`packages/workers/src/body.ts`) で、超えると 400 になる。
 
 ## 関連
 
