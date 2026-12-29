@@ -71,7 +71,7 @@ describe('buildTimeline', () => {
   it('shows the days of the deployment in Japan: the record, or the build of what is running', () => {
     const { points } = ready([...production, ...beta]);
     expect(points[0]?.environments).toEqual([
-      { id: 'production', apps: APPS, versions: ['1.5.1'], days: ['2026-11-20'] },
+      { id: 'production', apps: APPS, versions: ['1.5.1'], days: ['2026-11-20'], links: [] },
     ]);
     expect(points[1]?.environments[0]?.days).toEqual(['2026-12-27']);
   });

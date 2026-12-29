@@ -22,7 +22,8 @@
 
 /**
  * @typedef {'verify' | 'editor' | 'author'} AppName
- * @typedef {{ envVar: string, portVar: string, defaultPort: number, production: string, beta: string }} AppOriginSpec
+ * @typedef {{ envVar: string, portVar: string, defaultPort: number, production: string, beta: string, pagesHost: string }} AppOriginSpec
+ *   `pagesHost` は Pages のプロジェクトのホスト。配信の alias は、そのサブドメイン (`dev.<pagesHost>` など) になる
  */
 
 /** @type {Readonly<Record<AppName, AppOriginSpec>>} */
@@ -33,6 +34,7 @@ export const APP_ORIGINS = Object.freeze({
     defaultPort: 5174,
     production: 'https://verify.typedcode.dev',
     beta: 'https://verify-beta.typedcode.dev',
+    pagesHost: 'typedcode-verify.pages.dev',
   },
   editor: {
     envVar: 'VITE_EDITOR_URL',
@@ -40,6 +42,7 @@ export const APP_ORIGINS = Object.freeze({
     defaultPort: 5173,
     production: 'https://typedcode.dev',
     beta: 'https://beta.typedcode.dev',
+    pagesHost: 'typedcode.pages.dev',
   },
   author: {
     envVar: 'VITE_AUTHOR_URL',
@@ -47,6 +50,7 @@ export const APP_ORIGINS = Object.freeze({
     defaultPort: 5175,
     production: 'https://author.typedcode.dev',
     beta: 'https://author-beta.typedcode.dev',
+    pagesHost: 'typedcode-author.pages.dev',
   },
 });
 
@@ -59,6 +63,21 @@ export const APP_ORIGINS = Object.freeze({
  */
 export function stableAppUrl(app) {
   return `${APP_ORIGINS[app].production}/`;
+}
+
+/** `revisionOrigin` の名前に入れるコミットの桁数。publish-app.yml の `rev-` の step と同じ */
+const REVISION_LENGTH = 12;
+
+/**
+ * main のそのコミットの時点のアプリの origin (#1585)。publish-app.yml が、開発版へ配信した dist を同じ名前の branch でも送る。
+ * 配信が落ちたコミットには無い。
+ *
+ * @param {AppName} app
+ * @param {string} commit 40 桁のコミット
+ * @returns {string} 末尾に `/` を付けない origin
+ */
+export function revisionOrigin(app, commit) {
+  return `https://rev-${commit.slice(0, REVISION_LENGTH)}.${APP_ORIGINS[app].pagesHost}`;
 }
 
 /**

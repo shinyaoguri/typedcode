@@ -27,7 +27,12 @@ import {
   openProgramSourcesDialog,
   saveProgramSources,
 } from './helpers/programSources.js';
-import { openStatusPage, publishBetaWithoutVersionFile, statusResponses } from './helpers/statusPage.js';
+import {
+  openStatusPage,
+  publishBetaWithoutVersionFile,
+  publishRevision,
+  statusResponses,
+} from './helpers/statusPage.js';
 import { MIXED_SUBMISSIONS, writeSubmissionZips } from './helpers/submissionSet.js';
 import { VerifyWebApp, type PanelViewName } from './helpers/verifyWeb.js';
 import {
@@ -2353,11 +2358,20 @@ test.describe('見た目・動きの証跡 @shots', () => {
   test('検証 Web の状況ページを撮る @shots', async ({ page }) => {
     const responses = statusResponses();
     publishBetaWithoutVersionFile(responses);
+    for (const index of [0, 1, 3]) publishRevision(responses, index);
     // 「取得できない」の欄も写す
     delete responses['https://api-staging.example.workers.dev/health'];
     await openStatusPage(page, responses);
     if ((await page.locator('#status-page').count()) > 0) {
       await expect(page.locator('#status-page')).toHaveAttribute('data-state', 'ready');
+    }
+    // 間に入った変更と、その時点のアプリへのリンクも写す
+    const gap = page.locator('.timeline-gap-details[data-count="4"]');
+    if ((await gap.count()) > 0) {
+      await gap.locator('> summary').click();
+      await expect(gap).toHaveAttribute('data-state', 'ready');
+      // リンクを確かめる要求が済むまで待つ (base の版は要求を出さない)
+      await page.waitForLoadState('networkidle');
     }
     await shoot(page, '93-verify-status-page.png', { fullPage: true });
   });

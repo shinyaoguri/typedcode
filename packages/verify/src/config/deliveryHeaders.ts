@@ -94,6 +94,8 @@ export function statusPageCspDirectives(dev: StatusPageOrigins): CspDirectives {
     ...origins,
     'https://*.workers.dev',
     'https://*.typedcode.dev',
+    // 途中のコミットの時点のアプリ (#1585)
+    ...Object.values(APP_ORIGINS).map(({ pagesHost }) => `https://*.${pagesHost}`),
     'https://api.github.com',
     WEB_ANALYTICS_CONNECT_ORIGIN,
   ];

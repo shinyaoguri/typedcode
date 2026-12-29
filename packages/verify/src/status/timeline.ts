@@ -14,9 +14,11 @@ import {
   formatJst,
   groupByCommit,
   type HistoryCommit,
+  PAGES_APPS,
   type StatusCell,
   type StatusSnapshot,
 } from './model.js';
+import type { AppLink } from './revisions.js';
 
 /** 点の中の並び。ふつうに進んでいる順 (古い方から) */
 const TIMELINE_ENVIRONMENTS = [...ENVIRONMENT_IDS].reverse();
@@ -27,6 +29,8 @@ export interface PointEnvironment {
   readonly versions: readonly string[];
   /** 配信した日 (日本時間)。アプリごとに違えば全部。分からなければ空 */
   readonly days: readonly string[];
+  /** 動いているアプリを開く先 (workers は画面を持たないので入れない) */
+  readonly links: readonly AppLink[];
 }
 
 export interface TimelinePoint {
@@ -88,6 +92,10 @@ function pointEnvironments(members: readonly StatusCell[]): PointEnvironment[] {
         apps: own.map((member) => member.app),
         versions: known(details.map(({ version }) => version)),
         days: known(details.map(({ day }) => day)),
+        links: PAGES_APPS.flatMap((app) => {
+          const url = own.find((member) => member.app === app)?.url;
+          return url ? [{ app, url }] : [];
+        }),
       },
     ];
   });

@@ -115,6 +115,19 @@ export function publishBetaWithoutVersionFile(responses: Record<string, unknown>
   responses[`${GITHUB}/compare/${sha}...${HEAD}`] = compare(BETA_BEHIND);
 }
 
+/** main の先頭から `index` 番目のコミットの時点のアプリを、開発版の `rev-<コミット>` の配信として足す */
+export function publishRevision(responses: Record<string, unknown>, index: number): void {
+  const sha = historySha(index);
+  for (const [app, project] of [
+    ['editor', 'typedcode'],
+    ['verify', 'typedcode-verify'],
+    ['author', 'typedcode-author'],
+  ] as const) {
+    const url = `https://rev-${sha.slice(0, 12)}.${project}.pages.dev/version.json`;
+    responses[url] = versionFile(app, `dev+${sha.slice(0, 7)}`, sha.slice(0, 7));
+  }
+}
+
 /** `responses` だけが届く状態で、状況ページを開く。`responses` は開いた後に書き換えてよい (次の取得から効く) */
 export async function openStatusPage(page: Page, responses: Record<string, unknown>): Promise<void> {
   await page.route(

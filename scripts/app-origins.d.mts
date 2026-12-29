@@ -9,6 +9,9 @@ export interface AppOriginSpec {
   defaultPort: number;
   production: string;
   beta: string;
+  pagesHost: string;
 }
 
 export const APP_ORIGINS: Readonly<Record<AppName, AppOriginSpec>>;
+
+export function revisionOrigin(app: AppName, commit: string): string;

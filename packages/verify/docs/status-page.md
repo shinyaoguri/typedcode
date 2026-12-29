@@ -22,7 +22,9 @@ dev・beta・production の editor・verify・author・workers で、いま配�
 | main との差 | 〃 `compare/<コミット>...<main の先頭の SHA>`。main の先頭を読めなかったときだけ、枝の名前の `main` と比べる |
 | 点の間に入った変更 | 〃 main の先頭の SHA を起点にした一覧の、奥のページ |
 | `version.json` を持たない版 (production の v1.x、beta の `v2027.2.0-beta.24` まで) | GitHub の、その環境の Deployments の記録 |
+| 途中のコミットの時点のアプリ | `https://rev-<コミットの先頭 12 桁>.<project>.pages.dev/version.json`。間を開いたときだけ読む (`revisions.ts`) |
 
+- **途中のコミットのアプリは、開発版への配信のたびに付ける名前で開く** (#1585): `publish-app.yml` が、`dev` へ送った dist を branch `rev-<コミット>` でも送る。名前の形は `scripts/app-origins.mjs` の `revisionOrigin` と揃える。`version.json` が同じコミットを返したアプリにだけリンクを出し、10 コミット続けて無ければ、それより古いものは確かめない。API は 1 つしかない開発版の Worker につながり、アプリどうしのリンクも `dev` の最新を指す
 - beta と production の origin の正本は `scripts/app-origins.mjs`。dev は、自分の origin と、ビルドに渡した `VITE_EDITOR_URL`・`VITE_AUTHOR_URL`
 - **`/version.json` は、別の origin から読めるようにし、キャッシュさせない** (`scripts/pages-headers.mjs` の `versionFileHeaderRule`)
 
@@ -67,5 +69,8 @@ e2e の `verify-web-status.spec.ts` が読む。変えるときは同じ PR で�
 | 〃 | `data-commit-group` | 欄と同じ印 | どのアプリもいない main の先頭には**属性が無い** |
 | `#timeline-unplaced > li` | `data-environment` | 環境 | 位置が分からない環境 (一部のアプリだけのこともある) |
 | `.timeline-gap-details` | `data-count` / `data-state` | コミット数 / `closed` (まだ読んでいない)・`loading`・`ready`・`unavailable` | 間に入った変更。0 コミットの間には**要素が無い** |
+| 〃 | `data-revisions` | `loading` / `ready` | 途中のコミットのアプリを確かめている / 確かめ終わった。一覧を読むまでは**属性が無い** |
+| `.timeline-gap-details li` | `data-commit` | 40 桁のコミット | 間に入ったコミットの 1 行 |
+| `.status-app-links a` | `data-app` | `editor` / `verify` / `author` | 動いているアプリを開くリンク |
 | `.timeline-changes` | `data-kind` / `data-count` | `feat` / `fix` / `perf` / `other` と件数 | 種類別の一覧。0 件の種類には**要素が無い** |
 | `#status-commits li` | `data-commit-group` / `data-environments` | 欄と同じ印 / 環境の空白区切り | コミットごとのまとめの 1 行 |

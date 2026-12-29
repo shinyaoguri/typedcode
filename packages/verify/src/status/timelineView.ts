@@ -4,9 +4,10 @@
  * 件名は外から来た文字列なので textContent で入れる (`dom.ts` の `element`)。PR の番号は `timeline.ts` が数字だけを通す。
  */
 
-import { commitLine, element, externalLink, REPOSITORY_URL, required } from './dom.js';
+import { appLinks, commitLine, commitLink, element, externalLink, REPOSITORY_URL, required } from './dom.js';
 import type { GapCommits, MainHistory } from './history.js';
 import { ENVIRONMENT_NAMES, describeFailure, type Failure, type HistoryCommit } from './model.js';
+import type { FindRevisions } from './revisions.js';
 import {
   appsNote,
   CHANGE_KIND_NAMES,
@@ -26,9 +27,15 @@ import {
 /** これより点が多いと横に並びきらないので、広い画面でも縦に並べる */
 const MAX_HORIZONTAL_POINTS = 4;
 
+/** 間の中身の読み方。どちらも、間を開いたときに初めて呼ぶ */
+export interface GapSources {
+  readonly readGap: MainHistory['readGap'];
+  readonly findRevisions: FindRevisions;
+}
+
 const formatCount = (count: number) => count.toLocaleString('ja-JP');
 
-function renderEnvironment({ id, apps, versions, days }: PointEnvironment): HTMLElement {
+function renderEnvironment({ id, apps, versions, days, links }: PointEnvironment): HTMLElement {
   const name = element('strong', '', ENVIRONMENT_NAMES[id]);
   const block = element(
     'div',
@@ -37,6 +44,7 @@ function renderEnvironment({ id, apps, versions, days }: PointEnvironment): HTML
     element('div', 'status-version', versions.join('・') || '版が分からない'),
     element('div', 'status-detail', days.length > 0 ? `配信 ${days.join('・')}` : '配信した日が分からない')
   );
+  if (links.length > 0) block.append(appLinks('div', links, ENVIRONMENT_NAMES[id]));
   block.dataset.environment = id;
   return block;
 }
@@ -72,9 +80,10 @@ function renderPoint(point: TimelinePoint, gap: Gap | undefined): HTMLElement {
   return item;
 }
 
-function renderCommit({ subject }: HistoryCommit): HTMLElement {
+function renderCommit({ sha, subject }: HistoryCommit): HTMLElement {
   const { text, pr } = splitSubject(subject);
-  const item = element('li', '', text);
+  const item = element('li', '', commitLink(sha), ' ', text);
+  item.dataset.commit = sha;
   if (pr !== null) item.append(' ', externalLink(`${REPOSITORY_URL}/pull/${pr}`, `#${pr}`));
   return item;
 }
@@ -105,7 +114,31 @@ function renderChanges(gap: Gap, { commits }: GapCommits): Node[] {
   return nodes;
 }
 
-function renderGap(gap: Gap, readGap: MainHistory['readGap']): HTMLElement {
+/** 一覧の行に、そのコミットの時点のアプリを開くリンクを足す。確かめ終わるまでの間も、一覧は読める */
+async function addRevisionLinks(
+  details: HTMLElement,
+  commits: readonly HistoryCommit[],
+  findRevisions: FindRevisions
+): Promise<void> {
+  const rows = new Map(
+    [...details.querySelectorAll<HTMLElement>('li[data-commit]')].map((li) => [li.dataset.commit, li])
+  );
+  const note = element('p', 'status-note', '各コミットの時点のアプリを確かめています。');
+  details.querySelector('.timeline-gap-changes')?.prepend(note);
+  details.dataset.revisions = 'loading';
+  let found = 0;
+  await findRevisions(commits, ({ sha }, links) => {
+    found += 1;
+    rows.get(sha)?.append(' ', appLinks('span', links, sha.slice(0, 7)));
+  });
+  note.textContent =
+    found > 0
+      ? 'アプリの名前 (editor など) を押すと、そのコミットの時点のアプリが開きます。API は、いまの開発版のものです。'
+      : 'この間に、開けるアプリはありません。';
+  details.dataset.revisions = 'ready';
+}
+
+function renderGap(gap: Gap, { readGap, findRevisions }: GapSources): HTMLElement {
   const { from, to, count } = gap;
   const changes = element('div', 'timeline-gap-changes');
   const compare = `${REPOSITORY_URL}/compare/${from.mergeBase}...${to.mergeBase}`;
@@ -126,6 +159,7 @@ function renderGap(gap: Gap, readGap: MainHistory['readGap']): HTMLElement {
         ? renderChanges(gap, result)
         : [element('p', 'status-unavailable', `一覧を読めない (${describeFailure(result)})。開き直すと読み直します。`)])
     );
+    if (result.kind === 'known') void addRevisionLinks(details, result.commits, findRevisions);
   };
   // 奥のページは大きいので、開いたときに初めて読む。読めなかったときは、開き直せば読み直す
   details.addEventListener('toggle', () => {
@@ -144,7 +178,7 @@ function renderUnplaced({ id, apps }: Unplaced): HTMLElement {
 }
 
 /** 図と、間ごとの中身と、位置の分からない環境を描く */
-export function renderTimeline(timeline: Timeline, readGap: MainHistory['readGap']): void {
+export function renderTimeline(timeline: Timeline, sources: GapSources): void {
   const ready = timeline.kind === 'ready';
   const points = ready ? timeline.points : [];
   const gaps = gapsOf(points);
@@ -160,6 +194,6 @@ export function renderTimeline(timeline: Timeline, readGap: MainHistory['readGap
   list.replaceChildren(...points.map((point, index) => renderPoint(point, gaps[index - 1])));
   required('timeline-unplaced').replaceChildren(...(ready ? timeline.unplaced.map(renderUnplaced) : []));
   required('timeline-gaps').replaceChildren(
-    ...gaps.filter(({ count }) => count > 0).map((gap) => renderGap(gap, readGap))
+    ...gaps.filter(({ count }) => count > 0).map((gap) => renderGap(gap, sources))
   );
 }

@@ -154,6 +154,21 @@ body {
   white-space: nowrap;
 }
 
+/* 動いているアプリを開くリンク */
+.status-app-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
+.status-app-links a {
+  text-decoration: underline;
+}
+
+.timeline-changes .status-app-links {
+  margin-left: 8px;
+}
+
 .timeline-ahead {
   color: var(--text-warning);
 }

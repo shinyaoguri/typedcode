@@ -4,8 +4,9 @@
  */
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { applyAppOrigin, resolveAppOrigin, stableAppUrl } from './app-origins.mjs';
+import { applyAppOrigin, resolveAppOrigin, revisionOrigin, stableAppUrl } from './app-origins.mjs';
 
 describe('resolveAppOrigin', () => {
   it('uses the given URL normalized to its origin, dropping the path and the trailing slash', () => {
@@ -74,6 +75,17 @@ describe('applyAppOrigin', () => {
     const empty = {};
     applyAppOrigin('editor', { env: empty, dev: false });
     assert.deepEqual(empty, { VITE_EDITOR_URL: 'https://typedcode.dev' });
+  });
+});
+
+describe('revisionOrigin', () => {
+  it('names the alias that publish-app.yml deploys for the commit (#1585)', () => {
+    const commit = '4b17120f0123456789abcdef0123456789abcdef';
+    assert.equal(revisionOrigin('editor', commit), 'https://rev-4b17120f0123.typedcode.pages.dev');
+    assert.equal(revisionOrigin('verify', commit), 'https://rev-4b17120f0123.typedcode-verify.pages.dev');
+    assert.equal(revisionOrigin('author', commit), 'https://rev-4b17120f0123.typedcode-author.pages.dev');
+    const workflow = readFileSync(new URL('../.github/workflows/publish-app.yml', import.meta.url), 'utf8');
+    assert.match(workflow, /run: echo "branch=rev-\$\{GITHUB_SHA:0:12\}" >> "\$GITHUB_OUTPUT"/);
   });
 });
 

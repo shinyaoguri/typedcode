@@ -3,6 +3,7 @@ import {
   BETA_BEHIND,
   openStatusPage,
   publishBetaWithoutVersionFile,
+  publishRevision,
   statusResponses,
   V1_COMMIT,
 } from './helpers/statusPage.js';
@@ -163,6 +164,41 @@ test('版を返さない beta.24 は、配信の記録から図に置く (#1540)
   await expect(point).toHaveAttribute('data-behind', `${BETA_BEHIND}`);
   await expect(point).toContainText('配信 2026-12-27');
   await expect(page.locator('#timeline-unplaced > li')).toHaveCount(0);
+});
+
+test('図の各環境と、間のコミットのうち配信があるものから、動いているアプリを開ける (#1585)', async ({ page }) => {
+  const responses = statusResponses({ betaBehind: BETA_BEHIND });
+  for (const index of [0, 2]) publishRevision(responses, index);
+  await openStatusPage(page, responses);
+  await waitReady(page);
+
+  const beta = page.locator('#timeline-points .timeline-environment[data-environment="beta"] .status-app-links a');
+  const hrefs = (els: Element[]) => els.map((el) => (el as HTMLAnchorElement).href);
+  expect(await beta.evaluateAll(hrefs)).toEqual([
+    'https://beta.typedcode.dev/',
+    'https://verify-beta.typedcode.dev/',
+    'https://author-beta.typedcode.dev/',
+  ]);
+
+  const details = page.locator('.timeline-gap-details[data-count="4"]');
+  await details.locator('> summary').click();
+  await expect(details).toHaveAttribute('data-revisions', 'ready');
+  const rows = await details.locator('li[data-commit]').evaluateAll((els) =>
+    els.map((el) => ({
+      commit: (el as HTMLElement).dataset.commit?.slice(0, 12),
+      links: [...el.querySelectorAll<HTMLAnchorElement>('.status-app-links a')].map((link) => link.href),
+    }))
+  );
+  expect(rows).toHaveLength(BETA_BEHIND);
+  const open = rows.filter(({ links }) => links.length > 0);
+  expect(open).toHaveLength(2);
+  for (const { commit, links } of open) {
+    expect(links).toEqual(
+      ['typedcode', 'typedcode-verify', 'typedcode-author'].map(
+        (project) => `https://rev-${commit}.${project}.pages.dev/`
+      )
+    );
+  }
 });
 
 test('幅 390px では図が縦に並び (上が新しい)、間を開いても横にはみ出さない (#1506)', async ({ page }) => {

@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type MainHistory, openMainHistory } from '../history.js';
 import type { Failure } from '../model.js';
 import { jsonReader } from '../request.js';
+import type { FindRevisions } from '../revisions.js';
 import { loadStatus } from '../sources.js';
 import { buildTimeline, type TimelinePoint } from '../timeline.js';
 import { renderTimeline } from '../timelineView.js';
@@ -17,22 +18,29 @@ const HTML = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../.
 const points = () => [...document.querySelectorAll<HTMLElement>('#timeline-points > li')];
 const gaps = () => [...document.querySelectorAll<HTMLDetailsElement>('.timeline-gap-details')];
 
+const noRevisions: FindRevisions = async () => {};
+
 async function show(overrides: Record<string, Answer> = {}): Promise<void> {
   const { fetch } = serve({ ...answers(), ...overrides });
   const read = jsonReader({ fetch });
   const history = openMainHistory(read);
   const onUpdate = (snapshot: Parameters<typeof buildTimeline>[0]) =>
-    renderTimeline(buildTimeline(snapshot), history.readGap);
+    renderTimeline(buildTimeline(snapshot), { readGap: history.readGap, findRevisions: noRevisions });
   await loadStatus({ targets: TARGETS, read, history, onUpdate });
 }
 
 /** 2 つの点だけの図を描く */
-function showGap(count: number, readGap: MainHistory['readGap']): HTMLDetailsElement {
+function showGap(
+  count: number,
+  readGap: MainHistory['readGap'],
+  findRevisions: FindRevisions = noRevisions
+): HTMLDetailsElement {
   const point = (behind: number, mainDay: string | null): TimelinePoint => {
     const commit = (behind % 10).toString().repeat(40);
     return { label: null, commit, environments: [], mainDay, behind, mergeBase: commit, ahead: 0 };
   };
-  renderTimeline({ kind: 'ready', points: [point(count, null), point(0, '2026-12-27')], unplaced: [] }, readGap);
+  const points = [point(count, null), point(0, '2026-12-27')];
+  renderTimeline({ kind: 'ready', points, unplaced: [] }, { readGap, findRevisions });
   return gaps()[0]!;
 }
 
@@ -41,7 +49,7 @@ function setOpen(details: HTMLDetailsElement, open: boolean): void {
   details.dispatchEvent(new Event('toggle'));
 }
 
-const commit = (subject: string) => ({ sha: 'a'.repeat(40), date: '2026-12-27T00:00:00Z', subject });
+const commit = (subject: string, sha = 'a'.repeat(40)) => ({ sha, date: '2026-12-27T00:00:00Z', subject });
 
 beforeEach(() => {
   document.body.innerHTML = (/<body>([\s\S]*)<\/body>/.exec(HTML)?.[1] ?? '').replace(/<script[\s\S]*?<\/script>/g, '');
@@ -70,6 +78,25 @@ describe('timeline view', () => {
     expect(points()[1]?.textContent).not.toContain('main に無いコミット');
   });
 
+  it('opens the running apps of each environment from its point, but not the API', async () => {
+    await show();
+    const links = (environment: string) =>
+      [...document.querySelectorAll<HTMLAnchorElement>(`[data-environment="${environment}"] .status-app-links a`)].map(
+        (a) => [a.dataset.app, a.getAttribute('href'), a.getAttribute('aria-label')]
+      );
+    expect(links('beta')).toEqual([
+      ['editor', 'https://beta.typedcode.dev/', 'ベータ版の editor を開く'],
+      ['verify', 'https://verify-beta.typedcode.dev/', 'ベータ版の verify を開く'],
+      ['author', 'https://author-beta.typedcode.dev/', 'ベータ版の author を開く'],
+    ]);
+    expect(links('production').map(([, href]) => href)).toEqual([
+      'https://typedcode.dev/',
+      'https://typedcode.dev/verify',
+      'https://typedcode.dev/author',
+    ]);
+    expect(links('dev')).toHaveLength(3);
+  });
+
   it('names the environments without a position below the points instead of placing them', async () => {
     await show({
       'https://beta.typedcode.dev/version.json': 'offline',
@@ -86,7 +113,7 @@ describe('timeline view', () => {
 
   it('draws no point and gives the reason when the head of main is unknown', () => {
     const unavailable: Failure = { kind: 'unavailable', reason: 'http', httpStatus: 403 };
-    renderTimeline(unavailable, vi.fn());
+    renderTimeline(unavailable, { readGap: vi.fn(), findRevisions: vi.fn() });
     expect(document.getElementById('status-timeline')?.dataset.state).toBe('unavailable');
     expect(document.getElementById('timeline-message')?.textContent).toBe('main の先頭が分からない (HTTP 403)');
     expect(points()).toEqual([]);
@@ -105,7 +132,7 @@ describe('timeline view', () => {
 
   it('counts the changes by kind, links the pull request and folds away the ones users do not see', async () => {
     const subjects = ['feat: 足す (#12)', 'docs: 書く', 'fix: 直す', 'feat: <img src=x>'];
-    const details = showGap(4, async () => ({ kind: 'known', commits: subjects.map(commit) }));
+    const details = showGap(4, async () => ({ kind: 'known', commits: subjects.map((subject) => commit(subject)) }));
     setOpen(details, true);
     await vi.waitFor(() => expect(details.dataset.state).toBe('ready'));
     const lists = [...details.querySelectorAll<HTMLElement>('ul')];
@@ -115,10 +142,38 @@ describe('timeline view', () => {
       ['other', '1', false],
     ]);
     expect(details.textContent).toContain('新機能 2・修正 1・性能 0・その他 1');
-    expect([...lists[0]!.querySelectorAll('a')].map((a) => [a.textContent, a.href])).toEqual([
+    expect(
+      [...lists[0]!.querySelectorAll('li:first-child > a')].map((a) => [a.textContent, a.getAttribute('href')])
+    ).toEqual([
+      ['aaaaaaa', `https://github.com/shinyaoguri/typedcode/commit/${'a'.repeat(40)}`],
       ['#12', 'https://github.com/shinyaoguri/typedcode/pull/12'],
     ]);
     expect(lists[0]!.textContent).toContain('<img src=x>');
+  });
+
+  it('adds the apps as of a commit to its row, and only to the commits that have them', async () => {
+    const [withApp, without] = [commit('feat: a', 'b'.repeat(40)), commit('docs: b')];
+    const details = showGap(
+      2,
+      async () => ({ kind: 'known', commits: [without, withApp] }),
+      async (commits, onFound) => {
+        expect(commits).toEqual([without, withApp]);
+        onFound(withApp, [{ app: 'verify', url: 'https://rev-b.example/' }]);
+      }
+    );
+    setOpen(details, true);
+    await vi.waitFor(() => expect(details.dataset.revisions).toBe('ready'));
+    const links = [...details.querySelectorAll('.status-app-links a')];
+    expect(links.map((a) => [a.closest('li')?.dataset.commit, a.getAttribute('href')])).toEqual([
+      [withApp.sha, 'https://rev-b.example/'],
+    ]);
+    expect(details.textContent).toContain('そのコミットの時点のアプリが開きます');
+  });
+
+  it('says that no app can be opened when none of the commits has one', async () => {
+    const details = showGap(1, async () => ({ kind: 'known', commits: [commit('fix: x')] }));
+    setOpen(details, true);
+    await vi.waitFor(() => expect(details.textContent).toContain('開けるアプリはありません'));
   });
 
   it('says that the list is cut short when it does not hold the whole gap', async () => {
