@@ -174,9 +174,11 @@ export const ja: TranslationKeys = {
     hashChainCheckpoint:
       'チェックポイント：一定間隔でチェックポイントを作成し、証明の区切りを設けます。サーバーの署名を受け取ると、受け取ったことも記録します',
     hashChainPosw:
-      'Proof of Sequential Work (PoSW)：試験のタブと、以前の形式で記録を始めたタブでは、操作イベントごとに順番どおりの計算を行い、結果を証明に含めます。この計算はWeb Workerでバックグラウンド実行されます。それ以外のタブでは行いません',
+      'Proof of Sequential Work (PoSW)：以前の形式で記録を始めたタブでは、操作イベントごとに順番どおりの計算を行い、結果を証明に含めます。この計算はWeb Workerでバックグラウンド実行されます。それ以外のタブでは行いません',
     hashChainFingerprint:
       'ブラウザフィンガープリント：証明ファイルには次のブラウザ環境情報が含まれます — ユーザーエージェント、言語設定（優先言語の一覧）、プラットフォーム、CPU コア数、メモリ量、画面（解像度・色深度・表示倍率）、タイムゾーン（UTC との時差）、GPU のベンダー名とレンダラー名、Cookie の有効・無効、Do Not Track の設定、タッチ点数。描画結果（canvas）やインストール済みフォントの一覧は収集しません',
+    hashChainSeb:
+      'Safe Exam Browser（SEB）の記録：SEB を使う指定のある試験を SEB の中で開くと、ページの URL と、その URL と SEB の設定から計算したハッシュに、サーバーが時刻つきで署名した記録を証明に含めます。SEB の外で開くと、外で開いたことを証明に含めます',
     hashChainNote: 'この仕組みにより、記録された編集の列が後から書き換えられていないことを第三者が検証できます。',
 
     // Bot検出
@@ -192,7 +194,7 @@ export const ja: TranslationKeys = {
     // データ保存
     dataStorageTitle: 'データ保存',
     dataStorageDesc:
-      '<strong>コード・打鍵内容・個人情報は送信せず、データはブラウザのローカルストレージ（IndexedDB）にのみ保存されます。サーバーへ送るのは、人間確認のための Turnstile トークンと、時刻証明のためのセッション ID・端末 fingerprint のハッシュ・ハッシュチェーンの値と時刻だけです。</strong>',
+      '<strong>コード・打鍵内容・個人情報は送信せず、データはブラウザのローカルストレージ（IndexedDB）にのみ保存されます。サーバーへ送るのは、人間確認のための Turnstile トークンと、時刻証明のためのセッション ID・端末 fingerprint のハッシュ・ハッシュチェーンの値と時刻、Safe Exam Browser（SEB）を使う指定のある試験での SEB の記録のためのページの URL と、その URL と SEB の設定から計算したハッシュだけです。</strong>',
     dataStorageDetailHeading: '保存されるデータ：',
     dataStorageCode: 'エディタの内容：作成したコードのソースファイル',
     dataStorageEvents: '操作ログ：すべてのキーストローク、カーソル移動、外部入力のイベントデータ',

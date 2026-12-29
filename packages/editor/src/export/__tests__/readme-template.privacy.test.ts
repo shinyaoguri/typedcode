@@ -2,7 +2,8 @@
  * export ZIP の README「プライバシーに関する注意」の固定 (#470)。
  *
  * 利用規約の dataStorageDesc (#412) と同じ事実 (サーバーへ送るのは Turnstile トークンと、
- * 時刻証明のためのセッション ID・端末 fingerprint のハッシュ・ハッシュチェーンの値と時刻だけ)
+ * 時刻証明のためのセッション ID・端末 fingerprint のハッシュ・ハッシュチェーンの値と時刻、SEB の記録のための
+ * ページの URL とハッシュだけ (#1602))
  * を書いていること、「自動アップロードなし」という事実と食い違う断言が戻らないことを確かめる。
  */
 
@@ -27,6 +28,7 @@ describe('README のプライバシーに関する注意', () => {
     expect(readme).toContain('セッション ID');
     expect(readme).toContain('端末 fingerprint のハッシュ');
     expect(readme).toContain('ハッシュチェーンの値と時刻');
+    expect(readme).toContain('URL と SEB の設定から計算したハッシュ');
   });
 
   it('en: 送信内容を規約と同じ事実で書き、「No automatic upload」とは書かない', () => {
@@ -37,5 +39,6 @@ describe('README のプライバシーに関する注意', () => {
     expect(readme).toContain('session ID');
     expect(readme).toContain('hash of the device fingerprint');
     expect(readme).toContain('hash-chain values with their timestamps');
+    expect(readme).toContain('hashes calculated from that URL and the SEB settings');
   });
 });
