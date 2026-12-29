@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>URLFilterEnable</key>
+	<false/>
+	<key>URLFilterEnableContentFilter</key>
+	<false/>
+	<key>allowDownUploads</key>
+	<true/>
+	<key>allowDownloads</key>
+	<true/>
+	<key>allowPreferencesWindow</key>
+	<true/>
+	<key>allowQuit</key>
+	<true/>
+	<key>allowScreenCapture</key>
+	<true/>
+	<key>allowUploads</key>
+	<true/>
+	<key>browserMediaCaptureScreen</key>
+	<true/>
+	<key>browserWindowWebView</key>
+	<integer>3</integer>
+	<key>chooseFileToUploadPolicy</key>
+	<integer>2</integer>
+	<key>enableLogging</key>
+	<true/>
+	<key>hashedQuitPassword</key>
+	<string></string>
+	<key>lockdownModePolicy</key>
+	<integer>0</integer>
+	<key>newBrowserWindowByLinkPolicy</key>
+	<integer>2</integer>
+	<key>newBrowserWindowByScriptPolicy</key>
+	<integer>2</integer>
+	<key>openDownloads</key>
+	<false/>
+	<key>originatorVersion</key>
+	<string>SEB_OSX_3.7.2</string>
+	<key>quitURL</key>
+	<string>http://localhost:8090/quit</string>
+	<key>quitURLConfirm</key>
+	<false/>
+	<key>sebConfigPurpose</key>
+	<integer>0</integer>
+	<key>sendBrowserExamKey</key>
+	<false/>
+	<key>startURL</key>
+	<string>http://localhost:8090/</string>
+</dict>
+</plist>
