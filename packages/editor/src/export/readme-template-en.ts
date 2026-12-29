@@ -325,6 +325,7 @@ function typingProofV2EventsBlock(): string {
 | \`screenshotFailed\` | A screenshot that could not be taken, with the reason |
 | \`checkpointReceived\` | Receipt of a server signature (which checkpoint it signs, hash of the received signature) |
 | \`sebAbsent\` | An exam meant for Safe Exam Browser was opened outside Safe Exam Browser (recorded each time it is opened) |
+| \`sebAttestation\` | The setting value read from Safe Exam Browser, signed by the server with the time (recorded each time the exam is opened) |
 
 `;
 }

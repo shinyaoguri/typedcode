@@ -1,6 +1,6 @@
 # packages/workers — エラーコード・CORS・濫用防止
 
-`/api/checkpoint/sign` のエラーコード、token と cp の仕様の選び方 (`proofSpec`)、CORS の許可判定 (`ALLOWED_ORIGINS`)、上限と Rate Limiting を触るときに読む。[AGENTS.md](../AGENTS.md) から移した節で、エンドポイントの一覧と不変条件は AGENTS.md にある。
+`/api/checkpoint/sign` と `/api/seb/*` のエラーコード、token と cp の仕様の選び方 (`proofSpec`)、CORS の許可判定 (`ALLOWED_ORIGINS`)、上限と Rate Limiting を触るときに読む。[AGENTS.md](../AGENTS.md) から移した節で、エンドポイントの一覧と不変条件は AGENTS.md にある。
 
 ## エラーコード (`/api/checkpoint/sign`)
 
@@ -50,9 +50,33 @@
 - KV の record は署名した仕様を `proofSpec` に持つ ([kv.md](kv.md))。同じ `sessionId` / `tabId` で別の種類の token が来たら 409 `SPEC_MISMATCH` にし、cp の連鎖 (`previousSignedCheckpointHash`) と冪等の返却 (`lastEnvelope`) が種類をまたがないようにする。token・要求・record の全組の結果は `src/__tests__/checkpointSpecMatrix.test.ts` の表にある
 - 値域は shared の `ISSUABLE_SPEC_IDS`。workers は仕様の識別子・反復数・kind を書き写さない。仕様ごとの分岐は `default` の無い `switch` で、`ISSUABLE_SPEC_IDS` に足して分岐を忘れると型検査が落ちる。**legacy の発行は、editor を新仕様へ切り替えた後に #916 で撤去する** (それまでは省略 = legacy)。応答の形 (`{ success, token }` / `{ envelope }`) は種類によらず同じ (AGENTS.md の不変条件 10)
 
+## SEB の記録 (`/api/seb/nonce`・`/api/seb/attest`。#1052)
+
+手順・nonce の形・この記録で言えないことは [system-spec §4.12](../../../docs/system-spec.md) の「SEB の中で受けた記録の手順」。実装は `src/sebAttestation.ts`。
+
+| エンドポイント | 本文 | 応答 |
+|---|---|---|
+| `/api/seb/nonce` | `{ sessionStartToken, chainHash }` | `{ nonce }` |
+| `/api/seb/attest` | `{ sessionStartToken, nonce, url, configKeyHash, browserExamKeyHash }` (`browserExamKeyHash` は無ければ `null`) | `{ attestation }` (`seb-attestation@1` の envelope) |
+
+- 見る順は、本文の形 → token → 署名鍵 → 要求の頻度 → nonce → `sessionId` → URL → 署名。token の検証・署名鍵の解決・要求の頻度の上限 (binding も数も) は `/api/checkpoint/sign` と同じ関数で、そのコード (`SCHEMA_INVALID`・`TOKEN_REQUIRED`・`TOKEN_INVALID`・`TOKEN_EXPIRED`・`SPEC_MISMATCH` 400・`RATE_LIMITED`・`SIGNING_KEY_*`・`SIGNING_ERROR`) も同じ意味で返る。受けるのは `session-token@2` だけで、legacy の token は `SPEC_MISMATCH` になる
+- **状態を持たない**: KV にも Durable Object にも触れず、使った nonce も覚えない。期限 (2 分) の中の使い回しは防がない
+- **期待する Config Key は照合しない**: workers は問題パッケージを知らない。照合は採点側 (system-spec §6.4)
+- `sessionId`・URL・nonce はログにも応答の文面にも出さない
+
+加えて返すコードは次のとおり (どれも 400)。
+
+| Code | 意味 | editor の扱い |
+|---|---|---|
+| `NONCE_INVALID` | nonce の形か署名が不正 | その起動ではやめる |
+| `NONCE_EXPIRED` | 期限切れ、発行の時刻が未来、発行の後に署名鍵が替わった | nonce から取り直す |
+| `NONCE_SESSION_MISMATCH` | nonce と token の `sessionId` が違う | その起動ではやめる |
+| `URL_NOT_ALLOWED` | URL の origin が許可リストに無い、`http(s)` でない、資格情報を含む | 同上 |
+| `URL_NONCE_MISMATCH` | URL のクエリの `sebNonce` が 1 つでない、または送られた nonce と違う | 同上 |
+
 ## CORS と濫用防止の設計
 
-CORS は `ALLOWED_ORIGINS` (env var, カンマ区切り) による**許可リスト方式**で実装する (`src/index.ts` の `resolveCorsOrigin`)。
+CORS は `ALLOWED_ORIGINS` (env var, カンマ区切り) による**許可リスト方式**で実装する (`src/cors.ts` の `resolveCorsOrigin`)。SEB の記録も、署名してよい URL の origin を同じ関数で決める (#1052)。
 
 許可判定の優先順位 (**fail-closed**):
 
@@ -92,6 +116,7 @@ CORS は `ALLOWED_ORIGINS` (env var, カンマ区切り) による**許可リス
 - **キーは検証済みの `sessionId`**。IP は使わない (教室では出口 IP を共有する。#1011)
 - **数は概算**: Cloudflare の拠点ごとに数え、数の同期は裏で行われるので、上限を少し超えて通ることがある。集中を抑えるためのもので、厳密な上限ではない。**費用の歯止めでもない** (上限いっぱいで送り続ければ、1 セッションで 1 日 86 万件ほど通る)。断った要求は数に足されない (上の文書。2026-12-26 に確認)
 - **制限の故障では止めない**: binding が無い (手元の `npm run dev`) か `limit()` が例外を投げたら、そのまま署名へ進む。例外は `[checkpoint] rate limit check failed (signing anyway):` としてログに残る
+- `/api/seb/*` (#1052) も同じ binding で同じ数に入る。試験を開くたびに 1 タブ 2 件なので、下の計算はほとんど変わらない
 - token の無い要求、`/api/session/start`、`/api/verify-captcha` は対象外 (検証済みのキーが無い)。下の Rate limiting rule が受け持つ
 
 **正規の利用が 600 件に収まる計算**。1 人が 60 秒に出す要求は、その間に作る cp と、それまでに溜まっていた cp の数に、失敗の再送を足したものになる (1 タブは 1 つずつ順に送り、署名が付いた cp は送り直さない。再送は backoff で間が空くので、1 タブで 1 分に 6 件ほどまで)。溜まる数を決めるのは打鍵の合計で、開いているタブの数ではない (操作していないタブは cp を作らない)。

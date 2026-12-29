@@ -243,6 +243,7 @@ describe('enterInstanceConflictReadOnly', () => {
           { signedCheckpointService: signing[1] },
         ],
       },
+      sebAttestation: { stop: vi.fn() },
       screenshotTracker: { setCaptureEnabled: vi.fn() },
       guard: { dispose: vi.fn() },
       setEditorReadOnly: vi.fn(),
@@ -258,7 +259,7 @@ describe('enterInstanceConflictReadOnly', () => {
     vi.restoreAllMocks();
   });
 
-  it('stops recording, saving, signing, screenshots and the heartbeat, and shows the conflict screen', () => {
+  it('stops recording, saving, signing, the SEB record, screenshots and the heartbeat, and shows the conflict screen', () => {
     const t = targets();
 
     enterInstanceConflictReadOnly(t);
@@ -266,6 +267,7 @@ describe('enterInstanceConflictReadOnly', () => {
     expect(t.eventRecorder?.setEnabled).toHaveBeenCalledWith(false);
     expect(t.tabManager?.suspendPersistence).toHaveBeenCalled();
     expect(t.signing.map((s) => s.dispose.mock.calls.length)).toEqual([1, 1]);
+    expect(t.sebAttestation?.stop).toHaveBeenCalled();
     expect(t.screenshotTracker?.setCaptureEnabled).toHaveBeenCalledWith(false);
     expect(t.guard.dispose).toHaveBeenCalled();
     expect(t.setEditorReadOnly).toHaveBeenCalled();

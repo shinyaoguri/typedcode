@@ -64,8 +64,8 @@ export interface StartupStages {
   initializeCodeExecution(): void;
   /** Phase 8: セッションの再開を記録する */
   recordSessionResumed(previous: PreviousSessionState, session: SessionResolution): void;
-  /** Phase 8.5: SEB で受ける指定の試験を SEB の外で開いたことを記録する (#1054) */
-  recordSebAbsence(): void;
+  /** Phase 8.5: SEB で受ける指定の試験を、SEB の外 (#1054)・中 (#1052) で開いたことを記録する。中の記録は待たない */
+  recordSebEvidence(): void;
   /** Phase 9: 下のバーの時計 */
   startStatusBarClock(): void;
   /** Phase 10: アイドルの監視 */
@@ -118,7 +118,7 @@ export async function initializeApp(stages: StartupStages): Promise<void> {
 
   // Phase 8〜8.5: 起動のしかたの記録。試験のタブはこの時点で開き終えている (解錠も復元も Phase 4.9 より前)
   stages.recordSessionResumed(previous.state, session);
-  stages.recordSebAbsence();
+  stages.recordSebEvidence();
 
   // Phase 9〜10
   stages.startStatusBarClock();

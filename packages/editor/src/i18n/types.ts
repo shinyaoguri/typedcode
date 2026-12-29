@@ -589,6 +589,8 @@ export interface TranslationKeys {
     screenshotFailed: string;
     /** SEB で受ける指定の試験を SEB の外で開いた (#1054) */
     sebAbsent: string;
+    /** SEB の中で読んだ設定の値を、サーバが署名した (#1052) */
+    sebAttestation: string;
     sessionResumed: string;
   };
 

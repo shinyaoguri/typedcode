@@ -294,6 +294,21 @@ describe('TabManager re-acquires the signing token on TOKEN_EXPIRED (#682)', () 
     });
   });
 
+  it('announces a re-acquired token once it is the one to sign with (#1052)', async () => {
+    const { tabManager, signingToken } = await setup();
+    ui.performVerificationWithUI.mockResolvedValue(anchoredVerification(rootToken));
+    const fresh = sessionToken('fresh', '2026-11-01T00:00:00.000Z');
+    turnstile.performTurnstileVerification.mockResolvedValue({ success: true, score: 1, sessionToken: fresh });
+    await tabManager.createTab('a.c', 'c', '');
+    const tokensAtNotice: unknown[] = [];
+    tabManager.setOnSigningTokenAdopted(() => tokensAtNotice.push(signingToken()));
+
+    tabManager.handleSigningTokenExpired(rootToken);
+    await flushMicrotasks();
+
+    expect(tokensAtNotice).toEqual([fresh]);
+  });
+
   it('re-acquires the exam signing-only token once the server rejects it as expired', async () => {
     const { tabManager, signingToken } = await setup();
     const old = sessionToken('old', '2026-10-01T00:00:00.000Z');

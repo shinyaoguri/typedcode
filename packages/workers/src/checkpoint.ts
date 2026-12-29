@@ -18,29 +18,17 @@
 
 import {
   CHECKPOINT_PUBLIC_KEYS,
-  LEGACY_TYPING_PROOF_SPEC_ID,
-  TYPING_PROOF_SPEC_V2,
   checkRegistryKeyValidityAt,
   findCheckpointPublicKey,
-  isIssuableSpecId,
-  sessionTokenSpecOf,
   validateSignedCheckpointInput,
-  verifySessionStartToken,
-  verifySessionTokenV2WithRegistry,
 } from '@typedcode/shared/checkpoint';
-import type {
-  CheckpointPublicKey,
-  IssuableSpecId,
-  SessionStartToken,
-  SessionStartTokenVerificationResult,
-  SignedCheckpointInput,
-} from '@typedcode/shared/checkpoint';
+import type { CheckpointPublicKey, IssuableSpecId, SignedCheckpointInput } from '@typedcode/shared/checkpoint';
 import { MAX_JSON_BODY_BYTES, readJsonBodyLimited } from './body.js';
 import { readRequestedProofSpec } from './proofSpec.js';
+import { verifyRequestToken } from './sessionTokenAuth.js';
 import {
   judgeAgainstRecord,
   judgeContinuation,
-  judgeTokenUse,
   reject,
   type ErrorBody,
   type IssuedCheckpointEnvelope,
@@ -63,7 +51,15 @@ import type { CheckpointSessionNamespace, SessionSignOutcome, SessionSignRequest
 
 export { clampServerTimestamp } from './signingSteps.js';
 
-export interface CheckpointEnv {
+/** 署名鍵の設定 (`getSigningKey` が読む) */
+export interface SigningKeyEnv {
+  /** ECDSA-P256 秘密鍵 JWK を JSON 文字列で注入 */
+  CHECKPOINT_SIGNING_KEY_JWK?: string;
+  /** 秘密鍵に対応する keyId (CHECKPOINT_PUBLIC_KEYS に存在する必要あり) */
+  CHECKPOINT_SIGNING_KEY_ID?: string;
+}
+
+export interface CheckpointEnv extends SigningKeyEnv {
   CHECKPOINT_SESSIONS: KVNamespace;
   /** 記録の保存先 (`kv` / `durable-object`。無ければ `kv`)。読み取りは `resolveCheckpointStore` だけが行う (ADR-1416) */
   CHECKPOINT_STORE?: string;
@@ -71,10 +67,6 @@ export interface CheckpointEnv {
   CHECKPOINT_SESSION_OBJECTS?: CheckpointSessionNamespace;
   /** sessionId ごとの要求頻度の上限 (#1328)。上限値は `wrangler.<環境>.toml`。無い環境 (手元の dev) では頻度を見ない */
   CHECKPOINT_SIGN_RATE_LIMITER?: RateLimit;
-  /** ECDSA-P256 秘密鍵 JWK を JSON 文字列で注入 */
-  CHECKPOINT_SIGNING_KEY_JWK?: string;
-  /** 秘密鍵に対応する keyId (CHECKPOINT_PUBLIC_KEYS に存在する必要あり) */
-  CHECKPOINT_SIGNING_KEY_ID?: string;
 }
 
 /** KV に保存されたタブ台帳の実行時形検査 (#297)。 */
@@ -82,11 +74,12 @@ function isTabRegistry(v: unknown): v is string[] {
   return Array.isArray(v) && v.every((t) => typeof t === 'string');
 }
 
-interface CorsResponder {
+/** 応答に付ける CORS ヘッダ (要求の Origin と設定は、作る側の index.ts が握る) */
+export interface CorsResponder {
   cors(extraHeaders?: Record<string, string>): HeadersInit;
 }
 
-function jsonResponse(body: unknown, status: number, cors: HeadersInit): Response {
+export function jsonResponse(body: unknown, status: number, cors: HeadersInit): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
@@ -128,7 +121,7 @@ function samePublicKeyParts(a: JsonWebKey, b: JsonWebKey): boolean {
  * keyId・理由は例外に載せるがログ専用で、JWK の値は例外にもログにも出さない。
  */
 export async function getSigningKey(
-  env: CheckpointEnv,
+  env: SigningKeyEnv,
   registry: readonly CheckpointPublicKey[] = CHECKPOINT_PUBLIC_KEYS,
   nowMs: number = Date.now()
 ): Promise<ResolvedSigner> {
@@ -178,45 +171,6 @@ export async function getSigningKey(
   return cachedPrivateKey;
 }
 
-/** body から取り出した token (形だけを見たもの。種類と署名は未検証) */
-interface ExtractedSessionToken {
-  payload: Record<string, unknown>;
-  signature: string;
-  keyId: string;
-}
-
-/**
- * リクエスト body から sessionStartToken を取り出す (形だけの緩い検査)。
- * 署名・registry・payload の実検証は、token の種類ごとの shared の検証器が行う (`verifyTokenBySpec`)。
- */
-function extractSessionStartToken(parsed: unknown): ExtractedSessionToken | null {
-  if (!parsed || typeof parsed !== 'object') return null;
-  const raw = (parsed as Record<string, unknown>).sessionStartToken;
-  if (!raw || typeof raw !== 'object') return null;
-  const token = raw as Record<string, unknown>;
-  if (!token.payload || typeof token.payload !== 'object') return null;
-  if (typeof token.signature !== 'string' || typeof token.keyId !== 'string') return null;
-  return raw as unknown as ExtractedSessionToken;
-}
-
-/**
- * token をその種類の検証器で検証する (#915)。どれも registry-only で、戻りの形は同じ (`environment` を含む)。
- * 種類 (`sessionTokenSpecOf`) は payload の名乗りで、名乗りと中身の食い違いは検証器が落とす。
- * `default` を置かない: 発行できる仕様を足して分岐を忘れると、別の仕様に寄らずに型検査が落ちる。
- */
-function verifyTokenBySpec(
-  token: ExtractedSessionToken,
-  spec: IssuableSpecId,
-  registry: readonly CheckpointPublicKey[]
-): Promise<SessionStartTokenVerificationResult> {
-  switch (spec) {
-    case LEGACY_TYPING_PROOF_SPEC_ID:
-      return verifySessionStartToken(token as unknown as SessionStartToken, registry);
-    case TYPING_PROOF_SPEC_V2:
-      return verifySessionTokenV2WithRegistry(token, registry);
-  }
-}
-
 /** 形の検査を通った sign リクエスト (token は未検証で、body から取り出してもいない) */
 interface SignRequest {
   body: unknown;
@@ -248,56 +202,9 @@ async function readSignRequest(request: Request): Promise<StageResult<SignReques
   return { ok: true, value: { body, input: validation.input, requestedSpec: requested.spec } };
 }
 
-/** token の種類・署名・鍵を確かめ、この要求の署名に使ってよいかを見る。返すのは token の種類 (= cp の種類) */
-async function verifyRequestToken(
-  { body, input, requestedSpec }: SignRequest,
-  signingKeyId: string | undefined,
-  registry: readonly CheckpointPublicKey[]
-): Promise<StageResult<IssuableSpecId>> {
-  // ADR-0027 (#136): 署名は sessionStartToken 前提。sessionId はクライアント任意文字列
-  // なので、新規 sessionId 連打で per-session 上限を回避する KV write 増幅 DoS に開いていた。
-  // token は ECDSA でステートレス検証でき、sessionId を「Turnstile 1 回」に束縛する
-  // (KV read より前に検証し、無認証リクエストには KV コストを一切払わない)。
-  const token = extractSessionStartToken(body);
-  if (!token) {
-    return reject(401, {
-      error: 'sessionStartToken is required to sign checkpoints (ADR-0027)',
-      code: 'TOKEN_REQUIRED',
-    });
-  }
-  // #915: cp の種類は token の種類で決まる (クライアントに選ばせない)。どの種類でもない token は署名を見ずに
-  // TOKEN_INVALID (下の検証失敗と同じ扱い)。
-  const claimedSpec = sessionTokenSpecOf(token);
-  const tokenSpec = isIssuableSpecId(claimedSpec) ? claimedSpec : null;
-  let result: SessionStartTokenVerificationResult;
-  try {
-    result = tokenSpec
-      ? await verifyTokenBySpec(token, tokenSpec, registry)
-      : { valid: false, reason: `Unrecognized session token kind: ${String(claimedSpec)}` };
-  } catch (err) {
-    console.error('[checkpoint] session token verification threw:', err);
-    result = { valid: false, reason: 'Malformed session token' };
-  }
-  if (!result.valid || tokenSpec === null) {
-    // 検証失敗の内部理由 (registry の keyId 等) は返さず固定文言。詳細はサーバログのみ。
-    console.warn('[checkpoint] session token rejected:', result.reason);
-    return reject(401, { error: 'Session start token is invalid', code: 'TOKEN_INVALID' });
-  }
-  const use = judgeTokenUse({
-    tokenPayload: token.payload,
-    tokenSpec,
-    tokenEnvironment: result.environment,
-    signingEntry: signingKeyId ? findCheckpointPublicKey(signingKeyId, registry) : undefined,
-    sessionId: input.sessionId,
-    requestedSpec,
-    nowMs: Date.now(),
-  });
-  return use.ok ? { ok: true, value: tokenSpec } : use;
-}
-
 /** 署名鍵の解決 (registry との整合・有効性を毎回確認。秘密鍵のインポートだけキャッシュ) */
 export async function resolveSigningKey(
-  env: CheckpointEnv,
+  env: SigningKeyEnv,
   registry: readonly CheckpointPublicKey[]
 ): Promise<StageResult<ResolvedSigner>> {
   try {
@@ -317,7 +224,7 @@ export async function resolveSigningKey(
  *
  * 制限の故障で正規の署名を止めない: binding が無いときと `limit()` が例外を投げたときは通す。
  */
-async function checkRequestRate(limiter: RateLimit | undefined, sessionId: string): Promise<StageResult<void>> {
+export async function checkRequestRate(limiter: RateLimit | undefined, sessionId: string): Promise<StageResult<void>> {
   if (!limiter) return { ok: true, value: undefined };
   try {
     const { success } = await limiter.limit({ key: sessionId });
@@ -406,7 +313,7 @@ async function registerTab(kv: KVNamespace, tabsKey: string, knownTabs: string[]
 }
 
 /** 断る応答を作り、サーバ側だけに残す文言があればログに出す */
-function rejectionResponse({ status, body, warning }: Rejection, responder: CorsResponder): Response {
+export function rejectionResponse({ status, body, warning }: Rejection, responder: CorsResponder): Response {
   if (warning !== undefined) console.warn(warning);
   return jsonResponse(body, status, responder.cors());
 }
@@ -549,7 +456,12 @@ export async function handleSignCheckpoint(
   const { input } = read.value;
 
   // 2. token の検証
-  const token = await verifyRequestToken(read.value, env.CHECKPOINT_SIGNING_KEY_ID, keyRegistry);
+  const { body, requestedSpec } = read.value;
+  const token = await verifyRequestToken(
+    { body, sessionId: input.sessionId, requestedSpec },
+    env.CHECKPOINT_SIGNING_KEY_ID,
+    keyRegistry
+  );
   if (!token.ok) return rejectionResponse(token.rejection, responder);
 
   // 3. 署名鍵の解決
@@ -561,7 +473,7 @@ export async function handleSignCheckpoint(
   if (!rate.ok) return rejectionResponse(rate.rejection, responder);
 
   // 5〜9. 記録の読み取り・判定・署名・保存
-  const issued = await signInStore(env, { input, tokenSpec: token.value }, signer.value);
+  const issued = await signInStore(env, { input, tokenSpec: token.value.spec }, signer.value);
   if (!issued.ok) return rejectionResponse(issued.rejection, responder);
   return jsonResponse({ envelope: issued.value }, 200, responder.cors());
 }

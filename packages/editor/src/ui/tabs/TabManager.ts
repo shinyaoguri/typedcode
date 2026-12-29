@@ -389,6 +389,8 @@ export class TabManager {
    * `watchProofChanges` が全タブの TypingProof に配線する (記録の入口によらない = 不変条件 5)
    */
   private committedEventAppender = new CommittedEventAppender(() => this.sessionService);
+  /** 署名専用 token を新しく受け入れたときの通知先 (SEB の記録。#1052) */
+  private onSigningTokenAdopted: (() => void) | null = null;
   /** 閉じたタブの後始末 (retireTab) のうち、まだ終わっていないもの */
   private retiringTabs = new Set<Promise<void>>();
   /** 開き直している最中の閉じたタブ (#317。二度押しで同じタブを 2 つ組み立てない) */
@@ -920,6 +922,21 @@ export class TabManager {
   }
 
   /**
+   * このタブの署名に使う token (署名 cp と同じ選び方)。無い・閉じたタブ・署名を頼まない構成 (VITE_API_URL 未設定) なら
+   * null。署名 cp のほかに Workers の署名を求めるもの (SEB の記録。#1052) が使う
+   */
+  signingTokenForTab(tabId: string): AnySessionToken | null {
+    const tab = this.tabs.get(tabId);
+    if (!tab?.signedCheckpointService) return null;
+    return this.findSigningToken(tab.signedCheckpointService.sessionId, tab.typingProof.spec);
+  }
+
+  /** 署名専用 token を新しく受け入れたときに呼ぶ関数を決める (#1052) */
+  setOnSigningTokenAdopted(callback: () => void): void {
+    this.onSigningTokenAdopted = callback;
+  }
+
+  /**
    * 署名専用 token を受け入れ、待機中の署名を全タブで再開する (ADR-0027)。root にも proof にも入れない。
    * exam の best-effort 取得と、作成時の予算を過ぎてから届いた token (#375) の共通の受け口。
    * どの token で署名するかは `findSigningToken` が決める (sessionId 一致 + issuedAt 最新) ので、
@@ -937,6 +954,7 @@ export class TabManager {
     }
     debugLog(`[TabManager] Signing-only session token adopted (${source})`);
     this.retryAllPendingSignatures();
+    this.onSigningTokenAdopted?.();
     return true;
   }
 
@@ -960,11 +978,11 @@ export class TabManager {
   }
 
   /**
-   * sign が TOKEN_EXPIRED を返した (#682)。その token を候補から外し、署名専用 token の取り直しを頼む。
+   * Workers が TOKEN_EXPIRED を返した (#682。sign と、SEB の記録 #1052)。その token を候補から外し、署名専用 token の取り直しを頼む。
    * 複数のタブが同じ token の拒否を報告しても取り直しは重ならない (`SigningTokenRetry` が取得中・待機中の
    * 報告を無視し、取り直した token や別タブのより新しい token が既にあれば取得しない)。
    */
-  private handleSigningTokenExpired(token: AnySessionToken): void {
+  handleSigningTokenExpired(token: AnySessionToken): void {
     this.expiredSigningTokens.add(token.signature);
     const spec = tokenProofSpec(token);
     // legacy の token は取り直さない (editor は legacy の token を取らない = #963)。そのタブの cp は以後、署名なしで残る。

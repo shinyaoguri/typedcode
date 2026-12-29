@@ -22,7 +22,7 @@ const WORKERS_PORT = Number(process.env.E2E_WORKERS_PORT ?? 8787);
  * export が設計どおり中止される (editor AGENTS.md の不変条件 6) ので、注入したい障害とは別の理由で
  * 失敗する。塞ぐ API は 1 つずつ選ぶ。
  */
-export type WorkersEndpoint = 'session/start' | 'checkpoint/sign' | 'verify-captcha';
+export type WorkersEndpoint = 'session/start' | 'checkpoint/sign' | 'verify-captcha' | 'seb/nonce' | 'seb/attest';
 
 /**
  * 注入する障害の種類。

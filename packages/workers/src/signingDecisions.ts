@@ -69,7 +69,13 @@ export interface ErrorBody {
     | 'SIGNING_ERROR'
     | 'SESSION_PERSIST_FAILED'
     | 'SESSION_RECORD_MISSING'
-    | 'SESSION_STATE_UNAVAILABLE';
+    | 'SESSION_STATE_UNAVAILABLE'
+    // ここから SEB の記録 (sebAttestation.ts。#1052) だけが返すもの
+    | 'NONCE_INVALID'
+    | 'NONCE_EXPIRED'
+    | 'NONCE_SESSION_MISMATCH'
+    | 'URL_NOT_ALLOWED'
+    | 'URL_NONCE_MISMATCH';
 }
 
 /** 署名を断る応答の中身 */

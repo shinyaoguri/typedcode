@@ -1,8 +1,9 @@
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
-import { EditorApp, installTermsAccepted, readProofEvents } from './helpers/app.js';
+import { type EditorApp, readProofEvents } from './helpers/app.js';
 import { EXAM_STRICT_FLAGS } from './helpers/examFixture.js';
 import { sealExam, START_TOKEN } from './helpers/sealedExam.js';
 import { expectOnBar, notice } from './helpers/noticeBar.js';
+import { chooseSebExamFile, SEB_TOKENS } from './helpers/seb.js';
 import { runVerifyCliWithResult } from './helpers/verifyCli.js';
 
 /**
@@ -13,6 +14,7 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
  * - SEB の外: 締め出さず、常時の警告を出す。能力は SEB の指定が無いときと同じで、`sebAbsent` を記録し、verify-cli の
  *   `--require-seb` が `seb-opened-outside` で落とす
  *
+ * SEB の中で受けた記録 (`sebAttestation`) が付くことは seb-attestation.spec.ts が見る。
  * 作問画面はまだ SEB を指定したパッケージを書き出せないので、使い捨ての出題者鍵でその場で封印する (helpers/sealedExam.ts)。
  * SEB の中は Chromium に SEB の UA のトークンと JS API を足して再現する (判定はエンジンを見ない)。
  */
@@ -20,8 +22,6 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
 const EXAM_ID = 'seb-1054';
 /** 問題文の中の、別のページへ移るリンク */
 const STATEMENT_LINK = 'https://example.com/seb-1054';
-/** macOS の SEB 3.7.2 が UA の末尾に足すトークン (playwright.config.ts の SEB_USER_AGENT と同じ) */
-const SEB_TOKENS = ' SEB/3.7.2 SEB/3.7 SEB/3.7.1 SEB/3.7.1.1';
 
 interface MonitoringRequests {
   displayMedia: number;
@@ -50,7 +50,10 @@ function monitoringRequests(page: Page): Promise<MonitoringRequests> {
   return page.evaluate(() => (window as unknown as { __seb1054: MonitoringRequests }).__seb1054);
 }
 
-/** SEB の modern WebView が置く JS API (seb-webkit.spec.ts と同じ形) */
+/**
+ * SEB の modern WebView が置く JS API (seb-webkit.spec.ts と同じ形)。値が URL で変わらないので、SEB の中で受けた記録は付かない
+ * (付くことは seb-attestation.spec.ts)
+ */
 async function installFakeSeb(page: Page): Promise<void> {
   await page.addInitScript(() => {
     (window as unknown as { SafeExamBrowser: unknown }).SafeExamBrowser = {
@@ -72,14 +75,7 @@ async function chooseSebExam(
     problems: [{ problemId: 'p1', statement: `# Problem 1\n\n[参考資料](${STATEMENT_LINK})\n` }],
   });
   await countMonitoringRequests(page);
-  await installTermsAccepted(page);
-  const app = new EditorApp(page);
-  await page.goto(entry);
-  await app.waitExamGateStep('file');
-  await page.locator('#exam-gate-file').setInputFiles(exam.path);
-  await page.waitForURL((url) => url.pathname === `${entry.replace(/exam$/, '')}w/exam/${EXAM_ID}`, {
-    timeout: 60_000,
-  });
+  const app = await chooseSebExamFile(page, entry, { examId: EXAM_ID, path: exam.path });
   return { app, keysModule: exam.keysModule };
 }
 

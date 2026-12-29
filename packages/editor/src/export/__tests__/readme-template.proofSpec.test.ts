@@ -59,7 +59,7 @@ describe.each(generators)('README (%s) per proof spec', (_locale, generate, posw
     ['lists', ['legacy', 'typing-proof@2'], true],
     ['does not list', ['legacy'], false],
   ] as const)(
-    '%s the language, search, replace, failed-capture, signature-receipt and outside-SEB events for an archive of %j',
+    '%s the language, search, replace, failed-capture, signature-receipt and SEB events for an archive of %j',
     (_label, specs, listed) => {
       const readme = generate({ ...base, proofSpecs: [...specs] });
 
@@ -70,6 +70,7 @@ describe.each(generators)('README (%s) per proof spec', (_locale, generate, posw
         'screenshotFailed',
         'checkpointReceived',
         'sebAbsent',
+        'sebAttestation',
       ]) {
         expect(readme.includes(`| \`${type}\` |`), type).toBe(listed);
       }

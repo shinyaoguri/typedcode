@@ -64,6 +64,7 @@ interface Internals {
     typingProof: unknown,
     existingCheckpoints?: readonly CheckpointData[]
   ) => unknown;
+  signingTokenForTab(tabId: string): SessionStartToken | null;
 }
 
 function token(sessionId: string, issuedAt = '2026-11-01T00:00:00.000Z'): SessionStartToken {
@@ -135,5 +136,18 @@ describe('TabManager signing session for a tab (#317)', () => {
 
     expect(created[0]?.sessionId).toBe(CURRENT);
     expect(created[0]?.getSessionStartToken()).toBe(currentToken);
+  });
+
+  it('gives other callers of the signing API the token the tab signs its checkpoints with (#1052)', () => {
+    const tm = newManager();
+    const previousToken = token(PREVIOUS);
+    const typingProof = { ...proof(previousToken), spec: 'legacy' };
+    tm.tabs.set('open', { typingProof: proof(token(CURRENT, '2026-11-20T00:00:00.000Z')) });
+    tm.tabs.set('reopened', { typingProof, signedCheckpointService: { sessionId: PREVIOUS } });
+    tm.tabs.set('unsigned', { typingProof, signedCheckpointService: null });
+
+    expect(tm.signingTokenForTab('reopened')).toBe(previousToken);
+    expect(tm.signingTokenForTab('unsigned')).toBeNull();
+    expect(tm.signingTokenForTab('closed')).toBeNull();
   });
 });

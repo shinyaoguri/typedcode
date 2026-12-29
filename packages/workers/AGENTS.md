@@ -14,7 +14,7 @@
 
 | 触るもの | 先に読む |
 |---|---|
-| `/api/checkpoint/sign` のエラーコード、`proofSpec` (token と cp の仕様の選び方)、CORS (`ALLOWED_ORIGINS`)、per-session の上限、Rate Limiting | [docs/api.md](docs/api.md) |
+| `/api/checkpoint/sign` と `/api/seb/*` のエラーコード、`proofSpec` (token と cp の仕様の選び方)、CORS (`ALLOWED_ORIGINS`)、per-session の上限、Rate Limiting | [docs/api.md](docs/api.md) |
 | KV のキー・record の形・タブ台帳、容量の見積もり、KV が枯渇したときの挙動 | [docs/kv.md](docs/kv.md) |
 | Durable Object (`sessionSigning.ts`・`checkpointSession.ts`)、記録の期限、KV からの引き継ぎと控え | [docs/durable-object.md](docs/durable-object.md) |
 | `wrangler*.toml`・シークレットの宣言・`Env` の型、ローカルの立ち上げ、デプロイ環境と GitHub Environments | [docs/operations.md](docs/operations.md) |
@@ -52,6 +52,9 @@ src/
 ├── signingDecisions.ts # sign の判定のうち保存先にも時計にも触れないもの (token の使用可否・冪等・単調性・上限)
 ├── signingSteps.ts     # sign の手順のうち保存先によらない部分 (record の形・時刻・署名)
 ├── sessionSigning.ts   # Durable Object の中身 (直列化・期限・引き継ぎ)
+├── cors.ts         # 許可する origin の判定 (CORS と、SEB の記録の URL の検査が共有)
+├── sessionTokenAuth.ts # 署名の要求に同送された session token の検証 (sign と SEB の記録が共有)
+├── sebAttestation.ts # SEB の中で受けた記録の nonce の発行と署名 (#1052)
 ├── checkpointSession.ts # Durable Object の class (cloudflare:workers を import する唯一のファイル)
 └── checkpoint.ts   # 署名済み cp:
                     #   - handleSignCheckpoint (POST /api/checkpoint/sign)
@@ -68,6 +71,7 @@ src/
 | `/api/session/start` | POST | **ADR-0017**: Turnstile 検証 → `serverNonce` 入り ECDSA-P256 署名トークンを発行。クライアントは serverNonce を chain root に焼く。署名鍵は checkpoint と同一系統 (`getSigningKey`)。任意の `proofSpec` で種類を選ぶ (省略・`legacy-typing-proof@1.2.0` → legacy の `version: 1`、`typing-proof@2` → `session-token@2`、それ以外 → 400。#915) |
 | `/api/checkpoint/sign` | POST | 未署名 cp に ECDSA-P256 署名 + `serverTimestamp` 付与。**`sessionStartToken` 前提** (ADR-0027: body に同送された token を registry で検証し `sessionId` 一致を要求)。cp の種類は token の種類 (legacy の token → legacy の cp、`session-token@2` → `signed-checkpoint@2`。#915) |
 | `/api/checkpoint/public-keys` | GET | 公開鍵レジストリ取得 (検証側のキャッシュ用) |
+| `/api/seb/nonce`・`/api/seb/attest` | POST | SEB の中で受けた記録 (#1052)。チェーンの hash に縛った 2 分の nonce を出し、それを入れた URL で読んだ値に署名して `seb-attestation@1` を返す。`session-token@2` だけを受け、KV も Durable Object も使わない。Config Key は照合しない ([docs/api.md](docs/api.md)) |
 | `/api/dev/seb-probe` | GET / POST | **dev 限定** (#1043): SEB の調査用。GET は要求 URL と許可リストのヘッダ (`X-SafeExamBrowser-*` など) を返して同じ内容を `console.log` し、POST は結果を `console.log` する。`ENVIRONMENT !== 'development'` では未知の経路と同じ 404 |
 | `/health` | GET | ヘルスチェック。記録の保存先 `checkpointStore` と、配信した版 `version`・`gitCommit` (#1506) も返す。どの Origin からも読める (`/api/*` は別)。dev (`npm run dev` の `--var DEV_WORKTREE_ID`) では作業ツリーの識別子 `worktree` も返す (e2e の照合用。#552)。署名鍵の readiness は [README の `/health`](README.md#get-health) を参照 |
 

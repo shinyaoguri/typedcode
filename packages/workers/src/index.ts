@@ -1,6 +1,6 @@
 /**
  * TypedCode API - Cloudflare Workers
- * Turnstile 検証 (export 前の attestation)・セッション開始トークン・署名済みチェックポイント
+ * Turnstile 検証 (export 前の attestation)・セッション開始トークン・署名済みチェックポイント・SEB の記録
  */
 
 import {
@@ -30,6 +30,8 @@ import type {
 import { readRequestedProofSpec } from './proofSpec.js';
 import { checkSigningHealth } from './health.js';
 import { MAX_TURNSTILE_TOKEN_LENGTH, bodyErrorMessage, readJsonBodyLimited } from './body.js';
+import { parseAllowedOrigins, resolveCorsOrigin, type CorsEnv } from './cors.js';
+import { handleSebAttest, handleSebNonce } from './sebAttestation.js';
 import { handleSebProbe } from './sebProbe.js';
 
 /** Durable Object の class は、エントリの名前付き export でなければ実行環境から見えない (ADR-1416) */
@@ -57,9 +59,6 @@ interface Env extends CheckpointEnv {
   APP_VERSION?: string;
   GIT_COMMIT?: string;
 }
-
-/** CORS の許可判定に必要な env の最小サブセット */
-type CorsEnv = Pick<Env, 'ALLOWED_ORIGINS' | 'ENVIRONMENT'>;
 
 interface TurnstileResponse {
   success: boolean;
@@ -93,18 +92,6 @@ interface VerifyResponse {
   score: number;
   message: string;
   attestation?: HumanAttestation; // 検証成功時のみ
-}
-
-/** ALLOWED_ORIGINS (カンマ区切り) を正規化した配列にする */
-function parseAllowedOrigins(env: CorsEnv): string[] {
-  return (env.ALLOWED_ORIGINS ?? '')
-    .split(',')
-    .map((o) => o.trim())
-    .filter((o) => o.length > 0);
-}
-
-function isLocalhostOrigin(origin: string): boolean {
-  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 }
 
 /**
@@ -167,53 +154,6 @@ function acceptTurnstileResult(result: TurnstileResponse, env: CorsEnv, logTag: 
 }
 
 /**
- * Origin を許可パターンと照合する。完全一致のほか、`https://*.example.com`
- * 形式のサブドメイン wildcard に対応する。
- *
- * wildcard は **1 段以上のサブドメインを要求** する (apex は含めない)。先頭の
- * リテラルドット (`.example.com`) を要求することで `https://evilexample.com`
- * のような prefix 偽装を弾く。`*.<project>.pages.dev` のように自プロジェクト配下に
- * 限定して使う前提で、`*.pages.dev` のような広すぎるパターンは設定しないこと。
- */
-function originMatchesPattern(origin: string, pattern: string): boolean {
-  if (pattern === origin) return true;
-  const marker = '://*.';
-  const idx = pattern.indexOf(marker);
-  if (idx === -1) return false;
-  const scheme = pattern.slice(0, idx); // 例: "https"
-  const baseDomain = pattern.slice(idx + marker.length); // 例: "typedcode.pages.dev"
-  const prefix = `${scheme}://`;
-  if (!origin.startsWith(prefix)) return false;
-  const host = origin.slice(prefix.length); // origin は scheme://host[:port] でパスは持たない
-  return host.length > baseDomain.length + 1 && host.endsWith(`.${baseDomain}`);
-}
-
-/**
- * リクエスト Origin を許可リストに照合し、許可するときのみその Origin を返す。
- * 返り値を `Access-Control-Allow-Origin` にそのまま入れる (reflect)。許可しないときは null。
- *
- * 優先順位 (**fail-closed**):
- *  1. `ALLOWED_ORIGINS` に一致 (完全一致 or `*.domain` サブドメイン wildcard) → 許可
- *  2. `ENVIRONMENT === 'development'` のとき localhost / 127.0.0.1 → 許可 (開発体験)
- *  3. それ以外 → 拒否 (ヘッダを付与しない)
- *
- * 旧実装は `ALLOWED_ORIGINS` 未設定時に任意 Origin を reflect する fail-open
- * だったが、staging/production の wrangler config に値を commit したため廃止。
- * 非 development で許可リストが空 / 不一致なら拒否する (新環境では設定必須)。
- *
- * なお CORS はブラウザのクロスオリジン**読み取り**のみを制限するもので、
- * サーバ間アクセス (curl 等) は防げない。署名 API の濫用は per-session 上限
- * (`SESSION_MAX_CHECKPOINTS`) と Cloudflare 側の rate limit で防ぐ。
- */
-function resolveCorsOrigin(origin: string | null, env: CorsEnv): string | null {
-  if (!origin) return null;
-  const allowed = parseAllowedOrigins(env);
-  if (allowed.some((pattern) => originMatchesPattern(origin, pattern))) return origin;
-  if (env.ENVIRONMENT === 'development' && isLocalhostOrigin(origin)) return origin;
-  return null; // fail-closed: 許可リストに無い (or 未設定の) Origin は拒否
-}
-
-/**
  * CORSヘッダーを返す。許可されない Origin には `Access-Control-Allow-Origin` を付けない。
  */
 function corsHeaders(origin: string | null, env: CorsEnv): HeadersInit {
@@ -241,7 +181,7 @@ function handleCORS(request: Request, env: CorsEnv): Response {
   });
 }
 
-/** /api/checkpoint/* で使う CORS レスポンダ */
+/** /api/checkpoint/* と /api/seb/* で使う CORS レスポンダ */
 function checkpointResponder(
   origin: string | null,
   env: CorsEnv
@@ -500,6 +440,14 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (url.pathname === '/api/checkpoint/public-keys' && request.method === 'GET') {
     const origin = request.headers.get('Origin');
     return handlePublicKeys(checkpointResponder(origin, env));
+  }
+
+  // SEB の中で受験したことの記録 (#1052)
+  if (url.pathname === '/api/seb/nonce' && request.method === 'POST') {
+    return handleSebNonce(request, env, checkpointResponder(request.headers.get('Origin'), env));
+  }
+  if (url.pathname === '/api/seb/attest' && request.method === 'POST') {
+    return handleSebAttest(request, env, checkpointResponder(request.headers.get('Origin'), env));
   }
 
   // SEB の調査用 echo (#1043)。development 以外では未知の経路と同じ 404 を返す (中で判定する)

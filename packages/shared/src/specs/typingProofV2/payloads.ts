@@ -4,7 +4,7 @@
  * 項目の形の検査・envelope の作成と検証は、仕様の版によらない手順 (`typingProofV1/payloads.ts`) を使い、ここは識別子と
  * キー集合を決める。別の版の payload は `specVersion` で落ちる。
  *
- * workers の発行と registry での照合は #1142、seb-attestation の発行は #1052。違反は `SpecV1Error` (版によらない
+ * workers の発行と registry での照合は `issuance.ts` (#1142 / #1052)。違反は `SpecV1Error` (版によらない
  * 検査の部品と共通の例外。`code` で分岐する) を投げる。
  */
 
@@ -99,6 +99,16 @@ export function validateSignedCheckpointPayloadV2(raw: unknown): SignedCheckpoin
   return payload as unknown as SignedCheckpointPayloadV2;
 }
 
+/** SEB の中で読んだ値 (`url`・`nonce`・2 つのハッシュ) の形を検査する。発行する前の要求 (`issuance.ts`) にも使う */
+export function requireSebReading(payload: Record<string, unknown>): void {
+  requireBoundedString(payload.url, MAX_SEB_TEXT_LENGTH_V1, 'payload.url');
+  requireBoundedString(payload.nonce, MAX_SEB_TEXT_LENGTH_V1, 'payload.nonce');
+  requirePattern(payload.configKeyHash, SHA256_HEX_V1, 'payload.configKeyHash');
+  if (payload.browserExamKeyHash !== null) {
+    requirePattern(payload.browserExamKeyHash, SHA256_HEX_V1, 'payload.browserExamKeyHash');
+  }
+}
+
 /** seb-attestation@1 の payload を検査する (識別子・キー集合の完全一致・各項目の形) */
 export function validateSebAttestationPayloadV1(raw: unknown): SebAttestationPayloadV1 {
   const payload = requirePlainObject(raw, 'payload');
@@ -110,12 +120,7 @@ export function validateSebAttestationPayloadV1(raw: unknown): SebAttestationPay
   requirePayloadIdentity(payload, identity, SEB_ATTESTATION_PAYLOAD_KEYS_V1);
   requirePattern(payload.sessionId, ID_PATTERN_V1, 'payload.sessionId');
   requirePattern(payload.chainHash, SHA256_HEX_V1, 'payload.chainHash');
-  requireBoundedString(payload.url, MAX_SEB_TEXT_LENGTH_V1, 'payload.url');
-  requireBoundedString(payload.nonce, MAX_SEB_TEXT_LENGTH_V1, 'payload.nonce');
-  requirePattern(payload.configKeyHash, SHA256_HEX_V1, 'payload.configKeyHash');
-  if (payload.browserExamKeyHash !== null) {
-    requirePattern(payload.browserExamKeyHash, SHA256_HEX_V1, 'payload.browserExamKeyHash');
-  }
+  requireSebReading(payload);
   requireTimestamp(payload.serverTimestamp, MAX_TIMESTAMP_LENGTH_V1, 'payload.serverTimestamp');
   requirePattern(payload.environment, SEB_ENVIRONMENT_PATTERN_V1, 'payload.environment');
   return payload as unknown as SebAttestationPayloadV1;
@@ -143,6 +148,13 @@ export function createSignedCheckpointV2(
   return createEnvelope(payload, validateSignedCheckpointPayloadV2, signer);
 }
 
+export function createSebAttestationV1(
+  payload: SebAttestationPayloadV1,
+  signer: EnvelopeSignerV1
+): Promise<SignedEnvelopeV1<SebAttestationPayloadV1>> {
+  return createEnvelope(payload, validateSebAttestationPayloadV1, signer);
+}
+
 /** session-token@2 の envelope を検査し、署名を公開鍵で検証する */
 export function verifySessionTokenV2(
   envelope: unknown,
@@ -157,6 +169,14 @@ export function verifySignedCheckpointV2(
   publicKey: CryptoKey
 ): Promise<EnvelopeVerificationV1<SignedCheckpointPayloadV2>> {
   return verifyEnvelope(envelope, validateSignedCheckpointPayloadV2, publicKey);
+}
+
+/** seb-attestation@1 の envelope を検査し、署名を公開鍵で検証する */
+export function verifySebAttestationV1(
+  envelope: unknown,
+  publicKey: CryptoKey
+): Promise<EnvelopeVerificationV1<SebAttestationPayloadV1>> {
+  return verifyEnvelope(envelope, validateSebAttestationPayloadV1, publicKey);
 }
 
 /**

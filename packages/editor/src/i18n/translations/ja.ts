@@ -544,6 +544,7 @@ export const ja: TranslationKeys = {
     screenShareOptOut: '画面共有なしモードを選択しました',
     screenshotFailed: 'スクリーンショットを撮れませんでした',
     sebAbsent: 'Safe Exam Browser の外で試験を開きました',
+    sebAttestation: 'Safe Exam Browser から読んだ設定の値に、サーバが署名しました',
     sessionResumed: 'セッションを再開しました（リロード後）',
   },
 

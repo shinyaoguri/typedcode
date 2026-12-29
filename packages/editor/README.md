@@ -20,12 +20,12 @@
 
 Chromium 系のブラウザ (Chrome・Edge・Opera・Brave など) だけで記録できます。E2E を Chromium でしか回していないため ([ADR-0033](../../docs/adr/0033-e2e-round-trip-harness-as-deploy-gate.md))、Safari と Firefox (と iOS のブラウザ。iOS では Chrome も WebKit で動く) は起動時に「サポートされていないブラウザです」の画面で止め、証明を記録させません (#596)。判定はユーザーエージェント (UA) の文字列だけで行います (`src/app/browserSupport.ts`)。
 
-例外は macOS の Safe Exam Browser (SEB) です ([ADR-0064](../../docs/adr/0064-seb-mode-with-config-key-attestation.md))。SEB は WebKit で動きますが、UA に `SEB/<版>` があれば止めません (#1048)。SEB への対応は途中で、いまできるのは、開いて記録し、書き出すことと、コードの実行までです。
+例外は macOS の Safe Exam Browser (SEB) です ([ADR-0064](../../docs/adr/0064-seb-mode-with-config-key-attestation.md))。SEB は WebKit で動きますが、UA に `SEB/<版>` があれば止めません (#1048)。SEB への対応は途中で、いまできるのは、開いて記録し、書き出すこと、コードの実行、SEB を指定した試験を SEB の中で受けた記録を残すことまでです。
 
 自動テストで確かめているのは、SEB を名乗らせた Playwright の WebKit までです。JavaScript を打鍵して書き出した証明が検証に通ること、`/seb` の入口で C / C++ と Python (`input()` を含む) を実行して書き出した証明が検証に通ることを、毎晩の E2E で見ています。実機の SEB では、M1 の Mac 1 台で、日本語入力・コードの実行・本物の人間確認・試験の解錠から書き出しまでを確かめました。設定と制約は [docs/seb-macos-guide.md](../../docs/seb-macos-guide.md) にあります。Moodle への提出 ([#1070](https://github.com/shinyaoguri/typedcode/issues/1070)) の確認が残っています。
 
 - SEB には、いつもの URL の前に `/seb` を付けた入口 (`/seb/casual`・`/seb/class`・`/seb/exam` など) を開かせます。C / C++ と Python の実行は、この入口でだけ動きます (#1049 / #1050)。画面と保存の扱いは `/seb` の無い URL と同じで、配布物の作業スペースへ移っても `/seb` は残ります
-- SEB の中で受験したことは、まだ証明に残りません。UA は偽れるので、SEB で開けたことは SEB を使った証拠になりません
+- 問題パッケージが SEB を指定した試験を SEB の中で開くと、SEB から読んだ設定の値を、サーバが時刻つきで署名した記録が証明に残ります (#1052)。サーバに届かなくても受験は続けられ、その場合は記録が付きません。設定の値を知っていれば SEB の外でも作れるので、SEB を使ったことの証明にはなりません
 - 日本語入力 (IME) は、WebKit では自動テストで確かめていません (実機で確かめました。[#1056](https://github.com/shinyaoguri/typedcode/issues/1056))
 
 ## ブラウザ内コード実行

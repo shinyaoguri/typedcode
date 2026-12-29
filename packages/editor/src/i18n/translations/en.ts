@@ -548,6 +548,7 @@ export const en: TranslationKeys = {
     screenShareOptOut: 'Screen sharing opt-out selected',
     screenshotFailed: 'A screenshot could not be taken',
     sebAbsent: 'The exam was opened outside Safe Exam Browser',
+    sebAttestation: 'The server signed the setting value read from Safe Exam Browser',
     sessionResumed: 'Session resumed (after reload)',
   },
 
