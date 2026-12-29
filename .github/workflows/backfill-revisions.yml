@@ -87,3 +87,28 @@ jobs:
           done < "$RUNNER_TEMP/runs"
           echo "$(wc -l < "$RUNNER_TEMP/runs") 件の run を見た"
           exit "$failed"
+
+      # 状況ページと同じ見方で確かめる: version.json が、名前のコミットを返すこと
+      - name: Check the revision aliases
+        env:
+          APP: ${{ matrix.app }}
+          PROJECT: ${{ matrix.app == 'editor' && 'typedcode' || format('typedcode-{0}', matrix.app) }}
+        run: |
+          set -euo pipefail
+          failed=0
+          while read -r _ commit; do
+            url="https://rev-${commit:0:12}.$PROJECT.pages.dev/version.json"
+            found=""
+            for _ in 1 2 3 4 5 6; do
+              found="$(curl -sS "$url" | jq -r '.gitCommit' 2>/dev/null || true)"
+              [ -n "$found" ] && [[ "$commit" == "$found"* ]] && break
+              sleep 5
+            done
+            if [ -n "$found" ] && [[ "$commit" == "$found"* ]]; then
+              echo "ok $url"
+            else
+              echo "::error::$url がコミットを返さない (${found:-応答なし})"
+              failed=1
+            fi
+          done < "$RUNNER_TEMP/runs"
+          exit "$failed"
