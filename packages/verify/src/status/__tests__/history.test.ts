@@ -7,7 +7,7 @@ import { type Answer, answers, GITHUB, HEAD, historyPage, historySha, serve } fr
 const commits = (page: number) => `${GITHUB}/commits?page=${page}`;
 
 function point(behind: number, mergeBase = historySha(behind)): TimelinePoint {
-  return { label: null, commit: mergeBase, environments: [], mainDay: null, behind, mergeBase, ahead: 0 };
+  return { commit: mergeBase, environments: [], mainDay: null, behind, mergeBase, ahead: 0 };
 }
 
 const gap = (from: TimelinePoint, to: TimelinePoint): Gap => ({ from, to, count: from.behind - to.behind });

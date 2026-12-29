@@ -669,7 +669,7 @@ const SHOTS = [
   {
     file: '93-verify-status-page.png',
     caption:
-      '検証 Web: 開発者向けの状況ページ (#1506。応答はモック)。上の図は production → beta → dev と main の先頭。beta の author は取得できない、production は配信の記録 (取得時刻は隠している)',
+      '検証 Web: 開発者向けの状況ページ (#1506。応答はモック)。上から main の先頭にいる dev・beta・production。dev の API は取得できない、beta と production は配信の記録 (取得時刻は隠している)',
   },
   {
     file: '94-c-compiler-download.png',
@@ -2384,7 +2384,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     const responses = statusResponses();
     publishBetaWithoutVersionFile(responses);
     for (const index of [0, 1, 3]) publishRevision(responses, index);
-    // 「取得できない」の欄も写す
+    // 「取得できない」も写す
     delete responses['https://api-staging.example.workers.dev/health'];
     await openStatusPage(page, responses);
     if ((await page.locator('#status-page').count()) > 0) {
