@@ -212,11 +212,13 @@ export class AuthorPage {
     this.search = new SearchView({
       files: () => this.workspace?.index.files ?? [],
       read: async (path) => (await this.workspace?.searchableText(path)) ?? null,
+      isDirty: (path) => this.workspace?.document(path)?.dirty === true,
       open: (path, match) => {
         void this.openFile(path).then(() => {
           if (this.area?.activePath === path) this.area.selectRange(match);
         });
       },
+      replace: (paths, edit) => files.replaceText(paths, edit),
     });
     this.quickOpen = new QuickOpen({
       choices: () => this.fileChoices(),
@@ -517,6 +519,7 @@ export class AuthorPage {
     try {
       await this.workspace?.refresh();
       await this.checks.reload();
+      this.search.refresh();
     } catch (cause) {
       this.reportOpenFailure(cause);
     }
@@ -897,6 +900,11 @@ export class AuthorPage {
         const selected = this.area?.selectedText;
         this.sideBar.show('search');
         this.search.focus(selected);
+      },
+      'view-replace': () => {
+        const selected = this.area?.selectedText;
+        this.sideBar.show('search');
+        this.search.showReplace(selected);
       },
       'toggle-sidebar': () => this.toggleSideBar(),
       'toggle-panel': () => this.togglePanel(),

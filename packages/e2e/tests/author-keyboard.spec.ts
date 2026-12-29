@@ -132,6 +132,7 @@ test('/author: 割り当てたキーが、ボタンの説明に出る', async ({
     ['quick-open', 'Ctrl+P'],
     ['view-explorer', 'Ctrl+Shift+E'],
     ['view-search', 'Ctrl+Shift+F'],
+    ['toggle-replace', 'Ctrl+Shift+H'],
     ['toggle-sidebar', 'Ctrl+B'],
     ['toggle-panel', 'Ctrl+J'],
   ]) {

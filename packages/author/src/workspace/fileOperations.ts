@@ -1,5 +1,6 @@
 /**
- * 教材フォルダのファイル・フォルダの改名・移動・複製・削除と、その取り消し (#1508 / #1509)。参照している定義も一緒に直す。
+ * 教材フォルダのファイル・フォルダの改名・移動・複製・削除・中の文字の置き換えと、その取り消し (#1508 / #1509 / #1577)。
+ * 改名と移動では、参照している定義も一緒に直す。
  *
  * File System Access API には、どのフォルダでも使える改名と、ごみ箱が無い。そこで:
  * - **改名・移動**は「新しい名前で作る → 参照を直す → 古い方を消す」の順に進める。古い方を消す前に失敗したら、作ったファイルと
@@ -7,6 +8,8 @@
  * - **削除**は、消す前に中身を読んで、画面を開いている間だけ持っておく (`undo` で書き戻す)
  * - **フォルダ**は、中のファイルを 1 つずつ動かし・消した後に、空になったものを消す。一覧に出ない隠しファイルが残っていれば
  *   フォルダも残す (黙って消さない)
+ * - **置き換え**は、その場で読み直した中身に対して行う。未保存の編集がある文書は開いている文書だけを直し、保存しない
+ *   (利用者がまだ保存していない編集を、ついでに保存しない)。取り消すのは、中身が置き換えた後のままのファイルだけ
  *
  * 直す定義に未保存の編集があれば、何もせずに止める。動かすファイルに未保存の編集があれば、その編集ごと新しい名前へ移す。
  */
@@ -26,6 +29,8 @@ import {
   updateProblemDefinitionText,
 } from './definitions.js';
 import type { FolderWriteResult } from './materialFolder.js';
+import { decodeText } from './textFile.js';
+import type { TextReplacement } from './textSearch.js';
 import { type Relocate, relocateExamReferences, relocateProblemReferences } from './references.js';
 
 /** 操作が使う、作業中のフォルダの状態 (`AuthorWorkspace` が渡す) */
@@ -40,6 +45,8 @@ export interface FileOperationHost {
   document(path: string): WorkspaceDocument | undefined;
   /** 定義をフォルダに書いた。開いている文書があれば合わせる */
   definitionWritten(path: string, text: string): void;
+  /** 開いている文書の今のテキストを変える (保存はしない) */
+  setText(path: string, text: string): void;
   /** ファイルが動いた。`text` は、動かすときに中身を直した定義だけが持つ */
   documentMoved(from: string, to: string, text: string | undefined): void;
   documentRemoved(path: string): void;
@@ -62,6 +69,22 @@ export interface FileCopy extends FileMove {
   readonly text?: string;
 }
 
+/** 中身を書き換えたファイル 1 つ */
+interface TextChange {
+  readonly path: string;
+  readonly before: string;
+  readonly after: string;
+}
+
+/** 文字の置き換えの結果。途中で書けなくなったら、そこで止めて `error` に理由を入れる (それまでの分は取り消せる) */
+export interface ReplaceTextResult {
+  readonly files: number;
+  readonly count: number;
+  /** `files` のうち、未保存の編集があり、保存しなかったもの */
+  readonly unsaved: number;
+  readonly error: WorkspaceOpError | null;
+}
+
 /** 取り消せる操作 1 つ */
 type UndoEntry =
   | {
@@ -72,7 +95,8 @@ type UndoEntry =
       readonly folders: readonly string[];
     }
   /** 逆向きの移動 */
-  | { readonly kind: 'moved'; readonly moves: readonly FileMove[]; readonly folder: FileMove | undefined };
+  | { readonly kind: 'moved'; readonly moves: readonly FileMove[]; readonly folder: FileMove | undefined }
+  | { readonly kind: 'edited'; readonly files: readonly TextChange[] };
 
 function fail(error: WorkspaceOpError): WorkspaceOpResult {
   return { ok: false, error };
@@ -257,12 +281,101 @@ export class WorkspaceFileOperations {
     return error ? fail(error) : { ok: true, path: folder ?? files[0]?.path ?? edits[0]?.path ?? '' };
   }
 
+  /** ファイルの中の文字を置き換える。`edit` は、今の中身から置き換えた後の中身を作る */
+  async replaceText(paths: readonly string[], edit: (text: string) => TextReplacement): Promise<ReplaceTextResult> {
+    const { host } = this;
+    await host.refresh();
+    const files: TextChange[] = [];
+    let count = 0;
+    let unsaved = 0;
+    let error: WorkspaceOpError | null = null;
+    for (const path of paths) {
+      let found = 0;
+      const result = await this.rewrite(path, (text) => {
+        const replaced = edit(text);
+        found = replaced.count;
+        return replaced.text;
+      });
+      if (result.status === 'failed') {
+        error = result.error;
+        break;
+      }
+      if (result.status === 'same') continue;
+      files.push(result.change);
+      count += found;
+      if (!result.saved) unsaved++;
+    }
+    if (files.length > 0) {
+      this.undoStack.push({ kind: 'edited', files });
+      await host.refresh();
+    }
+    return { files: files.length, count, unsaved, error };
+  }
+
+  /** ファイル 1 つの今の中身を書き換える。未保存の編集がある文書は、文書だけを変えて保存しない */
+  private async rewrite(
+    path: string,
+    edit: (text: string) => string
+  ): Promise<
+    | { readonly status: 'same' }
+    | { readonly status: 'changed'; readonly change: TextChange; readonly saved: boolean }
+    | { readonly status: 'failed'; readonly error: WorkspaceOpError }
+  > {
+    const { host } = this;
+    const doc = host.document(path);
+    const listed = host.listedPath(path);
+    if (doc && (doc.dirty || doc.missing)) {
+      const after = edit(doc.text);
+      if (after === doc.text) return { status: 'same' };
+      host.setText(doc.path, after);
+      return { status: 'changed', change: { path, before: doc.text, after }, saved: false };
+    }
+    if (listed === undefined) return { status: 'same' };
+    let bytes: Uint8Array | null = null;
+    try {
+      if (!doc) bytes = await host.folder.readBytes(listed);
+    } catch (cause) {
+      return { status: 'failed', error: { kind: 'read-failed', path: listed, cause } };
+    }
+    const before = bytes ? decodeText(bytes) : doc!.text;
+    if (before === null) return { status: 'same' };
+    const after = edit(before);
+    if (after === before) return { status: 'same' };
+    // 開いていないファイルは、読んだことにしない。先頭の BOM は `decodeText` が外すので、付け直す
+    const bom = bytes?.[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? '\uFEFF' : '';
+    const error = writeFailure(
+      bytes
+        ? await host.folder.replaceFile(listed, new TextEncoder().encode(bom + after))
+        : await host.folder.writeText(listed, after)
+    );
+    if (error) return { status: 'failed', error };
+    host.definitionWritten(listed, after);
+    return { status: 'changed', change: { path, before, after }, saved: true };
+  }
+
+  /** 置き換えを取り消す。その後に中身が変わったファイルには触らない */
+  private async undoEdit(files: readonly TextChange[]): Promise<WorkspaceOpResult> {
+    const changed: string[] = [];
+    for (const [i, { path, before, after }] of files.entries()) {
+      const result = await this.rewrite(path, (text) => (text === after ? before : text));
+      if (result.status === 'failed') {
+        this.undoStack.push({ kind: 'edited', files: files.slice(i) });
+        await this.host.refresh();
+        return fail(result.error);
+      }
+      if (result.status === 'same') changed.push(path);
+    }
+    await this.host.refresh();
+    if (changed.length > 0) return fail({ kind: 'undo-changed', paths: changed });
+    return { ok: true, path: files[0]!.path, edited: files.length };
+  }
+
   get canUndo(): boolean {
     return this.undoStack.length > 0;
   }
 
   /**
-   * 最後の名前の変更・移動・削除・取り外しを取り消す。同じ名前のファイルができていれば何も書かない。参照を外した定義が後から変わっていれば、
+   * 最後の名前の変更・移動・削除・取り外し・置き換えを取り消す。同じ名前のファイルができていれば何も書かない。参照を外した定義が後から変わっていれば、
    * ファイルだけを戻して `undo-reference` を返す
    */
   async undo(): Promise<WorkspaceOpResult> {
@@ -277,6 +390,7 @@ export class WorkspaceFileOperations {
       return result;
     }
     await host.refresh();
+    if (entry.kind === 'edited') return this.undoEdit(entry.files);
     const taken = entry.files.map(({ path }) => host.listedPath(path)).find((path) => path !== undefined);
     if (taken !== undefined) {
       this.undoStack.push(entry);

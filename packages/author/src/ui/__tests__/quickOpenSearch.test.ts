@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QuickOpen } from '../QuickOpen.js';
 import { SearchView } from '../SearchView.js';
+import { MAX_MATCHES } from '../../workspace/textSearch.js';
 
 const press = (target: Element, key: string, init: KeyboardEventInit = {}): void => {
   target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
@@ -62,6 +63,8 @@ describe('QuickOpen', () => {
 });
 
 describe('SearchView', () => {
+  const idle = { isDirty: () => false, replace: vi.fn(async () => undefined) };
+
   it('shows the newest search even when an older one finishes later', async () => {
     let release = (): void => undefined;
     const slow = new Promise<void>((resolve) => {
@@ -78,6 +81,7 @@ describe('SearchView', () => {
         return 'old new new';
       },
       open: vi.fn(),
+      ...idle,
     });
     document.body.append(view.element);
     view.focus('old');
@@ -91,12 +95,27 @@ describe('SearchView', () => {
   });
 
   it('empties the result when the query is cleared', async () => {
-    const view = new SearchView({ files: () => ['a.md'], read: async () => 'x', open: vi.fn() });
+    const view = new SearchView({ files: () => ['a.md'], read: async () => 'x', open: vi.fn(), ...idle });
     document.body.append(view.element);
     view.focus('x');
     await vi.waitFor(() => expect(view.element.dataset.searchState).toBe('done'));
     view.reset();
     await vi.waitFor(() => expect(view.element.dataset.searchState).toBe('idle'));
     expect(view.element.querySelectorAll('[data-search-path]')).toHaveLength(0);
+  });
+
+  it('does not offer to replace all while only a part of the matches is listed, and says why', async () => {
+    const view = new SearchView({
+      files: () => ['a.md'],
+      read: async () => 'x'.repeat(MAX_MATCHES + 1),
+      open: vi.fn(),
+      ...idle,
+    });
+    document.body.append(view.element);
+    view.showReplace('x');
+    await vi.waitFor(() => expect(view.element.dataset.searchState).toBe('done'));
+    const button = view.element.querySelector<HTMLButtonElement>('[data-action="replace-all"]')!;
+    expect(button.disabled).toBe(true);
+    expect(button.title).not.toBe(button.getAttribute('aria-label'));
   });
 });

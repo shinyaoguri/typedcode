@@ -1117,25 +1117,56 @@ body {
   font-size: 12px;
 }
 
-/* 教材フォルダ全体の検索 (#1512) */
+/* 教材フォルダ全体の検索と置き換え (#1512 / #1577) */
 .author-search-field {
-  position: relative;
+  display: flex;
   flex-shrink: 0;
-  padding: 0 12px;
+  gap: 2px;
+  padding: 0 12px 0 4px;
 }
-.author-search-field .text-input {
-  padding-right: 28px;
+.author-search-field > .icon-btn {
+  flex-shrink: 0;
+  margin-top: 2px;
 }
-.author-search-field .icon-btn {
+.author-search-rows {
+  flex: 1;
+  min-width: 0;
+}
+/* 条件のボタンは、入力欄の右端に重ねる (幅 22px を 3 つと、両側の 2px) */
+.author-search-box {
+  position: relative;
+}
+.author-search-box .text-input {
+  padding-right: 72px;
+}
+.author-search-box .text-input[aria-invalid="true"] {
+  border-color: var(--accent-danger);
+}
+.author-search-toggles {
   position: absolute;
   top: 2px;
-  right: 14px;
+  right: 2px;
+  display: flex;
+}
+.author-search-toggles .icon-btn {
   border: 1px solid transparent;
 }
-.author-search-field .icon-btn[aria-pressed="true"] {
+.author-search-toggles .icon-btn[aria-pressed="true"] {
   background: var(--list-active-bg);
   border-color: var(--focus-border);
   color: var(--text-primary);
+}
+.author-search-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 4px;
+}
+.author-search-row[hidden] {
+  display: none;
+}
+.author-search-row .text-input {
+  min-width: 0;
 }
 .author-search-summary {
   flex-shrink: 0;
