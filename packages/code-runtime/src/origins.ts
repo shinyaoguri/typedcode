@@ -67,22 +67,23 @@ export const PYPI_ORIGINS: readonly string[] = ['https://pypi.org', 'https://fil
 
 /**
  * JS / TS の runner のページの CSP (#290 / ADR-0041 / #897。`executors/sandbox/runnerDocument.ts`)。runner のスクリプト
- * ('self')・Worker の中の AsyncFunction ('unsafe-eval')・Blob の Worker だけを許し、通信は許さない。
+ * ('self')・Worker の中の AsyncFunction ('unsafe-eval')・自分が作る Worker (`blob:` と、`blob:` の Worker が起きない
+ * WebKit のための `data:`。#1574) だけを許し、通信は許さない。
  * ここに許可を足すときは ADR-0041 を更新する
  */
 export const SANDBOX_RUNNER_CSP =
-  "default-src 'none'; script-src 'self' 'unsafe-eval' blob:; worker-src blob:; connect-src 'none'";
+  "default-src 'none'; script-src 'self' 'unsafe-eval' blob: data:; worker-src blob: data:; connect-src 'none'";
 
 /**
  * Python の runner のページの CSP (#719 / ADR-0056 / #897。`executors/python/pythonRunnerDocument.ts`)。`'unsafe-eval'` を
- * 付けず、スクリプトは自分の配信物と Blob だけ、通信は追加ライブラリの配信元と PyPI だけ。`connect-src` に `'self'` は入れない
+ * 付けず、スクリプトは自分の配信物と `blob:`・`data:` (Worker と、Worker が読む Pyodide のスクリプト。`data:` は #1574) だけ、通信は追加ライブラリの配信元と PyPI だけ。`connect-src` に `'self'` は入れない
  * (#1499): 実行コードから自分の配信元へ要求を送らせない。Pyodide の本体は親が読んで渡す (`executors/python/pyodideFiles.ts`)。
  * ここに許可を足すときは ADR-0056 を更新する
  */
 export const PYTHON_RUNNER_CSP = [
   "default-src 'none'",
-  "script-src 'self' 'wasm-unsafe-eval' blob:",
-  'worker-src blob:',
+  "script-src 'self' 'wasm-unsafe-eval' blob: data:",
+  'worker-src blob: data:',
   `connect-src ${[PYODIDE_CDN_URL, ...PYPI_ORIGINS].join(' ')}`,
 ].join('; ');
 

@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { pyodideDir } from '../../code-runtime/src/deliveryPaths.js';
 import { PYODIDE_VERSION } from '../../code-runtime/src/origins.js';
 import { CASUAL_SESSION_DB, EditorApp } from './helpers/app.js';
+import { blockBlobWorkersInRunners } from './helpers/blockedBlobWorkers.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
 /**
@@ -20,6 +21,10 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * production-build.spec.ts が PR ゲートで見る)。
  * 実行の状態はターミナルの状態契約 (`data-exec-state` / `data-exec-run` / `data-exec-outcome`) で読む。
  * Chromium と、SEB の UA の WebKit (project `webkit-seb`。SEB 用の入口から開く。#1050) の両方で回す。
+ *
+ * (a) と (b) は WebKit で、runner の中の `blob:` の Worker だけを失敗させた形 (macOS 27 の WebKit。#1574) でも回す。runner は
+ * data URL の Worker に切り替わる。Chromium は data URL の Worker に SharedArrayBuffer を持たせないので回さない
+ * (実行せずに終わることは seb-blob-worker.spec.ts が見る)
  */
 
 const TERMINAL = '#xterm-container';
@@ -28,6 +33,13 @@ const FIRST_RUN_TIMEOUT_MS = 240_000;
 /** Pyodide の本体の取得元 (自分の配信物。#1414) */
 const PYODIDE_ROUTE = `**/${pyodideDir(PYODIDE_VERSION)}/**`;
 
+/** runner の Worker を起こす URL の種類。`data` は `blob:` の Worker が起きない WebKit の形 (#1574) */
+type RunnerWorker = 'blob' | 'data';
+const RUNNER_WORKERS: readonly { worker: RunnerWorker; suffix: string }[] = [
+  { worker: 'blob', suffix: '' },
+  { worker: 'data', suffix: ' [blob: の Worker が起きない WebKit。#1574]' },
+];
+
 test.describe.configure({ timeout: 360_000 });
 
 /**
@@ -35,8 +47,9 @@ test.describe.configure({ timeout: 360_000 });
  * 文書は cross-origin isolated にならず、Python は fail closed で止まる。WebKit の project (`webkit-seb`) では、SEB 用の
  * 入口 (`/seb/casual`。COEP `require-corp`) から開く (#1050 / ADR-0064)。Chromium は今までどおり通常の入口から開く
  */
-async function openFresh(page: Page, browserName: string): Promise<EditorApp> {
+async function openFresh(page: Page, browserName: string, worker: RunnerWorker = 'blob'): Promise<EditorApp> {
   const app = new EditorApp(page);
+  if (worker === 'data') await blockBlobWorkersInRunners(page);
   if (browserName === 'webkit') {
     await page.goto('/seb/casual');
     await app.waitReady();
@@ -198,81 +211,104 @@ const PROBE_CODE = [
   '',
 ].join('\n');
 
-test('python: @nightly 実行コードから proof の IndexedDB に届かず、記録は変わらず、export が verify-cli を通る (#719)', async ({
-  page,
-  browserName,
-}) => {
-  // 実行コードの fetch が要求として外へ出ないこと (CSP で止まる)。Worker の要求も context の request に現れる
-  const leaked: string[] = [];
-  page.context().on('request', (request) => {
-    const url = request.url();
-    if (url === FORBIDDEN_FETCH_URL || url.endsWith(OWN_FETCH_PATH)) leaked.push(url);
+for (const { worker, suffix } of RUNNER_WORKERS) {
+  test(`python: @nightly 実行コードから proof の IndexedDB に届かず、記録は変わらず、export が verify-cli を通る (#719)${suffix}`, async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(
+      worker === 'data' && browserName !== 'webkit',
+      'Chromium の data URL の Worker には SharedArrayBuffer が無い'
+    );
+    // 実行コードの fetch が要求として外へ出ないこと (CSP で止まる)。Worker の要求も context の request に現れる
+    const leaked: string[] = [];
+    page.context().on('request', (request) => {
+      const url = request.url();
+      if (url === FORBIDDEN_FETCH_URL || url.endsWith(OWN_FETCH_PATH)) leaked.push(url);
+    });
+    const app = await openFresh(page, browserName, worker);
+    await app.setLanguage('python');
+    // 実際の打鍵で proof を作ってから、隔離を試すコードに入れ替える
+    await app.typeCode('# typed by a human\n');
+    await replaceCode(app, PROBE_CODE.replace('__APP_ORIGIN__', new URL(page.url()).origin));
+    await app.waitForSynced();
+    const before = await storedEvents(page);
+    expect(before.length).toBeGreaterThan(1);
+
+    const outcome = await runAndWait(page);
+    const text = await terminalText(page);
+    expect(outcome, `terminal:\n${text}`).toBe('success');
+    const marks = (await terminalLines(page)).filter((l) => l.startsWith('TC719 '));
+    if (worker === 'blob') {
+      expect(marks).toEqual([
+        'TC719 list-blocked SecurityError',
+        'TC719 open-blocked SecurityError',
+        'TC719 eval-blocked',
+        // WebKit は CSP で止めた fetch を拒否せず、決着しないまま残す (要求は出ない = 下の leaked)。Chromium は拒否する
+        browserName === 'webkit' ? 'TC719 fetch-pending' : 'TC719 fetch-blocked',
+        browserName === 'webkit' ? 'TC719 own-fetch-pending' : 'TC719 own-fetch-blocked',
+        'TC719 document False',
+        'TC719 end',
+      ]);
+    } else {
+      // data URL の Worker は親と別の opaque origin で、止め方 (例外か、空の結果か) はエンジンが決める。届かないことだけを見る
+      expect(marks).toHaveLength(7);
+      expect(marks[0]).not.toContain(CASUAL_SESSION_DB);
+      expect(marks[1]).not.toContain('open-ok readwrite');
+      expect(marks[2]).toBe('TC719 eval-blocked');
+      expect(marks[3]).toMatch(/^TC719 fetch-(blocked|pending)$/);
+      expect(marks[4]).toMatch(/^TC719 own-fetch-(blocked|pending)$/);
+      expect(marks.slice(5)).toEqual(['TC719 document False', 'TC719 end']);
+    }
+    expect(leaked).toEqual([]);
+
+    // 実行の前に保存されていたイベントは、実行の後もそのまま (実行の記録は後ろに足されるだけ)
+    await app.waitForSynced();
+    const after = await storedEvents(page);
+    expect(after.slice(0, before.length)).toEqual(before);
+    await expectExportPasses(app);
   });
-  const app = await openFresh(page, browserName);
-  await app.setLanguage('python');
-  // 実際の打鍵で proof を作ってから、隔離を試すコードに入れ替える
-  await app.typeCode('# typed by a human\n');
-  await replaceCode(app, PROBE_CODE.replace('__APP_ORIGIN__', new URL(page.url()).origin));
-  await app.waitForSynced();
-  const before = await storedEvents(page);
-  expect(before.length).toBeGreaterThan(1);
+}
 
-  const outcome = await runAndWait(page);
-  const text = await terminalText(page);
-  expect(outcome, `terminal:\n${text}`).toBe('success');
-  const marks = (await terminalLines(page)).filter((l) => l.startsWith('TC719 '));
-  expect(marks).toEqual([
-    'TC719 list-blocked SecurityError',
-    'TC719 open-blocked SecurityError',
-    'TC719 eval-blocked',
-    // WebKit は CSP で止めた fetch を拒否せず、決着しないまま残す (要求は出ない = 下の leaked)。Chromium は拒否する
-    browserName === 'webkit' ? 'TC719 fetch-pending' : 'TC719 fetch-blocked',
-    browserName === 'webkit' ? 'TC719 own-fetch-pending' : 'TC719 own-fetch-blocked',
-    'TC719 document False',
-    'TC719 end',
-  ]);
-  expect(leaked).toEqual([]);
+for (const { worker, suffix } of RUNNER_WORKERS) {
+  test(`python: @nightly 隔離した runner でも stdout / stderr / 複数行の input / sys.stdin / 空の行の Ctrl+D の EOF が動く${suffix}`, async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(
+      worker === 'data' && browserName !== 'webkit',
+      'Chromium の data URL の Worker には SharedArrayBuffer が無い'
+    );
+    const app = await openFresh(page, browserName, worker);
+    await app.setLanguage('python');
+    await replaceCode(
+      app,
+      [
+        'import sys',
+        'a = input("a? ")',
+        'b = sys.stdin.readline()',
+        'print("got", a, b.strip())',
+        'print("err-line", file=sys.stderr)',
+        'rest = sys.stdin.read()',
+        'print("rest", repr(rest))',
+        '',
+      ].join('\n')
+    );
 
-  // 実行の前に保存されていたイベントは、実行の後もそのまま (実行の記録は後ろに足されるだけ)
-  await app.waitForSynced();
-  const after = await storedEvents(page);
-  expect(after.slice(0, before.length)).toEqual(before);
-  await expectExportPasses(app);
-});
+    const run = await startRun(page);
+    await expect(page.locator(TERMINAL)).toHaveAttribute('data-stdin-state', 'open', { timeout: FIRST_RUN_TIMEOUT_MS });
+    await typeLine(page, 'いち');
+    await typeLine(page, 'two');
+    await typeLine(page, 'three');
+    await page.keyboard.press('Control+D');
 
-test('python: @nightly 隔離した runner でも stdout / stderr / 複数行の input / sys.stdin / 空の行の Ctrl+D の EOF が動く', async ({
-  page,
-  browserName,
-}) => {
-  const app = await openFresh(page, browserName);
-  await app.setLanguage('python');
-  await replaceCode(
-    app,
-    [
-      'import sys',
-      'a = input("a? ")',
-      'b = sys.stdin.readline()',
-      'print("got", a, b.strip())',
-      'print("err-line", file=sys.stderr)',
-      'rest = sys.stdin.read()',
-      'print("rest", repr(rest))',
-      '',
-    ].join('\n')
-  );
-
-  const run = await startRun(page);
-  await expect(page.locator(TERMINAL)).toHaveAttribute('data-stdin-state', 'open', { timeout: FIRST_RUN_TIMEOUT_MS });
-  await typeLine(page, 'いち');
-  await typeLine(page, 'two');
-  await typeLine(page, 'three');
-  await page.keyboard.press('Control+D');
-
-  const outcome = await waitOutcome(page, run, 60_000);
-  expect(outcome, `terminal:\n${await terminalText(page)}`).toBe('success');
-  await expect
-    .poll(() => terminalLines(page))
-    .toEqual(expect.arrayContaining(['a? いち', 'got いち two', 'err-line', "rest 'three\\n'"]));
-});
+    const outcome = await waitOutcome(page, run, 60_000);
+    expect(outcome, `terminal:\n${await terminalText(page)}`).toBe('success');
+    await expect
+      .poll(() => terminalLines(page))
+      .toEqual(expect.arrayContaining(['a? いち', 'got いち two', 'err-line', "rest 'three\\n'"]));
+  });
+}
 
 test('python: @nightly 無限ループの間も打鍵が記録され、停止すると aborted で終わり、export が verify-cli を通る', async ({
   page,

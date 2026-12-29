@@ -127,6 +127,8 @@ WebKit は COEP `credentialless` を実装していないので、SEB の中で 
 
 追記 (#1050): 確かめた結果、上の形 (runner と Worker の間で SharedArrayBuffer を受け渡す) は WebKit では成り立たなかった (runner の文書から Worker へ送ると DataCloneError)。Worker 同士なら受け渡せるので、stdin の SharedArrayBuffer を runner の中の Worker 同士の間でだけ共有する形に改め、判定も検査用の Worker 2 本で同じ形を確かめるようにした (ADR-0056 の決定 3 の追記)。iframe の `sandbox` と `allow` の属性と fail closed は変えていない。Playwright の WebKit で、SEB 用の入口の Python の hello と `input()`、`python-isolation.spec.ts` の隔離の検査が通る。
 
+追記 (#1574): 実機の SEB (3.7.2、macOS 27.3.1) では、#1050 の後も Python が動かなかった。macOS 27 の WebKit が、`require-corp` の opaque origin の iframe の中の `blob:` の Worker を止めるためで、同じ形の JavaScript / TypeScript の runner にも当たる。`blob:` の Worker が起きないときだけ data URL の Worker に切り替えるようにした (ADR-0041 と ADR-0056 の追記)。Playwright の WebKit で動くことは、macOS の SEB で動くことの証明にはならない。runner を変えたときは、実機でも確かめる。
+
 #### 追記 (#1049): 入口の形と、部品にも付ける理由
 
 - **入口は `/seb/<既存のパス>`**: `/seb/casual`・`/seb/class`・`/seb/w/exam/…` のように、既存の URL の前に `/seb` を付ける (`/seb` と `/seb/` は `/` と同じ)。接頭辞を外した残りを、いままでと同じ解決に渡すので、SEB のためのモードや画面は増えない。editor の中で別の場所へ移るとき (配布物の作業スペースへの移動・読み込み直し・リセット・「このページはありません」の画面のリンク) は、接頭辞を引き継ぐ。落とすと、移った先の文書が `credentialless` に戻り、SEB の中で C / C++ が動かなくなる

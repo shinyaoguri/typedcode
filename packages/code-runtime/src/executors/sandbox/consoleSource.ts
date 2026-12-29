@@ -16,6 +16,8 @@ export const CONSOLE_SOURCE = String.raw`
   var buffer = [];
   var bufferedChars = 0;
   var flushScheduled = false;
+  // data URL から起きた Worker (#1574) では、スタックの URL が自分のソース全体になる。出力では短い名前に替える
+  var ownDataUrl = g.location && g.location.protocol === 'data:' ? g.location.href : '';
 
   function flush() {
     flushScheduled = false;
@@ -27,6 +29,7 @@ export const CONSOLE_SOURCE = String.raw`
 
   function emit(stream, text) {
     if (finished || budgetHit) return;
+    if (ownDataUrl) text = text.split(ownDataUrl).join('runner.js');
     var room = budget - emitted;
     if (text.length > room) {
       // 予算を 1 文字だけ超えて送る (親がそこで超過を判定する)。以後は送らない

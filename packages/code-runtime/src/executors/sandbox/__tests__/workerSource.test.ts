@@ -20,9 +20,13 @@ interface WorkerHarness {
   stderr(): string;
 }
 
-function startWorker(code: string, outputBudgetChars = 1_000_000): WorkerHarness {
+/** 偽の `blob:` の Worker の `location` */
+const BLOB_LOCATION = { protocol: 'blob:', href: 'blob:null/1' };
+
+function startWorker(code: string, outputBudgetChars = 1_000_000, location = BLOB_LOCATION): WorkerHarness {
   const listeners = new Map<string, Set<(e: unknown) => void>>();
   const context = vm.createContext({
+    location,
     setTimeout,
     clearTimeout,
     setInterval,
@@ -157,5 +161,13 @@ describe('sandbox worker: output budget', () => {
     const w = startWorker('for (let i = 0; i < 1000; i++) console.log("0123456789");', 25);
     await w.done;
     expect(w.stdout() + w.stderr()).toHaveLength(26);
+  });
+
+  it('prints a stack with a short name in place of the data URL the worker was started from, before counting the budget (#1574)', async () => {
+    const href = `data:text/javascript;charset=utf-8;base64,${'QUJD'.repeat(1_000)}`;
+    const stack = (name: string) => `Error: x\n    at eval (eval at start (${name}:280:25), <anonymous>:3:7)`;
+    const w = startWorker(`console.log(${JSON.stringify(stack(href))});`, 200, { protocol: 'data:', href });
+    await expect(w.done).resolves.toMatchObject({ outcome: 'success' });
+    expect(w.stdout()).toBe(`${stack('runner.js')}\n`);
   });
 });
