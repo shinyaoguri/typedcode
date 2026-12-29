@@ -1125,43 +1125,33 @@ body {
   padding: 0 12px 0 4px;
 }
 .author-search-field > .icon-btn {
-  width: 16px;
-  height: auto;
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 .author-search-rows {
   flex: 1;
   min-width: 0;
 }
+/* 条件のボタンは、入力欄の右端に重ねる (幅 22px を 3 つと、両側の 2px) */
 .author-search-box {
-  display: flex;
-  align-items: center;
-  border: 1px solid var(--border-input);
-  border-radius: var(--radius-sm);
-  background: var(--bg-input);
-}
-.author-search-box:focus-within {
-  border-color: var(--focus-border);
-}
-.author-search-box:has([aria-invalid="true"]) {
-  border-color: var(--accent-danger);
+  position: relative;
 }
 .author-search-box .text-input {
-  min-width: 0;
-  min-height: 24px;
-  border-color: transparent;
-  background: transparent;
+  padding-right: 72px;
 }
-.author-search-box .text-input:focus {
-  outline: none;
+.author-search-box .text-input[aria-invalid="true"] {
+  border-color: var(--accent-danger);
 }
-.author-search-box .icon-btn {
-  flex-shrink: 0;
-  width: 20px;
-  height: 20px;
-  margin-right: 2px;
+.author-search-toggles {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: flex;
+}
+.author-search-toggles .icon-btn {
   border: 1px solid transparent;
 }
-.author-search-box .icon-btn[aria-pressed="true"] {
+.author-search-toggles .icon-btn[aria-pressed="true"] {
   background: var(--list-active-bg);
   border-color: var(--focus-border);
   color: var(--text-primary);

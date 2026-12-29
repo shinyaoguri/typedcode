@@ -86,7 +86,9 @@ export class SearchView {
     const { input, summary, replaceRow } = this;
     const toggles = [this.matchCase, this.wholeWord, this.regex];
     const box = el('div', 'author-search-box');
-    box.append(input, ...toggles);
+    const conditions = el('div', 'author-search-toggles');
+    conditions.append(...toggles);
+    box.append(input, conditions);
     replaceRow.append(this.replacement, this.replaceAllButton);
     const rows = el('div', 'author-search-rows');
     rows.append(box, replaceRow);
