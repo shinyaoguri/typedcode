@@ -71,5 +71,5 @@ SEB のクリップボードは SEB の中に閉じていて、外のアプリ�
 
 ## 関連
 
-- コード: `packages/editor/seb-probe.html`、`packages/editor/src/dev/sebProbe.ts` (DOM の配線)、`packages/editor/src/dev/sebProbeCore.ts` (純関数。ユニットテストは `src/dev/__tests__/sebProbeCore.test.ts`)、`packages/editor/vite.config.ts` の `dev-cross-origin-headers` (COEP の切り替え)、`packages/workers/src/sebProbe.ts`
+- コード: `packages/editor/seb-probe.html`、`packages/editor/src/dev/sebProbe.ts` (DOM の配線)、`packages/editor/src/dev/sebProbeCore.ts` (純関数。ユニットテストは `src/dev/__tests__/sebProbeCore.test.ts`)、`packages/editor/src/services/sebJsApi.ts` (JS API の読み取り。SEB の記録 #1052 と共有)、`packages/editor/vite.config.ts` の `dev-cross-origin-headers` (COEP の切り替え)、`packages/workers/src/sebProbe.ts`
 - E2E: `packages/e2e/tests/seb-probe.spec.ts` (`window.SafeExamBrowser` の偽物で配線を確かめる。実物の SEB は動かさない。別 origin の部品と Turnstile は `page.route` で差し替え (Codicons は dev サーバの実物を読む)、外部の配信元に繋がない。`route.fulfill` の応答は CORS / CORP の検査に掛からないので、本物の配信元が `require-corp` の文書に読めるかはこの spec では分からない。editor の入口で読めることは nightly の `seb-entry-runtime.spec.ts` が WebKit で見て、SEB そのものは実機で見る)

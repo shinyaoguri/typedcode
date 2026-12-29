@@ -17,7 +17,6 @@ import { TURNSTILE_ORIGIN } from '../config/deliveryHeaders.js';
 import {
   applyTurnstileEvent,
   buildProbeReport,
-  callUpdateKeys,
   type CoepMode,
   coepModeOf,
   coepModeUrl,
@@ -35,7 +34,6 @@ import {
   partsSectionStatus,
   PYPI_PROBE_PACKAGE,
   randomNonceHex,
-  readSebJsApi,
   runTimedPart,
   type TurnstileProbeEvent,
   type TurnstileProbeState,
@@ -43,6 +41,7 @@ import {
   turnstileSectionStatus,
   withNonce,
 } from './sebProbeCore.js';
+import { callUpdateKeys, readSebJsApi } from '../services/sebJsApi.js';
 
 /** `updateKeys` の callback を待つ上限 */
 const UPDATE_KEYS_TIMEOUT_MS = 2000;

@@ -67,6 +67,13 @@ export const SIGNING_TOKEN_RETRY_MAX_MS = 5 * 60_000;
 export const SIGNING_TOKEN_ONLINE_JITTER_MS = 15_000;
 
 /**
+ * SEB の記録 (#1052) で、URL を変えてから SEB の鍵のハッシュが変わるのを待つ上限と、見直す間隔。macOS の SEB 3.7.2 は
+ * `updateKeys` の callback を呼ばないので、値が変わったことで計算し直しの終わりを知る (`services/SebAttestationRecorder.ts`)。
+ */
+export const SEB_KEY_CHANGE_TIMEOUT_MS = 2_000;
+export const SEB_KEY_POLL_MS = 50;
+
+/**
  * 通知 (`showNotification`) を出しておく時間 (#1229)。文の長さ ÷ 読む速さ (全角の文字 / 秒) で決め、下限と上限で
  * 挟む。計算は `app/notificationDuration.ts`。
  */

@@ -34,6 +34,8 @@ export {
   verifySignedCheckpointV2,
 } from './payloads.js';
 export type { SebAttestationPayloadV1, SessionTokenPayloadV2, SignedCheckpointPayloadV2 } from './payloads.js';
+// editor は nonce を入れるクエリの名前だけを使う (中身は workers だけが読む。#1052)
+export { SEB_NONCE_QUERY } from './sebNonce.js';
 // exam-package@2 (#1172)。ファイルの読み書き (exam/examPackageV2.ts) の外から要る packageHash だけを出す
 export { computeExamPackageHashV2 } from './examPackage.js';
 export type { ExamPackageAssistV2, ExamPackageInputV2, ExamPackageSebV2 } from './examPackage.js';

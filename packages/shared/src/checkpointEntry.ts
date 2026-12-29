@@ -59,12 +59,22 @@ export type { IssuableSpecId } from './specs/typingProofV1/issuance.js';
 export type { SignedEnvelopeV1 } from './specs/typingProofV1/payloads.js';
 export { TYPING_PROOF_SPEC_V2 } from './specs/typingProofV2/constants.js';
 export {
+  issueSebAttestationV1,
   issueSessionTokenV2,
   signCheckpointV2,
+  validateSebReading,
   verifySessionTokenV2WithRegistry,
 } from './specs/typingProofV2/issuance.js';
+// SEB の記録を求めるときの nonce (#1052)
+export {
+  SEB_NONCE_QUERY,
+  SEB_NONCE_TTL_MS,
+  issueSebNonce,
+  verifySebNonce,
+} from './specs/typingProofV2/sebNonce.js';
 export {
   computeCheckpointLinkHashV2,
+  verifySebAttestationV1,
   verifySessionTokenV2,
   verifySignedCheckpointV2,
 } from './specs/typingProofV2/payloads.js';

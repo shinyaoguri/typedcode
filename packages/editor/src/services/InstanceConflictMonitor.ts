@@ -81,6 +81,8 @@ export interface InstanceConflictReadOnlyTargets {
     suspendPersistence(): void;
     getAllTabs(): ReadonlyArray<{ signedCheckpointService?: { dispose(): void } | null }>;
   } | null;
+  /** SEB の記録の依頼を止める (#1052) */
+  sebAttestation: { stop(): void } | null;
   /** スクリーンショットの撮影を止める (チェーンに載らない画像を残さない) */
   screenshotTracker: { setCaptureEnabled(enabled: boolean): void } | null;
   /** ガードの heartbeat を止める (残る側に重複を知らせ続けない) */
@@ -109,6 +111,7 @@ export function enterInstanceConflictReadOnly(targets: InstanceConflictReadOnlyT
         for (const tab of targets.tabManager?.getAllTabs() ?? []) tab.signedCheckpointService?.dispose();
       },
     ],
+    ['stop SEB attestation', () => targets.sebAttestation?.stop()],
     ['stop screenshots', () => targets.screenshotTracker?.setCaptureEnabled(false)],
     ['stop heartbeat', () => targets.guard.dispose()],
     ['make editor read-only', targets.setEditorReadOnly],

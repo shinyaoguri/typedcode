@@ -200,7 +200,8 @@ export function createSignedCheckpointServiceIfEnabled(
  */
 export class SignedCheckpointService {
   private readonly apiUrl: string;
-  private readonly sessionId: string;
+  /** 署名するセッション (タブの proof が結びついたセッション。`TabManager.attachSignedCheckpointService`) */
+  readonly sessionId: string;
   private readonly tabId: string;
   private readonly getInitialEventChainHash: () => string | null;
   private readonly spec: TabProofSpec;

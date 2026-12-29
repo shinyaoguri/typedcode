@@ -202,7 +202,7 @@ export const SEB_ATTESTATION_PAYLOAD_KEYS_V1 = [
   'serverTimestamp',
   'environment',
 ] as const;
-/** seb-attestation@1 の `url` と `nonce` の長さの上限 (`nonce` は `url` のクエリに入る値。中身の形は発行側の #1052 が決める) */
+/** seb-attestation@1 の `url` と `nonce` の長さの上限 (`nonce` は `url` のクエリに入る値。中身の形は `sebNonce.ts`) */
 export const MAX_SEB_TEXT_LENGTH_V1 = 2048;
 /**
  * seb-attestation@1 の `environment` の文字種。**値の一覧では見ない**: 鍵の環境 (`CheckpointKeyEnvironment`) は後から

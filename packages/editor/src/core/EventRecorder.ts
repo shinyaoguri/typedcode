@@ -85,6 +85,11 @@ export class EventRecorder {
     this.enabled = enabled;
   }
 
+  /** いまイベントを記録するか。偽の間に頼まれた記録は捨てられる */
+  get isRecording(): boolean {
+    return this.enabled && this.initialized;
+  }
+
   /**
    * 初期化済みフラグを設定
    */

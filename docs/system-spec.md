@@ -79,7 +79,7 @@ TypedCode は、ブラウザ上のコードエディタにおける編集操作 
 | 9 | editor を改造する、記録を偽る | **検出できるとは限らない** (署名の時刻だけは偽れない) | **検出できるとは限らない** | 環境・フォーカス・撮影の記録が本物であること |
 | 10 | SEB の指定があるのに、SEB の外で受ける | — | 残る (外で開いた記録。SEB の記録が無い。下の注) | 9 行目と組み合わせた場合。Config Key は `.seb` から計算できるので、`.seb` を持つ人は SEB の外でも正しいハッシュを作れる |
 
-**注 (仕様ごとに違うもの)**: 5 行目のうち、置換の欄への貼り付けは、legacy 1.2.0 (切り替えより前のタブ) では貼った時点で外部入力として残る (置換を実行しなくても残る)。検索・置換の欄はタブで共有なので、別のタブで貼った文字列で置換したときは、置換したタブに、その編集より前に外部入力として残る (#1195)。置換でコードに入った編集のほうは、原因が記録に無く、ほかの編集と区別できない。検索の欄への貼り付けは記録しない。既定の typing-proof@2 のタブでは、検索と置換そのものが残り、外部から貼った文字列での置換が外部入力になる (§4.12 の「editor の記録」。#1143)。10 行目の、配布物の SEB の指定・SEB の記録・SEB の外で開いた記録は typing-proof@2 にだけある ([ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md))。検証器の照合と受理要件 (`--require-seb`) はある (#1053。§6.4)。SEB の外で開いた記録 (`sebAbsent`) は editor が作る (#1054。§4.12 の「editor の SEB モード」) が、SEB の中で受けた記録 (`sebAttestation`) を作る側 (#1052) はまだ無い。
+**注 (仕様ごとに違うもの)**: 5 行目のうち、置換の欄への貼り付けは、legacy 1.2.0 (切り替えより前のタブ) では貼った時点で外部入力として残る (置換を実行しなくても残る)。検索・置換の欄はタブで共有なので、別のタブで貼った文字列で置換したときは、置換したタブに、その編集より前に外部入力として残る (#1195)。置換でコードに入った編集のほうは、原因が記録に無く、ほかの編集と区別できない。検索の欄への貼り付けは記録しない。既定の typing-proof@2 のタブでは、検索と置換そのものが残り、外部から貼った文字列での置換が外部入力になる (§4.12 の「editor の記録」。#1143)。10 行目の、配布物の SEB の指定・SEB の記録・SEB の外で開いた記録は typing-proof@2 にだけある ([ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md))。検証器の照合と受理要件 (`--require-seb`) はある (#1053。§6.4)。SEB の外で開いた記録 (`sebAbsent`) は editor が作り (#1054。§4.12 の「editor の SEB モード」)、SEB の中で受けた記録 (`sebAttestation`) は workers が署名して editor が記録する (#1052。§4.12 の「SEB の中で受けた記録の手順」)。
 
 ### 評価シナリオ
 
@@ -642,7 +642,7 @@ payload のキーは §4.12。ここは版によらない規則だけ。
 
 いま書いて読む新形式 (共通の式は §4.11)。[ADR-0068](adr/0068-threat-model-and-drop-posw.md) 決定 4 のとおり PoSW を持たず、[ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md) のとおり編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。
 
-**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数)、`exam-package@2` のファイルの読み書き (`packages/shared/src/exam/examPackageV2.ts`。#1172)、検証器 (`specs/typingProofV2Verifier.ts`。#1141。登録済みで、公式の Web と CLI が `typing-proof@2` の proof を検証する = §6.5)、workers の token と署名 cp の発行 (#1142。下の「workers の発行経路」)、書き手 (shared の `TypingProof.initializeV2`。#1175。下の「書き手」)、editor の記録 (#1175・#1143・#1147)、/author の書き出しと editor の取込 (#1144)。** 新しいタブの既定は #1386 から `typing-proof@2` で、試験の既定も #1402 から `exam-package@2` (/author が書き出す) と `typing-proof@2` (editor が開いて記録する)。編集の原因・検索と置換・撮影の失敗・環境の確認と、そこから数えた答案の文字の由来は、公式の Web と CLI が表示する (#1145・#1146。§6.5.5)。署名 cp の受領から読める時刻の範囲も、どちらも表示する (#1147。§6.5.5)。SEB の記録と問題パッケージの Config Key の照合もある (#1053。§6.4)。editor は SEB を指定した `exam-package@2` を開き、SEB の外で開いたら `sebAbsent` を記録する (#1054。下の「editor の SEB モード」)。`seb-attestation@1` の発行と記録 (#1052) はまだ無い。
+**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数)、`exam-package@2` のファイルの読み書き (`packages/shared/src/exam/examPackageV2.ts`。#1172)、検証器 (`specs/typingProofV2Verifier.ts`。#1141。登録済みで、公式の Web と CLI が `typing-proof@2` の proof を検証する = §6.5)、workers の token と署名 cp の発行 (#1142。下の「workers の発行経路」)、書き手 (shared の `TypingProof.initializeV2`。#1175。下の「書き手」)、editor の記録 (#1175・#1143・#1147)、/author の書き出しと editor の取込 (#1144)。** 新しいタブの既定は #1386 から `typing-proof@2` で、試験の既定も #1402 から `exam-package@2` (/author が書き出す) と `typing-proof@2` (editor が開いて記録する)。編集の原因・検索と置換・撮影の失敗・環境の確認と、そこから数えた答案の文字の由来は、公式の Web と CLI が表示する (#1145・#1146。§6.5.5)。署名 cp の受領から読める時刻の範囲も、どちらも表示する (#1147。§6.5.5)。SEB の記録と問題パッケージの Config Key の照合もある (#1053。§6.4)。editor は SEB を指定した `exam-package@2` を開き、SEB の外で開いたら `sebAbsent` を記録する (#1054。下の「editor の SEB モード」)。SEB の中で受けたら、workers が `seb-attestation@1` に署名し、editor がチェーンに記録する (#1052。下の「SEB の中で受けた記録の手順」)。
 
 **式と検査は、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-2/` (作り直さない) で凍結した** (2026-12-20)。式・キー集合・値の一覧 (`edit.kind` など) を変えるなら、新しい specVersion を割り当てる。`exam-package@2` の core は、入力条件の形が決まるのを待って、別の固定ベクタで凍結した (2026-12-26。#1402。下の「問題パッケージ (exam-package@2)」)。
 
@@ -656,7 +656,7 @@ payload のキーは §4.12。ここは版によらない規則だけ。
 | `exam-package@2` | `exam-package` | 2 | 問題パッケージ。署名の対象に `seb` と `input` を足す |
 | `session-token@2` | `session-token` | 2 | セッション開始トークン |
 | `signed-checkpoint@2` | `signed-checkpoint` | 2 | 署名チェックポイント |
-| `seb-attestation@1` | `seb-attestation` | 1 | SEB の中で受験したことの署名付きの記録 (発行は #1052) |
+| `seb-attestation@1` | `seb-attestation` | 1 | SEB の中で受験したことの署名付きの記録 |
 
 | proof | 問題パッケージ | token | 署名 cp | SEB の記録 |
 |---|---|---|---|---|
@@ -754,7 +754,29 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 - 署名の対象は `UTF-8(C(payload))` (ECDSA-P256 / SHA-256)。`specVersion` と `proofSpec` が署名の対象に入るので、別の版の payload の識別子だけを `@2` に書き換えると、項目の検査か署名で落ちる
 - 署名 cp の連鎖: `previousSignedCheckpointHash` は、前の cp の payload の `linkHash` (最初の cp は null)
 
-**workers の発行経路**は §4.11。`seb-attestation@1` は発行しない (#1052)。
+**workers の発行経路**は、`session-token@2` と `signed-checkpoint@2` が §4.11、`seb-attestation@1` が次の節。
+
+#### SEB の中で受けた記録の手順 (#1052)
+
+SEB の JS API は、Config Key そのものではなく `SHA-256(ページの URL + Config Key)` だけを返す (式は §6.4)。workers が出した使い捨ての値 (nonce) をページの URL に入れて読むことで、その値が「nonce の発行の後に、その URL について」計算されたものだと後から言えるようにする ([ADR-0064](adr/0064-seb-mode-with-config-key-attestation.md) 決定 3)。
+
+1. editor が、タブのチェーンの先頭の hash (確定した最後のイベントの hash。イベントが無ければ root) を `POST /api/seb/nonce` に送り、nonce を受け取る
+2. editor が、nonce を今のページの URL のクエリ `sebNonce` に入れる (`history.pushState`。再読み込みはしない)。ほかのクエリは 1 文字も変えない
+3. editor が `SafeExamBrowser.security.updateKeys` を呼び、`security.configKey` が URL を変える前の値から変わるのを最大 2 秒待つ。macOS の SEB 3.7.2 は callback を呼ばないので、終わりは値の変化で知る。変わらなければその回はやめる (前の URL の値を送ると、正しい受験が「合わない」になる)
+4. editor が、fragment を除いた URL と読んだ値を `POST /api/seb/attest` に送る。workers が次の検査をして、`seb-attestation@1` に署名する
+5. editor が URL から nonce を外し (成否によらない)、返った envelope を `sebAttestation` としてそのタブのチェーンに記録する。途中でチェーンが伸びてもよい (検証器が求めるのは、`chainHash` が記録より前にあること)
+
+**nonce の形** (`packages/shared/src/specs/typingProofV2/sebNonce.ts`): `base64url(UTF-8(C(payload))) + "." + base64url(署名)`。URL で書き換わらない文字だけでできている。payload は `{kind:"seb-nonce", specVersion:1, proofSpec:"typing-proof@2", sessionId, chainHash, issuedAt, random, keyId}` で、`random` は 16 byte の乱数の小文字 hex、署名は cp と同じ鍵・同じ方式。workers は発行した nonce を覚えない (KV にも Durable Object にも触れない)。長さは 1,024 文字までで、記録の `url` の上限 2,048 文字のうち 1,000 文字は、ページの URL に残る。
+
+**`/api/seb/attest` の検査**: 本文の形 → `session-token@2` (形・署名・鍵の環境・30 日の期限。§4.11 と同じ。ほかの種類の token は拒む) → 要求の頻度 → nonce (形・今の署名鍵のものか・署名・期限) → nonce と token の `sessionId` が一致 → URL の origin が CORS の許可リストにあり、資格情報 (`user:pass@`) を含まない → クエリの `sebNonce` がちょうど 1 つで、送られた nonce と同じ。記録の `sessionId` は token の、`chainHash` は nonce の、`environment` は署名した鍵の registry のエントリの値で、`serverTimestamp` は workers の時計。**期限は発行から 2 分** (`SEB_NONCE_TTL_MS`)。発行の時刻が 5 秒より先の未来なら拒む。
+
+**記録する時**: SEB を指定した試験を SEB の中で開いたとき (`inside`)、試験のタブを開き終えた起動のたびに、タブごとに 1 回。URL はページに 1 つなので、タブを 1 つずつ順に進める。届かない・5xx・429 のときは間隔を延ばして取り直し、送り直しても通らない拒否ならその起動ではやめる。**受験・解錠・入力・書き出しは待たせず、画面にも出さない** (ADR-0006。記録が付かなければ、採点側で `seb-not-recorded` になる)。nonce を URL に残したまま読み込み直したときは、起動のはじめに外す。
+
+**この記録で言えないこと**:
+
+- **SEB で受けたことの証明ではない**。Config Key は .seb ファイルから計算できるので、それを知る人は、SEB の外でも、出された nonce の URL から正しい `configKeyHash` を作って署名させられる。workers は期待する Config Key を知らず、照合もしない (照合は採点側。§6.4)
+- **期限の中の使い回しは防がない**。workers は使った nonce を覚えないので、同じ nonce で 2 分の間に何度でも署名を求められる。ただし、記録は nonce を求めた時点の `sessionId` と `chainHash` に縛られ、別の答案のチェーンには使えない (検証器が `chainHash` の位置を見る)
+- 言えるのは「その時刻に、そのチェーンの続きを持つ editor の URL について、この値が届いた」ことまで。値を読んだページで答案が書かれたかは分からない
 
 #### 書き手 (shared の TypingProof。#1175)
 
@@ -799,9 +821,9 @@ legacy の `.tcexam` (§4.7) の後継で、SEB の指定 `seb` と入力条件 
 - **版の違うファイルは「壊れたファイル」と分ける**: 読み手は、違う版のファイル (`exam-package@1` を含む) を `code: "spec-version-mismatch"` で拒否し、ファイルが名乗る版を `unsupportedVersion` (1 以上の整数) に載せる。`specVersion` が無い・整数でないなど、版の形をしていないファイルは壊れているので、`code` は同じでも `unsupportedVersion` は付かない。案内を分けるときは `code` ではなく `unsupportedVersion` の有無を見る
 - **/author の書き出しと editor の取込 (#1144)**: /author の既定の出力で (#1402)、`seb: null` で書き出し、`input` と `variant` は試験定義に書かれたとおりに入れる (#1321・§4.10。キーが無ければ `input: null`・`variant: null`)。`exam-package@2` を開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。知らない版 (3 以上) は「対応するより新しい形式」、読むのをやめた `exam-package@1` は「対応していない古い形式」と案内し、壊れたファイルと分ける (#1403)。`seb` が null でないファイルも開く (#1054。次の「editor の SEB モード」)
 - **editor の SEB モード** (#1054、[ADR-0064](adr/0064-seb-mode-with-config-key-attestation.md) 決定 4・5): 試験の作業スペースで開く `exam-package@2` の `seb` が null でないとき、SEB の中か外かで振る舞いを変える。
-  - **SEB の中か**: UA の `SEB/<版>` と、SEB の JS API (`window.SafeExamBrowser`) の両方があるとき (`app/browserSupport.ts` の `isInsideSafeExamBrowser`。エンジンは見ない)。どちらも偽装できるので、SEB で受けたことの保証にはしない (保証は `sebAttestation` = #1052 が受け持つ)
+  - **SEB の中か**: UA の `SEB/<版>` と、SEB の JS API (`window.SafeExamBrowser`) の両方があるとき (`app/browserSupport.ts` の `isInsideSafeExamBrowser`。エンジンは見ない)。どちらも偽装できるので、SEB で受けたことの保証にはしない (設定の値の照合は、署名つきの記録 `sebAttestation` = #1052 と §6.4 が受け持つ)
   - **決める時**: 起動時に 1 回だけ決め、起動後に変えない (授業の方針と同じ。#646)。見るのは、入口から届いたファイル (解錠の前)、無ければ前に開いたファイル (再開) で、どちらもゲートが開けるものだけを数える。作業スペースの URL を直に開いたゲートで指定の違うファイルを選んだら、解錠の前に読み込み直して決め直す
-  - **SEB の中 (SEB モード)**: 撮影・画面共有・フルスクリーンを求めず、記録もしない (能力で落とす。フォーカスと可視性の記録は残る)。別のページへ移る導線 (検証アプリ・GitHub・作者へのリンク、文の中のリンク) を出さない (SEB には戻るボタンが無い。SEB 用の入口 `/seb/…` でも同じ)
+  - **SEB の中 (SEB モード)**: `sebAttestation` を付ける (上の「SEB の中で受けた記録の手順」)。撮影・画面共有・フルスクリーンを求めず、記録もしない (能力で落とす。フォーカスと可視性の記録は残る)。別のページへ移る導線 (検証アプリ・GitHub・作者へのリンク、文の中のリンク) を出さない (SEB には戻るボタンが無い。SEB 用の入口 `/seb/…` でも同じ)
   - **SEB の外**: 締め出さない (ADR-0008 の「止めない」)。常時の警告を出し、能力は `seb` が null のときと同じ。`sebAbsent` を、試験のタブを開き終えた起動のたび (初めて開いたときと、再開するたび) に記録する。§6.4 は 1 件でもあれば `seb-opened-outside` にするので、重ねても判定は変わらない
   - 記録するのは SEB の記録を持つ仕様 (`typing-proof@2`) のタブだけ。`seb` を持てる `exam-package@2` のタブは常に `typing-proof@2` なので、legacy のタブが SEB を指定した試験を開くことは無い
 

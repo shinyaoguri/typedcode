@@ -16,7 +16,7 @@
 | `ui/explorer/` | 左のバーのボタンで開くファイルの一覧 (#1394)。`ExplorerPanel.ts` (開閉・描き直し・落とされたファイルを受けないこと)、`explorerNodes.ts` (タブと、実行で使うファイルから、ツリーの項目を作る純関数)、`RunFilesNotes.ts` (断った理由・使い方の案内)。実行で使うファイル (`RunFiles` / `ClassRunFiles`) は `app/codeExecution.ts` が `setRunFiles` で渡す (#1395)。ツリーの部品は `@typedcode/app-ui/file-tree`。タブとの配線は `app/explorer.ts` で、タブの列を描き直すたび (`TabUIController` の `onRender`) に一覧も描き直す |
 | `config/` | 設定値。`proofSpec.ts` は新しいタブの記録の仕様 (legacy / typing-proof@2) を決める唯一の場所 (#935。既定は #1386 から typing-proof@2、dev ビルドだけ legacy に上書き可。exam は問題パッケージの形式が決める。`isLegacyWritingEnabled` は legacy で新しく書いてよいか = 新しいタブが legacy のときだけ真。#916 の決定 3) |
 | `export/` | `ProofExporter`, README テンプレート、救出 (`rescueBundle.ts` の純関数 `buildRescueBundle` と `RescueExporter`。証明ではない `RESCUE_TC<ts>.zip`。導線は設定メニューの `#rescue-download-btn` と問題パネルの `#problem-rescue-btn`。#544 / ADR-0042) |
-| `services/` | `TurnstileService`, `SessionStorageService`, `ScreenshotStorageService`, `SignedCheckpointService`, `CheckpointReceiptRecorder`、授業・課題の `ClassProblemStore` (問題文と、問題 ID で引く教材の対応・タブと問題の結び付け)・`ClassMaterialStore` (教材の中身を SHA-256 で引く作業スペースごとの IndexedDB。ADR-0715 / #1257)・`PendingClassPackageStore` (作業スペースへの受け渡し。教材は対応だけ)・`classMaterials.ts` (配布物を対応と中身に分ける純関数) |
+| `services/` | `TurnstileService`, `SessionStorageService`, `ScreenshotStorageService`, `SignedCheckpointService`, `CheckpointReceiptRecorder`、SEB の中で受けた記録の `SebAttestationRecorder` (手順)・`SebAttestationClient` (`/api/seb/*`)・`sebJsApi.ts`・`sebNonceUrl.ts` (#1052。配線は `app/sebAttestation.ts`)、授業・課題の `ClassProblemStore` (問題文と、問題 ID で引く教材の対応・タブと問題の結び付け)・`ClassMaterialStore` (教材の中身を SHA-256 で引く作業スペースごとの IndexedDB。ADR-0715 / #1257)・`PendingClassPackageStore` (作業スペースへの受け渡し。教材は対応だけ)・`classMaterials.ts` (配布物を対応と中身に分ける純関数) |
 | (`terminal/`) | `CTerminal` (xterm.js) も `@typedcode/code-runtime/terminal` |
 | `i18n/` | 翻訳 (ja/en) と型定義 |
 | `dev/` | dev サーバだけで配るページの部品。`sebProbe.ts` / `sebProbeCore.ts` は Safe Exam Browser の調査ページ `/seb-probe.html` (#1043。[seb-probe.md](seb-probe.md))。vite build の入力は `index.html` だけなので dist に入らない |
@@ -36,6 +36,7 @@ User Action
   → sessionStorage (タブ状態。proof データは localStorage に置かない)
   → (cp 作成時) SignedCheckpointService → Workers /api/checkpoint/sign
      (typing-proof@2 のタブは、付けた署名を保存した後に CheckpointReceiptRecorder が checkpointReceived を記録する。#1147)
+  → (SEB の中の試験で、起動のたび) SebAttestationRecorder → Workers /api/seb/nonce・/api/seb/attest → sebAttestation を記録 (#1052)
 ```
 
 エクスポート:

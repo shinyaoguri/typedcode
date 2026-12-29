@@ -17,12 +17,11 @@ import type { StoredEventV2 } from '../types/typingProofV2.js';
 import { runSteps, type AbortGate } from '../utils/abortGate.js';
 import { keyEntry, withKeyEnvironment } from './checkResults.js';
 import { KeyRecorder, importOrNull, type SignedCheckpointsOutcome } from './typingProofChecks.js';
-import { verifyEnvelope } from './typingProofV1/payloads.js';
 import { REPLACE_EDIT_KINDS_V2 } from './typingProofV2/constants.js';
 import type { CheckpointReceivedDataV2, EventDataByTypeV2, ReplacePerformedDataV2 } from './typingProofV2/events.js';
 import {
   computeCheckpointEnvelopeHashV2,
-  validateSebAttestationPayloadV1,
+  verifySebAttestationV1,
   type SignedCheckpointPayloadV2,
 } from './typingProofV2/payloads.js';
 import type {
@@ -177,7 +176,7 @@ async function checkSebAttestations(
       return stop('seb-attestation-key-untrusted');
     }
     const publicKey = await importOrNull(entry.publicKeyJwk);
-    if (!publicKey || !(await verifyEnvelope(envelope, validateSebAttestationPayloadV1, publicKey)).valid) {
+    if (!publicKey || !(await verifySebAttestationV1(envelope, publicKey)).valid) {
       return stop('seb-attestation-invalid');
     }
     const verdict = checkRegistryKeyValidityAt(entry, Date.parse(payload.serverTimestamp));

@@ -489,6 +489,19 @@ describe('EventRecorder session snapshot for tabs created later (#405)', () => {
   });
 });
 
+describe('EventRecorder.isRecording (#1052)', () => {
+  it('is true only while a requested event would be recorded', () => {
+    const recorder = new EventRecorder({ tabManager: {} as TabManager, getLogViewer: () => null });
+    const states = [recorder.isRecording];
+    recorder.setInitialized(true);
+    states.push(recorder.isRecording);
+    recorder.setEnabled(false);
+    states.push(recorder.isRecording);
+
+    expect(states).toEqual([false, true, false]);
+  });
+});
+
 describe('EventRecorder.recordTermsAcceptedToAllTabs (#644)', () => {
   beforeEach(() => {
     vi.stubGlobal('Worker', MockPoswWorker);

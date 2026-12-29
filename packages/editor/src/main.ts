@@ -139,6 +139,8 @@ import {
   resumedInputConditions,
 } from './app/examWorkspace.js';
 import { checkExamEnvironment } from './app/examEnvironment.js';
+import { removeStaleSebNonce, startSebAttestation } from './app/sebAttestation.js';
+import type { SebAttestationRecorder } from './services/SebAttestationRecorder.js';
 import { blockPageExits } from './app/pageExits.js';
 import { problemFileExtension, problemTabFile } from './app/problemFiles.js';
 import { FullscreenTracker } from './tracking/FullscreenTracker.js';
@@ -233,6 +235,8 @@ const insideSeb = isInsideSafeExamBrowser(
   navigator.userAgent,
   (window as { SafeExamBrowser?: unknown }).SafeExamBrowser
 );
+// SEB の記録に使い終えた nonce が URL に残っていれば、起動のはじめに外す (SEB の中かによらない。#1052)
+const staleSebConfigKey = removeStaleSebNonce();
 const sebMode: SebMode = decideSebMode(examRequiresSeb(editorLocation.examWorkspace), insideSeb);
 // 別のページへ移る導線は、SEB 用の入口 (`/seb/…`) と SEB モードでは出さない (SEB には戻るボタンが無い)
 const pageExitsAllowed = allowsPageExits(editorLocation.entryPrefix, sebMode);
@@ -1253,6 +1257,21 @@ async function openSealedBundleTabs(
   if (!appCtx.problemPanel.isVisible) appCtx.problemPanel.show();
 }
 
+/** SEB の中で受験したことの記録 (#1052)。SEB の中で受ける試験でだけ動かす */
+let sebAttestation: SebAttestationRecorder | null = null;
+
+/**
+ * SEB で受ける指定の試験を開いたことを残す: 外なら `sebAbsent` (#1054)、中なら Workers が署名した `sebAttestation` (#1052)。
+ * 初めて開いたときも、再開したときも (起動のたびに) 記録する。検証は `sebAbsent` が 1 件でもあれば「SEB の外で開いた」と、
+ * `sebAttestation` は全件が合えば「合う」と判定するので、重ねても判定は変わらない (system-spec §4.12)
+ */
+function recordSebEvidence(): void {
+  if (sebMode === 'outside') recordSebAbsent();
+  if (sebMode === 'inside') {
+    sebAttestation = startSebAttestation(ctx.tabManager!, ctx.eventRecorder!, staleSebConfigKey);
+  }
+}
+
 /**
  * SEB で受ける指定の試験を SEB の外で開いたことを、SEB の記録を持つ仕様のタブ (typing-proof@2) に記録する (#1054)。
  * SEB の指定を持てる `exam-package@2` のタブは typing-proof@2 なので、ほかの仕様のタブはここに来ない (来ても記録しない)
@@ -1918,6 +1937,7 @@ function watchInstanceConflict(guard: SingleInstanceGuard, service: SessionStora
       enterInstanceConflictReadOnly({
         eventRecorder: ctx.eventRecorder,
         tabManager: ctx.tabManager,
+        sebAttestation,
         screenshotTracker: ctx.trackers.screenshot,
         guard,
         setEditorReadOnly: () => editor.updateOptions({ readOnly: true }),
@@ -1946,11 +1966,7 @@ const startupStages: StartupStages = {
   initializeTerminal,
   initializeCodeExecution: () => initializeCodeExecution(ctx, { monaco, editorContainer: editorContainer! }),
   recordSessionResumed,
-  // 初めて開いたときも、再開したときも (起動のたびに) 記録する。検証は 1 件でもあれば「SEB の外で開いた」と
-  // 判定するので、重ねても判定は変わらない (system-spec §4.12)
-  recordSebAbsence: () => {
-    if (sebMode === 'outside') recordSebAbsent();
-  },
+  recordSebEvidence,
   startStatusBarClock: () => ctx.statusBarClock.start(),
   initializeIdleTimeout: initializeIdleTimeoutManager,
   openPendingClassPackage,

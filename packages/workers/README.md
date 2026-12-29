@@ -76,6 +76,7 @@ npm run dev  # http://localhost:8787
 | `/api/session/start` | POST | Turnstile 検証 → セッション開始トークン発行 (ADR-0017) |
 | `/api/checkpoint/sign` | POST | 未署名チェックポイントへの ECDSA-P256 署名 + `serverTimestamp` 付与 |
 | `/api/checkpoint/public-keys` | GET | 公開鍵レジストリ取得 (検証側のキャッシュ用) |
+| `/api/seb/nonce`・`/api/seb/attest` | POST | Safe Exam Browser から読んだ設定の値への署名 (#1052。要求・応答・エラーコードは [docs/api.md](docs/api.md)) |
 | `/api/verify-captcha` | POST | Turnstile トークン検証 + アテステーション発行 |
 | `/health` | GET | ヘルスチェック |
 | `/api/dev/seb-probe` | GET / POST | Safe Exam Browser の調査用 echo (development だけ。それ以外は 404。#1043、使い方は [editor の docs/seb-probe.md](../editor/docs/seb-probe.md)) |
@@ -338,7 +339,9 @@ src/
 │                   #   - Turnstile 検証ハンドラ
 │                   #   - セッション開始トークン発行 (handleSessionStart, ADR-0017)
 │                   #   - ヘルスチェック
-│                   #   - CORS ハンドリング
+├── cors.ts         # 許可する origin の判定
+├── sessionTokenAuth.ts # 署名の要求に同送された session token の検証
+├── sebAttestation.ts # /api/seb/nonce・/api/seb/attest (#1052)
 ├── checkpoint.ts   # 署名済みチェックポイント:
 │                   #   - /api/checkpoint/sign (handleSignCheckpoint。段階を順に呼ぶ)
 │                   #   - /api/checkpoint/public-keys (handlePublicKeys)
