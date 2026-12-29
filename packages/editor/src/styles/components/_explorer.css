@@ -1,8 +1,13 @@
+/* エクスプローラーと右の境目を 1 つのランドマークにまとめる。並びでは、2 つとも .main-layout の直下と同じに扱う */
+.explorer-region {
+  display: contents;
+}
+
 /* エクスプローラー (ui/explorer/ExplorerPanel.ts。#1394)。.workbench の外、左のバーの隣に置く */
 #explorer {
   display: none;
-  flex: 0 0 240px;
-  min-width: 0;
+  flex: 0 1 240px; /* 利用者が変えた幅は、要素の style に入る (app-ui の paneSash.ts) */
+  min-width: 170px;
   flex-direction: column;
   min-height: 0;
   background: var(--bg-secondary);

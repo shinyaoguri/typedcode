@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { EditorApp, readAllProofEvents } from './helpers/app.js';
 import { loadExamFixture } from './helpers/examFixture.js';
 import { EXPLORER, deleteFile, explorerSource, explorerSources, openExplorer } from './helpers/explorer.js';
@@ -16,7 +16,10 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * - キーボードだけで移動・選択でき、その打鍵は証明に入らない
  * - ここへ落としたファイル (自由利用では入力ファイルになる。#1395) と文字列は、コードにも証明にも入らず、取り込みの覆いも出ない
  * - 開閉は再読み込みの後も残る。試験ではソースだけが並ぶ
+ * - 右の境目を引くと幅が変わり、再読み込みの後も残る。狭く引けば閉じる (#1608)
  */
+
+const SASH = '#explorer-sash';
 
 /** 一覧がタブの列 (状態契約) と同じになるまで待つ (閉じたファイルが無いとき。閉じたファイルは kept-files.spec.ts) */
 async function expectSameAsTabs(app: EditorApp): Promise<void> {
@@ -148,6 +151,100 @@ test('the explorer is still open after a reload (#1394)', async ({ page }) => {
   await app.reloadAndResume();
   await expect(page.locator(EXPLORER)).toBeVisible();
   await expectSameAsTabs(app);
+});
+
+/** エクスプローラーと、その右のエディタの幅 */
+const widths = async (page: Page) => ({
+  explorer: await page.locator(EXPLORER).evaluate((el: HTMLElement) => el.offsetWidth),
+  editor: await page.locator('main.workbench').evaluate((el: HTMLElement) => el.offsetWidth),
+});
+
+/** 境目を押し、`by` を順に通って (押した所からの距離) 離す */
+async function dragSash(page: Page, ...by: number[]): Promise<void> {
+  const { x, y } = await centerOf(page.locator(SASH));
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (const dx of by) await page.mouse.move(x + dx, y, { steps: 5 });
+  await page.mouse.up();
+}
+
+test('dragging the right border changes the width, within the limits, and the width is kept (#1608)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await openExplorer(page);
+  const before = await widths(page);
+  expect(before.explorer).toBe(240);
+  const total = before.explorer + before.editor;
+
+  await dragSash(page, 100);
+  expect(await widths(page)).toEqual({ explorer: 340, editor: total - 340 });
+  await app.reloadAndResume();
+  await expect.poll(() => widths(page)).toEqual({ explorer: 340, editor: total - 340 });
+
+  // エディタの側にも幅を残す。画面を狭めても同じ
+  await dragSash(page, 1200);
+  expect(await widths(page)).toEqual({ explorer: total - 220, editor: 220 });
+  await page.setViewportSize({ width: 900, height: 800 });
+  await expect.poll(() => widths(page)).toEqual({ explorer: total - 220 - 380, editor: 220 });
+
+  await page.locator(SASH).dblclick();
+  expect((await widths(page)).explorer).toBe(240);
+  await dragSash(page, -100);
+  expect((await widths(page)).explorer).toBe(170);
+});
+
+test('dragging the border far to the left closes the explorer, and dragging it out opens it again (#1608)', async ({
+  page,
+}) => {
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await openExplorer(page);
+  await dragSash(page, 60);
+  await dragSash(page, -280);
+  await expect(page.locator(EXPLORER)).toHaveAttribute('data-open', 'false');
+  await expect(page.locator(EXPLORER)).toBeHidden();
+  await openExplorer(page);
+  expect((await widths(page)).explorer, '引き始めの幅で開く').toBe(300);
+
+  // 引いたまま戻すと、同じドラッグの中で開く
+  await dragSash(page, -280, -50);
+  await expect(page.locator(EXPLORER)).toHaveAttribute('data-open', 'true');
+  expect((await widths(page)).explorer).toBe(250);
+
+  await page.locator(`${EXPLORER} [data-action="close"]`).click();
+  await dragSash(page, 200);
+  await expect(page.locator(EXPLORER)).toHaveAttribute('data-open', 'true');
+  expect((await widths(page)).explorer).toBe(200);
+});
+
+test('the border works with the arrow keys, and dragging it neither takes the focus nor reaches the proof (#1608)', async ({
+  page,
+}) => {
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await openExplorer(page);
+  await app.typeCode('int a;');
+  // エディタの上まで引いても、マウスの動き・フォーカス・コードのどれも記録されない
+  await page.locator(SASH).hover();
+  await app.waitForSynced();
+  const recorded = await app.eventCount();
+  await dragSash(page, 150);
+  await app.waitForSynced();
+  expect(await app.eventCount()).toBe(recorded);
+  await page.keyboard.type(' int b;');
+  expect((await app.snapshot()).tabs.map(({ content }) => content)).toEqual(['int a; int b;']);
+
+  const sash = page.locator(SASH);
+  await expect(sash).toHaveAttribute('aria-valuenow', '390');
+  await sash.focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
+  await expect(sash).toHaveAttribute('aria-valuenow', '400');
+  expect((await widths(page)).explorer).toBe(400);
 });
 
 test('in the exam the explorer lists only the answers (#1394)', async ({ page }) => {

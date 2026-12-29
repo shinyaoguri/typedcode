@@ -1,0 +1,24 @@
+/* サイドバーの境目 (src/paneSash.ts。#1608)。VS Code の sash と同じく、幅を取らずに境界線の上へ重ねる */
+.sash {
+  position: relative;
+  z-index: 35;
+  flex: none;
+  width: 4px;
+  margin: 0 -2px;
+  border: 0;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+/* 通り過ぎただけでは色を付けない */
+.sash:hover {
+  background: var(--focus-border);
+  transition: background-color 0.1s ease-out 0.3s;
+}
+
+.sash:active,
+.sash:focus-visible {
+  background: var(--focus-border);
+  outline: none;
+  transition: none;
+}

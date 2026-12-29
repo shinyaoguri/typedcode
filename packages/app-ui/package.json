@@ -15,6 +15,7 @@
     "./beta-notice": "./src/betaNotice.ts",
     "./about-dialog": "./src/aboutDialog.ts",
     "./tab-drag-reorder": "./src/tabDragReorder.ts",
+    "./pane-sash": "./src/paneSash.ts",
     "./file-tree": "./src/fileTree.ts",
     "./context-menu": "./src/contextMenu.ts",
     "./dropdown-menu": "./src/dropdownMenu.ts",

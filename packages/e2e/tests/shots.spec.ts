@@ -18,6 +18,7 @@ import { ClangDelivery } from './helpers/clangDelivery.js';
 import { markStoredTabsAsRetired } from './helpers/retiredTab.js';
 import { replaceLines, runAndWait, startRun } from './helpers/cExecution.js';
 import { explorerSources, openExplorer, requestDeleteFile } from './helpers/explorer.js';
+import { centerOf } from './helpers/externalTextDrag.js';
 import { openRunArgsDialog, saveRunArgs, showTerminal } from './helpers/runArgs.js';
 import { openRunFiles, setRunFiles, textFile } from './helpers/runFiles.js';
 import { openScreenshotLightbox, writeScreenshotSubmission } from './helpers/screenshotSubmission.js';
@@ -403,6 +404,10 @@ const SHOTS = [
   {
     file: '84-editor-explorer-menu.png',
     caption: 'エディタ (自由利用): エクスプローラーの見出しの「…」。テンプレート読込と、削除したファイルが並ぶ (#1513)',
+  },
+  {
+    file: '103-editor-explorer-resize.png',
+    caption: 'エディタ (自由利用): エクスプローラーの右の境目を引いて、幅を広げている途中 (#1608)',
   },
   {
     file: '56-author-exam-input.png',
@@ -1790,6 +1795,15 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await expect(page.locator('#closed-tabs-btn')).toBeVisible();
     await page.mouse.move(640, 500);
     await shoot(page, '84-editor-explorer-menu.png');
+
+    // 103 (#1608): 右の境目を引いている途中。境目に色が付く
+    await page.keyboard.press('Escape');
+    const { x, y } = await centerOf(page.locator('#explorer-sash'));
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 160, y, { steps: 5 });
+    await shoot(page, '103-editor-explorer-resize.png');
+    await page.mouse.up();
   });
 
   // 58〜61 (#1311): タブを閉じたファイルの見え方。言語の違うファイルを 2 つ作り、1 つ目から順に閉じる

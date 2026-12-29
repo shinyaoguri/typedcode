@@ -151,40 +151,45 @@
       </div>
 
       <!-- エクスプローラー (#1394)。drop の検出の範囲 (.workbench) の外に置く (packages/editor/docs/invariants.md の 4) -->
-      <aside id="explorer" data-open="false" aria-labelledby="explorer-title">
-        <div class="pane-header">
-          <h2 class="pane-title" id="explorer-title" data-i18n="explorer.title">Explorer</h2>
-          <div class="pane-actions">
-            <!-- ファイルの操作 (#1513。app/explorerFileActions.ts)。VS Code と同じく、よく使うものだけを出して残りは「…」に入れる。試験では取り除く -->
-            <button type="button" class="icon-btn" id="new-file-btn" data-i18n-title="explorer.newFile" title="New File">
-              <i class="codicon codicon-new-file" aria-hidden="true"></i>
-            </button>
-            <div class="explorer-menu-container">
-              <button type="button" class="icon-btn" id="explorer-more-btn" aria-controls="explorer-more-menu" data-i18n-title="explorer.moreActions" title="More Actions">
-                <i class="codicon codicon-ellipsis" aria-hidden="true"></i>
+      <aside class="explorer-region" aria-labelledby="explorer-title">
+        <div id="explorer" data-open="false">
+          <div class="pane-header">
+            <h2 class="pane-title" id="explorer-title" data-i18n="explorer.title">Explorer</h2>
+            <div class="pane-actions">
+              <!-- ファイルの操作 (#1513。app/explorerFileActions.ts)。VS Code と同じく、よく使うものだけを出して残りは「…」に入れる。試験では取り除く -->
+              <button type="button" class="icon-btn" id="new-file-btn" data-i18n-title="explorer.newFile" title="New File">
+                <i class="codicon codicon-new-file" aria-hidden="true"></i>
               </button>
-              <div class="activitybar-dropdown explorer-menu" id="explorer-more-menu">
-                <button type="button" class="dropdown-item" id="import-template-btn">
-                  <i class="codicon codicon-go-to-file" aria-hidden="true"></i>
-                  <span data-i18n="explorer.importTemplate">Import Template</span>
+              <div class="explorer-menu-container">
+                <button type="button" class="icon-btn" id="explorer-more-btn" aria-controls="explorer-more-menu" data-i18n-title="explorer.moreActions" title="More Actions">
+                  <i class="codicon codicon-ellipsis" aria-hidden="true"></i>
                 </button>
-                <button type="button" class="dropdown-item" id="closed-tabs-btn">
-                  <i class="codicon codicon-trash" aria-hidden="true"></i>
-                  <span data-i18n="explorer.deletedFiles">Deleted files</span>
-                </button>
+                <div class="activitybar-dropdown explorer-menu" id="explorer-more-menu">
+                  <button type="button" class="dropdown-item" id="import-template-btn">
+                    <i class="codicon codicon-go-to-file" aria-hidden="true"></i>
+                    <span data-i18n="explorer.importTemplate">Import Template</span>
+                  </button>
+                  <button type="button" class="dropdown-item" id="closed-tabs-btn">
+                    <i class="codicon codicon-trash" aria-hidden="true"></i>
+                    <span data-i18n="explorer.deletedFiles">Deleted files</span>
+                  </button>
+                </div>
               </div>
+              <button type="button" class="icon-btn" data-action="close" data-i18n-title="common.close" title="Close">
+                <i class="codicon codicon-close" aria-hidden="true"></i>
+              </button>
             </div>
-            <button type="button" class="icon-btn" data-action="close" data-i18n-title="common.close" title="Close">
-              <i class="codicon codicon-close" aria-hidden="true"></i>
-            </button>
+          </div>
+          <div class="explorer-body">
+            <div data-role="tree"></div>
+            <p class="explorer-empty" data-role="empty" data-i18n="explorer.empty">No open files.</p>
+            <!-- 入力ファイルを選ぶ欄 (#1395)。自由利用の「入力ファイル」の追加ボタンが開く -->
+            <input type="file" multiple hidden data-role="picker">
           </div>
         </div>
-        <div class="explorer-body">
-          <div data-role="tree"></div>
-          <p class="explorer-empty" data-role="empty" data-i18n="explorer.empty">No open files.</p>
-          <!-- 入力ファイルを選ぶ欄 (#1395)。自由利用の「入力ファイル」の追加ボタンが開く -->
-          <input type="file" multiple hidden data-role="picker">
-        </div>
+
+        <!-- 右の境目 (#1608。app-ui の paneSash.ts)。閉じている間も、引いて開けるように残す -->
+        <hr class="sash" id="explorer-sash" aria-orientation="vertical" data-i18n-aria="explorer.resize" aria-label="Resize the Explorer">
       </aside>
 
       <!-- Workbench (Editor + Panel) -->
