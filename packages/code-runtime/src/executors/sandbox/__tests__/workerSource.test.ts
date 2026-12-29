@@ -163,11 +163,29 @@ describe('sandbox worker: output budget', () => {
     expect(w.stdout() + w.stderr()).toHaveLength(26);
   });
 
-  it('prints a stack with a short name in place of the data URL the worker was started from, before counting the budget (#1574)', async () => {
+  // V8 はスタックに data URL の全体を、WebKit は先頭の 1,024 文字だけを入れる (実機の実測)
+  it.each([
+    ['whole (V8)', Number.POSITIVE_INFINITY],
+    ['cut at 1,024 characters (WebKit)', 1_024],
+  ])(
+    'prints a short name in place of the data URL the worker was started from, %s, before counting the budget (#1574)',
+    async (_name, shown) => {
+      const href = `data:text/javascript;charset=utf-8;base64,${'QUJD'.repeat(1_000)}QQ==`;
+      const stack = (name: string) => `anonymous@\nstart@${name}:283:29\n    at eval (eval at start (${name}:280:25))`;
+      const w = startWorker(`console.log(${JSON.stringify(stack(href.slice(0, shown)))});`, 200, {
+        protocol: 'data:',
+        href,
+      });
+      await expect(w.done).resolves.toMatchObject({ outcome: 'success' });
+      expect(w.stdout()).toBe(`${stack('runner.js')}\n`);
+    }
+  );
+
+  it('leaves other data URLs in the output as they are (#1574)', async () => {
+    const other = `data:text/javascript;charset=utf-8;base64,${'WFla'.repeat(100)}`;
     const href = `data:text/javascript;charset=utf-8;base64,${'QUJD'.repeat(1_000)}`;
-    const stack = (name: string) => `Error: x\n    at eval (eval at start (${name}:280:25), <anonymous>:3:7)`;
-    const w = startWorker(`console.log(${JSON.stringify(stack(href))});`, 200, { protocol: 'data:', href });
+    const w = startWorker(`console.log(${JSON.stringify(other)});`, 1_000, { protocol: 'data:', href });
     await expect(w.done).resolves.toMatchObject({ outcome: 'success' });
-    expect(w.stdout()).toBe(`${stack('runner.js')}\n`);
+    expect(w.stdout()).toBe(`${other}\n`);
   });
 });

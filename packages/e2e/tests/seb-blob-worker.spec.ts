@@ -12,8 +12,8 @@ import { replaceLines, runAndWait, terminalText } from './helpers/cExecution.js'
  * 同じ形で失敗させる (helpers/blockedBlobWorkers.ts)。
  *
  * - JavaScript: data URL の Worker に切り替わって動く。エラーの位置は変わらず、スタックを表示しても data URL の本文は出ない
- * - Python: Chromium は data URL の Worker に SharedArrayBuffer を持たせないので、実行せずに終わる (fail closed)。WebKit で
- *   data URL の Worker に切り替わって動くことは python-isolation.spec.ts (`@nightly`) が見る
+ * - Python: Chromium も CI の WebKit も、data URL の Worker に SharedArrayBuffer を持たせないので、実行せずに終わる
+ *   (fail closed)。macOS 27 の WebKit では持つので動く。これは CI では見られず、実機で確かめる (#1574)
  */
 
 /** 開いてから起きた Worker の URL の先頭 */
@@ -33,7 +33,6 @@ async function openSebEntry(page: Page): Promise<EditorApp> {
 
 test('javascript: runner の blob: の Worker が起きなくても data URL の Worker で動き、スタックを表示しても data URL の本文を出さない (#1574)', async ({
   page,
-  browserName,
 }) => {
   const schemes = collectWorkerSchemes(page);
   const app = await openSebEntry(page);
@@ -42,7 +41,7 @@ test('javascript: runner の blob: の Worker が起きなくても data URL の
   expect(await runAndWait(page, 60_000), `terminal:\n${await terminalText(page)}`).toBe('success');
   // data URL の本文 (約 2 万文字) が出ると、1 行目は画面の外へ流れる
   await expect.poll(() => terminalText(page)).toContain('fallback-42-日本語');
-  if (browserName === 'chromium') expect(await terminalText(page)).toContain('runner.js:');
+  expect(await terminalText(page)).toContain('runner.js:');
   // 本物の経路 (data URL の Worker) を通った
   expect(schemes).toContain('data:');
 });
@@ -62,9 +61,7 @@ test('javascript: data URL の Worker でも、投げた例外は failure にな
 
 test('python: data URL の Worker でも SharedArrayBuffer を共有できなければ、runner を捨てて実行しない (#1574)', async ({
   page,
-  browserName,
 }) => {
-  test.skip(browserName === 'webkit', 'WebKit の data URL の Worker には SharedArrayBuffer がある');
   const app = await openSebEntry(page);
   await app.setLanguage('python');
   await replaceLines(app, ['print("never")']);
