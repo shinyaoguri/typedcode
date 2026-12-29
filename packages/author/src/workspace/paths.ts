@@ -129,6 +129,11 @@ function dirSegments(path: string): string[] {
   return parts;
 }
 
+/** 重なりを除き、ほかのパスのフォルダの中にあるものを外す */
+export function outermostPaths(paths: readonly string[]): string[] {
+  return [...new Set(paths)].filter((path) => !paths.some((other) => path.startsWith(`${other}/`)));
+}
+
 /** パスのあるフォルダ (根の直下なら空文字) */
 export function parentPath(path: string): string {
   return path.slice(0, Math.max(0, path.lastIndexOf('/')));

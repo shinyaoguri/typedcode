@@ -153,7 +153,7 @@ describe('WorkspaceChecks file operations (#1508)', () => {
   it('compares with the new content after a file is deleted and made again', async () => {
     const { fs, workspace, checks, finish, state } = await open();
     await finish(['match']);
-    await workspace.deleteFiles(['max.c']);
+    await workspace.deleteEntries(['max.c']);
     fs.writeExternally('max.c', 'int main(void) { return 1; }\n');
     await workspace.refresh();
     await finish(['match']);

@@ -38,7 +38,7 @@ const expectUntouched = () => expect(fs.snapshot()).toEqual(new FakeFileSystem('
 
 describe('moveInto', () => {
   it('moves a problem with the files only it uses, and rewrites its own references and the exam', async () => {
-    expect(await workspace.moveInto(PROBLEM, '')).toEqual({ ok: true, path: '最大値.problem.yaml' });
+    expect(await workspace.moveInto([PROBLEM], '')).toEqual({ ok: true, path: '最大値.problem.yaml' });
     const text = fs.readFile('最大値.problem.yaml');
     expect(text).toContain('starter: util.h');
     expect(text).toContain('hints: [1回/共用.md]');
@@ -49,7 +49,7 @@ describe('moveInto', () => {
   });
 
   it('undo puts everything back, byte for byte', async () => {
-    await workspace.moveInto(PROBLEM, '2回');
+    await workspace.moveInto([PROBLEM], '2回');
     expect((await workspace.undo()).ok).toBe(true);
     expectUntouched();
     expect(workspace.canUndo).toBe(false);
@@ -57,7 +57,7 @@ describe('moveInto', () => {
 
   it('moves a folder with its subfolders, and undo brings the empty ones back too', async () => {
     fs.createFolderExternally('1回/空');
-    expect(await workspace.moveInto('1回', '2回')).toEqual({ ok: true, path: '2回/1回' });
+    expect(await workspace.moveInto(['1回'], '2回')).toEqual({ ok: true, path: '2回/1回' });
     expect([fs.hasFolder('1回'), fs.hasFolder('2回/1回/空')]).toEqual([false, true]);
     expect(fs.readFile('2回/1回/最大値.problem.yaml')).toContain('starter: ../../util.h');
     await workspace.undo();
@@ -67,29 +67,29 @@ describe('moveInto', () => {
 
   it('refuses a folder into itself or below itself', async () => {
     fs.createFolderExternally('1回/空');
-    expect(errorOf(await workspace.moveInto('1回', '1回/空'))?.kind).toBe('move-into-itself');
-    expect(errorOf(await workspace.moveInto('1回', '1回'))?.kind).toBe('move-into-itself');
+    expect(errorOf(await workspace.moveInto(['1回'], '1回/空'))?.kind).toBe('move-into-itself');
+    expect(errorOf(await workspace.moveInto(['1回'], '1回'))?.kind).toBe('move-into-itself');
     expectUntouched();
   });
 
   it('refuses when the name is taken there, also when only the case differs', async () => {
     fs.writeExternally('2回/UTIL.h', '');
-    expect(errorOf(await workspace.moveInto('util.h', '2回'))).toEqual({ kind: 'exists', path: '2回/UTIL.h' });
+    expect(errorOf(await workspace.moveInto(['util.h'], '2回'))).toEqual({ kind: 'exists', path: '2回/UTIL.h' });
   });
 
   it('removes what it made when a write fails halfway', async () => {
     fs.failWrites = (path) => (path === '2回/最大値-解答.c' ? new Error('disk full') : undefined);
-    expect(errorOf(await workspace.moveInto(PROBLEM, '2回'))?.kind).toBe('write-failed');
+    expect(errorOf(await workspace.moveInto([PROBLEM], '2回'))?.kind).toBe('write-failed');
     expectUntouched();
     fs.failWrites = (path) => (path === '2回/1回/共用.md' ? new Error('disk full') : undefined);
-    expect(errorOf(await workspace.moveInto('1回', '2回'))?.kind).toBe('write-failed');
+    expect(errorOf(await workspace.moveInto(['1回'], '2回'))?.kind).toBe('write-failed');
     expectUntouched();
     expect(fs.hasFolder('2回/1回')).toBe(false);
   });
 
   it('keeps the old folder and says so when a hidden file is left in it', async () => {
     fs.writeExternally('2回/.env', 'x');
-    expect(errorOf(await workspace.moveInto('2回', '1回'))).toMatchObject({ kind: 'folder-remains', path: '2回' });
+    expect(errorOf(await workspace.moveInto(['2回'], '1回'))).toMatchObject({ kind: 'folder-remains', path: '2回' });
     expect([fs.readFile('1回/2回/メモ.txt'), fs.readFile('2回/.env')]).toEqual(['memo\n', 'x']);
     expect(workspace.canUndo).toBe(false);
   });
@@ -104,7 +104,7 @@ describe('moveInto', () => {
 
 describe('copyInto', () => {
   it('copies a problem next to itself with new names, a new id and a title that tells them apart', async () => {
-    expect(await workspace.copyInto(PROBLEM, '1回')).toEqual({ ok: true, path: '1回/最大値 copy.problem.yaml' });
+    expect(await workspace.copyInto([PROBLEM], '1回')).toEqual({ ok: true, path: '1回/最大値 copy.problem.yaml' });
     const text = fs.readFile('1回/最大値 copy.problem.yaml');
     expect(text).toContain('id: 最大値 copy');
     expect(text).toContain('title: 最大値 copy');
@@ -116,12 +116,12 @@ describe('copyInto', () => {
   });
 
   it('numbers the second copy', async () => {
-    await workspace.copyInto(PROBLEM, '1回');
-    expect(await workspace.copyInto(PROBLEM, '1回')).toMatchObject({ path: '1回/最大値 copy 2.problem.yaml' });
+    await workspace.copyInto([PROBLEM], '1回');
+    expect(await workspace.copyInto([PROBLEM], '1回')).toMatchObject({ path: '1回/最大値 copy 2.problem.yaml' });
   });
 
   it('keeps the names in another folder but still gives an id nobody uses', async () => {
-    await workspace.copyInto(PROBLEM, '2回');
+    await workspace.copyInto([PROBLEM], '2回');
     const text = fs.readFile('2回/最大値.problem.yaml');
     expect(text).toContain('id: 最大値-2');
     expect(text).toContain('title: 最大値\n');
@@ -130,7 +130,7 @@ describe('copyInto', () => {
 
   it('copies a folder whole: the references inside point to the copy, and the exam to the original', async () => {
     fs.createFolderExternally('1回/空');
-    expect(await workspace.copyInto('1回', '')).toEqual({ ok: true, path: '1回 copy' });
+    expect(await workspace.copyInto(['1回'], '')).toEqual({ ok: true, path: '1回 copy' });
     expect(fs.readFile('1回 copy/最大値.problem.yaml')).toContain('statement: 最大値.md');
     expect(fs.readFile('1回 copy/最大値.problem.yaml')).toContain('id: 最大値-2');
     expect(fs.readFile('1回 copy/合計.problem.yaml')).toContain('id: goukei-2');
@@ -139,7 +139,7 @@ describe('copyInto', () => {
   });
 
   it('gives a copied exam its own examId', async () => {
-    await workspace.copyInto('中間.exam.yaml', '2回');
+    await workspace.copyInto(['中間.exam.yaml'], '2回');
     const text = fs.readFile('2回/中間.exam.yaml');
     expect(text).toContain('examId: 中間-2');
     expect(text).toContain('problems: [../1回/最大値.problem.yaml]');
@@ -147,7 +147,7 @@ describe('copyInto', () => {
 
   it('removes what it made when a write fails halfway', async () => {
     fs.failWrites = (path) => (path === '1回 copy/共用.md' ? new Error('disk full') : undefined);
-    expect(errorOf(await workspace.copyInto('1回', ''))?.kind).toBe('write-failed');
+    expect(errorOf(await workspace.copyInto(['1回'], ''))?.kind).toBe('write-failed');
     expectUntouched();
     expect(fs.hasFolder('1回 copy')).toBe(false);
   });
@@ -178,10 +178,10 @@ describe('createFileIn / createFolderIn', () => {
   });
 });
 
-describe('deleteFolder', () => {
+describe('deleting a folder', () => {
   it('deletes the folder and what is in it, and undo brings all of it back', async () => {
     fs.createFolderExternally('1回/空');
-    await workspace.deleteFolder('1回');
+    await workspace.deleteEntries([], [], ['1回']);
     expect(fs.hasFolder('1回')).toBe(false);
     await workspace.undo();
     expectUntouched();
@@ -190,10 +190,72 @@ describe('deleteFolder', () => {
 
   it('undo brings back an empty folder', async () => {
     fs.createFolderExternally('空');
-    await workspace.deleteFolder('空');
+    await workspace.deleteEntries([], [], ['空']);
     expect(fs.hasFolder('空')).toBe(false);
     await workspace.undo();
     expect(fs.hasFolder('空')).toBe(true);
+  });
+});
+
+describe('several entries at once', () => {
+  const part = (reference: string, role: 'hint' | 'solution') => ({ problem: PROBLEM, role, reference });
+
+  it('moves files, a problem and a folder together, and undoes them at once', async () => {
+    const picked = ['1回', '1回/最大値.md', 'util.h', '2回/メモ.txt'];
+    expect(await workspace.moveInto(picked, '2回')).toEqual({ ok: true, path: '2回/1回' });
+    expect(fs.readFile('2回/1回/最大値.problem.yaml')).toBe(FILES[PROBLEM]);
+    expect([fs.hasFolder('1回'), fs.readFile('util.h'), fs.readFile('2回/util.h')]).toEqual([
+      false,
+      undefined,
+      FILES['util.h'],
+    ]);
+    expect(fs.readFile('中間.exam.yaml')).toContain('problems: [2回/1回/最大値.problem.yaml]');
+    await workspace.undo();
+    expectUntouched();
+    expect(workspace.canUndo).toBe(false);
+  });
+
+  it('moves the file of a problem once when both are picked', async () => {
+    expect((await workspace.moveInto([PROBLEM, '1回/最大値-解答.c'], '2回')).ok).toBe(true);
+    expect(fs.readFile('2回/最大値-解答.c')).toBe(FILES['1回/最大値-解答.c']);
+  });
+
+  it('moves nothing when one name is taken, there or among the entries', async () => {
+    fs.writeExternally('メモ.txt', 'x');
+    expect(errorOf(await workspace.moveInto(['中間.exam.yaml', 'メモ.txt'], '2回'))).toEqual({
+      kind: 'exists',
+      path: '2回/メモ.txt',
+    });
+    fs.writeExternally('1回/メモ.TXT', 'y');
+    fs.deleteExternally('メモ.txt');
+    const before = fs.snapshot();
+    expect(errorOf(await workspace.moveInto(['1回/メモ.TXT', '2回/メモ.txt'], ''))?.kind).toBe('exists');
+    expect(fs.snapshot()).toEqual(before);
+  });
+
+  it('deletes a folder and a file inside it without failing, and undoes both', async () => {
+    expect((await workspace.deleteEntries(['1回/最大値.md', 'util.h'], [], ['1回'])).ok).toBe(true);
+    expect(Object.keys(fs.snapshot())).toEqual(['2回/メモ.txt', '中間.exam.yaml']);
+    await workspace.undo();
+    expectUntouched();
+  });
+
+  it('takes several parts out of one problem, unless the problem goes too', async () => {
+    const parts = [part('共用.md', 'hint'), part('最大値-解答.c', 'solution')];
+    await workspace.deleteEntries(['1回/最大値-解答.c'], parts);
+    expect(workspace.problem(PROBLEM)).toMatchObject({ definition: { hints: [], solutions: [] } });
+    await workspace.undo();
+    expectUntouched();
+    expect((await workspace.deleteEntries([PROBLEM, '1回/最大値-解答.c'], parts)).ok).toBe(true);
+    await workspace.undo();
+    expectUntouched();
+  });
+
+  it('copies each entry once', async () => {
+    const result = await workspace.copyInto([PROBLEM, '1回/最大値.md', '2回', '2回/メモ.txt'], '');
+    expect(result).toEqual({ ok: true, path: '最大値.problem.yaml' });
+    const made = Object.keys(fs.snapshot()).filter((path) => !(path in FILES));
+    expect(made).toEqual(['2回 copy/メモ.txt', '最大値-解答.c', '最大値.md', '最大値.problem.yaml'].sort());
   });
 });
 

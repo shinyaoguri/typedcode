@@ -46,11 +46,12 @@ export interface ExplorerHandlers extends ExplorerDragHandlers {
   /** 問題を参照ファイルごと別の教材フォルダへコピーする (#800) */
   onCopyProblem(problemPath: string): void;
   /** 行のメニューを (x, y) に出す (#1508)。行の無い所なら null */
-  onMenu(target: ExplorerTarget | null, x: number, y: number): void;
+  /** `targets` は、行の無い所なら空 */
+  onMenu(targets: readonly ExplorerTarget[], x: number, y: number): void;
   onRename(target: ExplorerTarget): void;
-  onDelete(target: ExplorerTarget): void;
-  onCopy(target: ExplorerTarget): void;
-  onCut(target: ExplorerTarget): void;
+  onDelete(targets: readonly ExplorerTarget[]): void;
+  onCopy(targets: readonly ExplorerTarget[]): void;
+  onCut(targets: readonly ExplorerTarget[]): void;
   onPaste(): void;
   onUndo(): void;
 }
@@ -133,6 +134,7 @@ export class ExplorerView {
     this.tree = new FileTree({
       container: this.list,
       label: t('author.explorer.heading'),
+      multiple: true,
       onSelect: (id) => this.open(id),
       onAction: (id, action) => {
         const target = this.targets.get(id);
@@ -147,9 +149,10 @@ export class ExplorerView {
     });
     attachExplorerDrag(this.body, {
       targetAt: (at) => this.targets.get(this.tree.idAt(at) ?? '') ?? null,
+      draggedAt: (at) => this.selectedAt(this.tree.idAt(at)).filter(({ missing }) => !missing),
       folderRow: (path) => this.tree.rowElement(folderId(path)) ?? null,
       expand: (path) => this.tree.setExpanded(folderId(path), true),
-      onMove: (target, folder) => handlers.onMove(target, folder),
+      onMove: (targets, folder) => handlers.onMove(targets, folder),
       onImport: (files, folder) => handlers.onImport(files, folder),
     });
   }
@@ -178,12 +181,19 @@ export class ExplorerView {
     if (mod && key === 'z') return () => handlers.onUndo();
     if (mod && key === 'v') return () => handlers.onPaste();
     if (!target || id === null) return null;
-    if (mod && key === 'c') return () => handlers.onCopy(target);
-    if (mod && key === 'x') return () => handlers.onCut(target);
+    if (mod && key === 'c') return () => handlers.onCopy(this.selectedAt(id));
+    if (mod && key === 'x') return () => handlers.onCut(this.selectedAt(id));
     if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) return () => this.openMenuBelow(id);
     if (e.key === 'F2' && plain) return () => handlers.onRename(target);
-    if ((e.key === 'Delete' && plain) || (e.key === 'Backspace' && e.metaKey)) return () => handlers.onDelete(target);
+    if ((e.key === 'Delete' && plain) || (e.key === 'Backspace' && e.metaKey)) {
+      return () => handlers.onDelete(this.selectedAt(id));
+    }
     return null;
+  }
+
+  /** この行への操作が効く行 (複数選んでいれば、その全部) */
+  private selectedAt(id: string | null): ExplorerTarget[] {
+    return id === null ? [] : this.tree.selectionAt(id).flatMap((row) => this.targets.get(row) ?? []);
   }
 
   private openMenuBelow(id: string): void {
@@ -193,7 +203,7 @@ export class ExplorerView {
 
   private openMenu(id: string | null, x: number, y: number): void {
     if (id !== null) this.tree.focus(id);
-    this.handlers.onMenu(id === null ? null : (this.targets.get(id) ?? null), x, y);
+    this.handlers.onMenu(this.selectedAt(id), x, y);
   }
 
   /** 新しいものを作る・貼り付けるフォルダ (いまの行のフォルダ。根は空文字) */

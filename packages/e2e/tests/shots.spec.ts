@@ -694,6 +694,10 @@ const SHOTS = [
     file: '100-author-replace.png',
     caption: '作問画面: 正規表現で探して置き換えるところ。base には置き換えの欄が無い (#1577)',
   },
+  {
+    file: '101-author-multi-select.png',
+    caption: '作問画面: 3 つの行を選んで右クリックしたところ。base では最後に押した行だけが選ばれる (#1578)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -988,6 +992,23 @@ async function shootAuthorTabMenu(page: Page, file: ShotFile): Promise<void> {
   await expect(page.locator('#author-groups .editor-tab')).toHaveCount(3);
   await page.locator('#author-groups .editor-tab').first().click({ button: 'right' });
   await expect(page.locator('[data-menu="tab"]')).toBeVisible();
+  await shoot(page, file);
+}
+
+/** /author で、複数の行を選んで右クリックしたところ (#1578) */
+async function shootAuthorMultiSelect(page: Page, file: ShotFile): Promise<void> {
+  await openAuthorFolder(page, 'shots-material-1578', {
+    ...TWO_PROBLEMS,
+    '古い案/メモ.txt': '去年の案\n',
+    '下書き.txt': '下書き\n',
+    '予備.txt': '予備\n',
+  });
+  await explorerItem(page, '下書き.txt').click();
+  await expect(editorGroup(page)).toHaveAttribute('data-active-path', '下書き.txt');
+  await explorerItem(page, '予備.txt').click({ modifiers: ['Control'] });
+  await explorerItem(page, '古い案', 'folder').click({ modifiers: ['Control'] });
+  await explorerItem(page, '予備.txt').click({ button: 'right' });
+  await expect(page.locator('[data-menu="explorer"]')).toBeVisible();
   await shoot(page, file);
 }
 
@@ -1945,6 +1966,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
   test('/author の置き換えを撮る @shots', async ({ page }) => {
     await shootAuthorReplace(page, '100-author-replace.png');
+  });
+
+  test('/author の複数の行の選択を撮る @shots', async ({ page }) => {
+    await shootAuthorMultiSelect(page, '101-author-multi-select.png');
   });
 
   test('/author のフォルダのツリーを撮る @shots', async ({ page }) => {

@@ -270,3 +270,66 @@ it('marks the highlighted part of a name and keeps the rest as text (#1512)', ()
   expect(document.querySelector('mark')?.textContent).toBe('<b>');
   expect(labels()).toEqual(['x <b>y</b>']);
 });
+
+describe('FileTree with several rows picked', () => {
+  const click = (label: string, init: MouseEventInit = {}) =>
+    row(label).dispatchEvent(new MouseEvent('click', { bubbles: true, ...init }));
+  const picked = () => rows().flatMap((el) => (el.getAttribute('aria-selected') === 'true' ? [el.textContent] : []));
+  const NAMES = ['a', 'b', 'c', 'd'];
+  const mount = (nodes = NAMES.map((id) => file(id))) => {
+    document.body.innerHTML = '<div id="tree"></div>';
+    tree = new FileTree({ container: document.getElementById('tree')!, label: 'Files', onSelect, multiple: true });
+    tree.render(nodes);
+  };
+
+  it('adds and removes rows with Ctrl or Cmd, starting from the opened one, and opens none of them', () => {
+    mount(NAMES.map((id) => file(id, { selected: id === 'a' })));
+    expect(document.getElementById('tree')!.getAttribute('aria-multiselectable')).toBe('true');
+    click('d', { ctrlKey: true });
+    click('c', { metaKey: true });
+    expect(picked()).toEqual(['a', 'c', 'd']);
+    click('d', { ctrlKey: true });
+    expect([picked(), tree.selectionAt('c'), tree.selectionAt('d')]).toEqual([['a', 'c'], ['a', 'c'], ['d']]);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('picks a range from the last clicked row, and a plain click ends it', () => {
+    mount();
+    click('c');
+    click('a', { shiftKey: true });
+    expect(picked()).toEqual(['a', 'b', 'c']);
+    click('d', { shiftKey: true });
+    expect(picked()).toEqual(['c', 'd']);
+    click('b');
+    expect([picked(), onSelect.mock.calls]).toEqual([[], [['c'], ['b']]]);
+  });
+
+  it('extends and shrinks the range with Shift and the arrows, and ends it with Escape', () => {
+    mount();
+    row('b').focus();
+    press('ArrowDown', { shiftKey: true });
+    press('ArrowDown', { shiftKey: true });
+    expect([picked(), focused()]).toEqual([['b', 'c', 'd'], 'd']);
+    press('ArrowUp', { shiftKey: true });
+    expect(picked()).toEqual(['b', 'c']);
+    expect([press('Escape').defaultPrevented, picked()]).toEqual([true, []]);
+    expect(press('Escape').defaultPrevented).toBe(false);
+  });
+
+  it('drops the rows that are no longer shown, and all of them when another item is opened', () => {
+    mount([folder('f', [file('x')]), file('y'), file('z')]);
+    click('x', { ctrlKey: true });
+    click('y', { ctrlKey: true });
+    tree.setExpanded('f', false);
+    expect(tree.selectionAt('y')).toEqual(['y']);
+    tree.render([file('y'), file('z', { selected: true })]);
+    expect(picked()).toEqual(['z']);
+  });
+
+  it('leaves the modifiers alone unless it is asked to pick several', () => {
+    tree.render(TREE);
+    click('z.c', { ctrlKey: true });
+    expect(onSelect).toHaveBeenCalledWith('z.c');
+    expect(document.getElementById('tree')!.hasAttribute('aria-multiselectable')).toBe(false);
+  });
+});

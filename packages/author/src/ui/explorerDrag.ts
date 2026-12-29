@@ -3,6 +3,7 @@
  *
  * - 落とせるのはフォルダ: フォルダの行の上ならそのフォルダ、ほかの行の上ならその行のあるフォルダ、行の無い所なら根。落とす先の
  *   フォルダの行 (根なら一覧の全体) に `data-drop-target` を付けて示す
+ * - 選んだ行の 1 つを動かすと、選んだ行をまとめて動かす (#1578)
  * - 閉じたフォルダの上でしばらく待つと開く (VS Code と同じ)
  * - 行を今あるフォルダへ落としても何も起きないので、落とせる印を出さない
  */
@@ -12,12 +13,14 @@ import { parentPath } from '../workspace/paths.js';
 import { type ExplorerTarget, folderOf } from './explorerTree.js';
 
 export interface ExplorerDragHandlers {
-  onMove(target: ExplorerTarget, folder: string): void;
+  onMove(targets: readonly ExplorerTarget[], folder: string): void;
   onImport(files: Promise<DroppedFile[]>, folder: string): void;
 }
 
 export interface ExplorerDragHost extends ExplorerDragHandlers {
   targetAt(at: EventTarget | null): ExplorerTarget | null;
+  /** この位置の行をドラッグすると動く行 */
+  draggedAt(at: EventTarget | null): readonly ExplorerTarget[];
   folderRow(path: string): HTMLElement | null;
   expand(path: string): void;
 }
@@ -25,7 +28,7 @@ export interface ExplorerDragHost extends ExplorerDragHandlers {
 const EXPAND_DELAY_MS = 500;
 
 export function attachExplorerDrag(body: HTMLElement, host: ExplorerDragHost): void {
-  let dragged: ExplorerTarget | null = null;
+  let dragged: readonly ExplorerTarget[] = [];
   let over: { folder: string; element: HTMLElement; timer: ReturnType<typeof setTimeout> | null } | null = null;
 
   const leave = (): void => {
@@ -49,21 +52,21 @@ export function attachExplorerDrag(body: HTMLElement, host: ExplorerDragHost): v
   /** 今の位置で落とせるフォルダ。落とせなければ null */
   const dropFolder = (e: DragEvent): string | null => {
     const folder = folderOf(host.targetAt(e.target));
-    if (!dragged) return e.dataTransfer?.types.includes('Files') ? folder : null;
-    const { path, role } = dragged;
-    const inside = role === 'folder' && `${folder}/`.startsWith(`${path}/`);
-    return folder === parentPath(path) || inside ? null : folder;
+    if (dragged.length === 0) return e.dataTransfer?.types.includes('Files') ? folder : null;
+    const inside = dragged.some(({ path, role }) => role === 'folder' && `${folder}/`.startsWith(`${path}/`));
+    const moves = dragged.some(({ path }) => folder !== parentPath(path));
+    return moves && !inside ? folder : null;
   };
 
   body.addEventListener('dragstart', (e) => {
-    dragged = host.targetAt(e.target);
-    if (!dragged || !e.dataTransfer) return;
+    dragged = host.draggedAt(e.target);
+    if (!dragged[0] || !e.dataTransfer) return;
     e.dataTransfer.effectAllowed = 'move';
     // 何か入れないと始まらないブラウザがある。エディタに落としたときに文字が入らないよう、独自の型にする
-    e.dataTransfer.setData('application/x-typedcode-path', dragged.path);
+    e.dataTransfer.setData('application/x-typedcode-path', dragged[0].path);
   });
   body.addEventListener('dragend', () => {
-    dragged = null;
+    dragged = [];
     leave();
   });
   body.addEventListener('dragover', (e) => {
@@ -73,7 +76,7 @@ export function attachExplorerDrag(body: HTMLElement, host: ExplorerDragHost): v
       return;
     }
     e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = dragged ? 'move' : 'copy';
+    if (e.dataTransfer) e.dataTransfer.dropEffect = dragged.length > 0 ? 'move' : 'copy';
     enter(folder);
   });
   body.addEventListener('dragleave', (e) => {
@@ -81,12 +84,12 @@ export function attachExplorerDrag(body: HTMLElement, host: ExplorerDragHost): v
   });
   body.addEventListener('drop', (e) => {
     const folder = dropFolder(e);
-    const target = dragged;
-    dragged = null;
+    const targets = dragged;
+    dragged = [];
     leave();
     if (folder === null) return;
     e.preventDefault();
-    if (target) host.onMove(target, folder);
+    if (targets.length > 0) host.onMove(targets, folder);
     else if (e.dataTransfer) host.onImport(readDroppedFiles(e.dataTransfer), folder);
   });
 }

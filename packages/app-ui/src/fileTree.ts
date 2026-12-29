@@ -11,6 +11,8 @@
  * - 文字を打つと、続く行のうち、その文字で始まる名前の行へ移る (#1509)
  * - 子を持ち、それ自身も開ける項目 (`opens`。VS Code の「入れ子のファイル」) は、クリックと Enter で開き、開閉は左の印と
  *   左右の矢印で行う (#1509)
+ * - `multiple` を渡すと、複数の行を選べる (#1578。VS Code と同じ): Ctrl/Cmd+クリックで 1 行ずつ、Shift+クリックと Shift+上下で
+ *   範囲、修飾キーの無いクリックと Escape で解く。選んだ行は `aria-selected` で示し、選んでいない間は `selected` の項目を示す
  * - 行の操作ボタン (`actions`) は、フォーカスのある行のものだけが Tab で届く
  * - 描き直しても、変わらない行の要素は使い回す (押している途中・ドラッグの途中で行が入れ替わらないように)。一覧の中にあったフォーカスは同じ項目 (ボタンにあれば同じボタン) へ戻す。項目が消えていれば、同じ位置の項目へ移す
  */
@@ -65,6 +67,8 @@ export interface FileTreeOptions {
   onSelect: (id: string) => void;
   /** 行のボタンが押された */
   onAction?: (id: string, action: string) => void;
+  /** 複数の行を選べるようにする。選んだ行は `selectionAt` で読む */
+  multiple?: boolean;
 }
 
 /** 画面に出ている 1 行 */
@@ -88,11 +92,16 @@ export class FileTree {
   /** Tab で止まる行 */
   private currentId: string | null = null;
   private typed = { text: '', at: 0 };
+  /** 利用者が選んだ行 (`multiple` のときだけ)。見えなくなった行は外す */
+  private picked = new Set<string>();
+  /** 範囲で選ぶときの始まりの行 */
+  private anchorId: string | null = null;
 
   constructor(private readonly options: FileTreeOptions) {
     const { container, label } = options;
     container.setAttribute('role', 'tree');
     container.setAttribute('aria-label', label);
+    if (options.multiple) container.setAttribute('aria-multiselectable', 'true');
     container.classList.add('file-tree');
     container.addEventListener('click', (e) => {
       const row = this.rowOf(e.target);
@@ -100,6 +109,8 @@ export class FileTree {
       const action = actionOf(e.target);
       if (action) this.options.onAction?.(row.node.id, action);
       else if (e.target instanceof Element && e.target.closest('.file-tree-chevron')) this.toggle(row.node);
+      else if (options.multiple && e.shiftKey) this.pickRange(row);
+      else if (options.multiple && (e.ctrlKey || e.metaKey)) this.pickOne(row);
       else this.activate(row);
     });
     container.addEventListener('focusin', (e) => {
@@ -112,8 +123,16 @@ export class FileTree {
   render(nodes: readonly FileTreeNode[]): void {
     // 同じ中身なら要素を作り直さない (開いているダイアログが、起点のボタンへフォーカスを戻せるように)
     if (JSON.stringify(nodes) === JSON.stringify(this.nodes)) return;
+    const opened = selectedId(nodes);
+    if (opened !== selectedId(this.nodes)) this.unpick(opened);
     this.nodes = nodes;
     this.redraw();
+  }
+
+  /** この行への操作が効く行 (上から順)。選んだ行の 1 つなら選んだ行のすべて、そうでなければこの行だけ */
+  selectionAt(id: string): string[] {
+    if (!this.picked.has(id)) return [id];
+    return this.rows.flatMap(({ node }) => (this.picked.has(node.id) ? [node.id] : []));
   }
 
   /** いまの行 (最後にフォーカスのあった行か、選択中の項目) の id */
@@ -175,6 +194,7 @@ export class FileTree {
     this.rows = [];
     this.collect(this.nodes, 1, null, previous);
     container.replaceChildren(...this.rows.map(({ element }) => element));
+    if (this.options.multiple) this.paintSelection();
 
     const same = this.rows.find(({ node }) => node.id === this.currentId);
     const selected = this.rows.find(({ node }) => node.selected);
@@ -265,7 +285,44 @@ export class FileTree {
     this.currentId = row.node.id;
   }
 
+  /** 1 行を足す・外す。まだ選んでいなければ、直前に押した行か開いている項目から始める */
+  private pickOne({ node: { id } }: Row): void {
+    if (this.picked.size === 0) {
+      const from = this.anchorId ?? selectedId(this.nodes);
+      if (from !== null && from !== id && this.rowElement(from)) this.picked.add(from);
+    }
+    if (!this.picked.delete(id)) this.picked.add(id);
+    this.anchorId = id;
+    this.paintSelection();
+  }
+
+  /** 始まりの行からこの行までを選ぶ */
+  private pickRange(row: Row): void {
+    const to = this.rows.indexOf(row);
+    let from = this.rows.findIndex(({ node }) => node.id === (this.anchorId ?? selectedId(this.nodes)));
+    if (from === -1) from = to;
+    this.anchorId = this.rows[from]!.node.id;
+    this.picked = new Set(this.rows.slice(Math.min(from, to), Math.max(from, to) + 1).map(({ node }) => node.id));
+    this.paintSelection();
+  }
+
+  private unpick(anchor: string | null): void {
+    this.picked.clear();
+    this.anchorId = anchor;
+    if (this.options.multiple) this.paintSelection();
+  }
+
+  private paintSelection(): void {
+    const visible = new Set(this.rows.map(({ node }) => node.id));
+    for (const id of this.picked) if (!visible.has(id)) this.picked.delete(id);
+    for (const { node, element } of this.rows) {
+      const selected = this.picked.size > 0 ? this.picked.has(node.id) : (node.selected ?? false);
+      element.setAttribute('aria-selected', String(selected));
+    }
+  }
+
   private activate({ node }: Row): void {
+    this.unpick(node.id);
     if (node.children && !node.opens) this.toggle(node);
     else this.options.onSelect(node.id);
   }
@@ -282,10 +339,25 @@ export class FileTree {
     if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     const row = this.rowOf(e.target);
     if (!row || e.target !== row.element) return;
-    const action = (e.shiftKey ? null : this.keyAction(e.key, row)) ?? this.typeAhead(e.key, row);
+    const action =
+      this.pickAction(e, row) ?? (e.shiftKey ? null : this.keyAction(e.key, row)) ?? this.typeAhead(e.key, row);
     if (!action) return;
     e.preventDefault();
     action();
+  }
+
+  /** 選ぶキー (Shift+上下・Escape) */
+  private pickAction({ key, shiftKey }: KeyboardEvent, row: Row): (() => void) | null {
+    if (!this.options.multiple) return null;
+    if (key === 'Escape' && !shiftKey && this.picked.size > 0) return () => this.unpick(row.node.id);
+    if (!shiftKey || (key !== 'ArrowDown' && key !== 'ArrowUp')) return null;
+    return () => {
+      // 選んでいる範囲の外から打ち始めたら、今の行から選び直す
+      if (!this.picked.has(row.node.id)) this.anchorId = row.node.id;
+      const next = this.rows[this.rows.indexOf(row) + (key === 'ArrowDown' ? 1 : -1)] ?? row;
+      this.pickRange(next);
+      next.element.focus();
+    };
   }
 
   /** 続けて打った文字で始まる名前の行へ移る。1 文字目は次の行から、続きの文字は今の行から探す */
@@ -333,6 +405,15 @@ export class FileTree {
         return null;
     }
   }
+}
+
+/** 開いている項目の id */
+function selectedId(nodes: readonly FileTreeNode[]): string | null {
+  for (const { id, selected, children } of nodes) {
+    const found = selected ? id : selectedId(children ?? []);
+    if (found !== null) return found;
+  }
+  return null;
 }
 
 /** 根から `id` の項目までの道のり (項目自身を含む)。無ければ null */

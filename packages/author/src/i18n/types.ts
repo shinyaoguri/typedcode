@@ -394,6 +394,7 @@ export interface TranslationKeys {
     notices: {
       notText: string;
       moved: string;
+      movedMany: string;
       imported: string;
       importFailed: string;
       folderRemains: string;

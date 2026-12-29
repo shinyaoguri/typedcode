@@ -166,13 +166,13 @@ export class AuthorPage {
       copyProblem: (path) => void this.handleCopyProblem(path),
     });
     this.explorer = new ExplorerView({
-      onMenu: (target, x, y) => files.showMenu(target, x, y),
+      onMenu: (targets, x, y) => files.showMenu(targets, x, y),
       onRename: (target) => files.rename(target),
-      onDelete: (target) => void files.delete(target),
-      onCopy: (target) => files.copy(target, false),
-      onCut: (target) => files.copy(target, true),
+      onDelete: (targets) => void files.delete(targets),
+      onCopy: (targets) => files.copy(targets, false),
+      onCut: (targets) => files.copy(targets, true),
       onPaste: () => void files.paste(),
-      onMove: (target, folder) => void files.move(target, folder),
+      onMove: (targets, folder) => void files.move(targets, folder),
       onImport: (dropped, folder) => void files.importFiles(dropped, folder),
       onUndo: () => void files.undo(),
       onOpenFile: (path) => void this.openFile(path),
