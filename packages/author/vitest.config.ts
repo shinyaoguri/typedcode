@@ -19,10 +19,10 @@ export default defineConfig({
       thresholds: {
         // 普段のテストで config が書き換わらないよう、ラチェット時 (COVERAGE_RATCHET=1) だけ有効にする
         autoUpdate: process.env.COVERAGE_RATCHET === '1' ? (value: number) => Math.floor(value) : false,
-        lines: 50,
-        functions: 53,
-        branches: 53,
-        statements: 50,
+        lines: 66,
+        functions: 60,
+        branches: 61,
+        statements: 64,
       },
     },
   },

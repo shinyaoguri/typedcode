@@ -20,7 +20,7 @@ export default defineConfig({
         // 普段のテストで config が書き換わらないよう、ラチェット時 (COVERAGE_RATCHET=1) だけ有効にする
         autoUpdate: process.env.COVERAGE_RATCHET === '1' ? (value: number) => Math.floor(value) : false,
         lines: 99,
-        functions: 98,
+        functions: 99,
         branches: 98,
         statements: 99,
       },
