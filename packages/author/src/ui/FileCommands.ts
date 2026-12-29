@@ -212,7 +212,7 @@ export class FileCommands {
     });
     if (!created) return;
     this.host.clearFailure();
-    this.host.explorer().focusPath(path);
+    this.host.explorer().focusEdited(path);
     if (kind === 'new-file') await this.host.openFile(path);
   }
 
@@ -342,7 +342,7 @@ export class FileCommands {
         return null;
       },
     });
-    if (committed) this.host.explorer().focusPath(renamed);
+    if (committed) this.host.explorer().focusEdited(renamed);
   }
 
   /** 確かめてから消す。参照先の無い要素は、消すファイルが無いので問題から外す */
