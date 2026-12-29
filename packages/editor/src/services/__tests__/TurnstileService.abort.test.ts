@@ -153,25 +153,27 @@ describe('performTurnstileVerification abort (#375)', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('keeps a token acquired just before the abort and still calls session/start with it', async () => {
+  it('starts session/start as soon as the token arrives, without a wait for show (#1589)', async () => {
     const { performTurnstileVerification } = await loadService();
     stubDocument('load');
     stubTurnstile('token');
-    const { calls } = stubDeferredFetch();
+    const { calls, respond } = stubDeferredFetch();
     const { widgetContainer } = containers();
-    const controller = new AbortController();
 
-    void performTurnstileVerification('create_tab', {
-      widgetContainer,
-      sessionStart: { sessionId: 'session-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@2' },
-      signal: controller.signal,
-    });
-    // token は得たが、成功表示の待ち (1.5 秒) の途中で中断する
-    await vi.advanceTimersByTimeAsync(500);
-    controller.abort();
+    const result = track(
+      performTurnstileVerification('create_tab', {
+        widgetContainer,
+        sessionStart: { sessionId: 'session-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@2' },
+        signal: new AbortController().signal,
+      })
+    );
+    // タイマーを進めずに session/start まで進む (進める待ちは、タブ作成の上限を食う)
     await vi.advanceTimersByTimeAsync(0);
-
     expect(calls.map((c) => c.url)).toEqual(['http://api.test/api/session/start']);
+
+    respond(new Response(JSON.stringify({ success: true, token: sessionToken }), { status: 200 }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(result.value).toMatchObject({ success: true, sessionToken });
   });
 
   it('does not stop session/start when aborted after the token is acquired, and returns its late token', async () => {
@@ -189,8 +191,7 @@ describe('performTurnstileVerification abort (#375)', () => {
         signal: controller.signal,
       })
     );
-    // 成功表示の待ち (1.5 秒) を過ぎて session/start に入ってから中断する
-    await vi.advanceTimersByTimeAsync(1_500);
+    await vi.advanceTimersByTimeAsync(0);
     expect(calls).toHaveLength(1);
     controller.abort();
     await vi.advanceTimersByTimeAsync(0);
@@ -222,7 +223,6 @@ describe('performTurnstileVerification abort (#375)', () => {
     await vi.advanceTimersByTimeAsync(0);
     // 次のタブ作成の UI が自分のコールバックを登録した
     setPhaseCallback(second);
-    await vi.advanceTimersByTimeAsync(1_500);
     respond(new Response(JSON.stringify({ success: true, token: sessionToken }), { status: 200 }));
     await vi.advanceTimersByTimeAsync(0);
 

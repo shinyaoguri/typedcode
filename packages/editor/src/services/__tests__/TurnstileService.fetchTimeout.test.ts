@@ -99,8 +99,7 @@ describe('performTurnstileVerification with sessionStart fetch timeout (#324)', 
       widgetContainer: { innerHTML: '' } as unknown as HTMLElement,
       sessionStart: { sessionId: 'session-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@2' },
     });
-    // 成功表示の待ち (1.5s) + session/start の上限
-    await vi.advanceTimersByTimeAsync(1500 + WORKERS_FETCH_TIMEOUT_MS);
+    await vi.advanceTimersByTimeAsync(WORKERS_FETCH_TIMEOUT_MS);
     const result = await pending;
 
     expect(result.success).toBe(false);

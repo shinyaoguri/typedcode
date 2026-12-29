@@ -139,7 +139,7 @@ describe('background signing-token acquisition vs foreground Turnstile verificat
     expect(challengeContainer().classList.contains('hidden')).toBe(false);
 
     expect(fake.solve('create_tab')).toBe(true);
-    await vi.advanceTimersByTimeAsync(1_500);
+    await vi.advanceTimersByTimeAsync(0);
     expect(foreground.value).toMatchObject({ success: true, sessionToken: sessionToken('create_tab') });
     expect(background.value).toBeUndefined();
   });
@@ -161,14 +161,14 @@ describe('background signing-token acquisition vs foreground Turnstile verificat
     expect(backgroundWidget?.closest('[hidden]')).not.toBeNull();
 
     expect(fake.solve('checkpoint_signing')).toBe(true);
-    await vi.advanceTimersByTimeAsync(1_500);
+    await vi.advanceTimersByTimeAsync(0);
     expect(background.value).toMatchObject({ success: true, sessionToken: sessionToken('checkpoint_signing') });
     // 背景の後始末は前面の widget と表示に触れない
     expect(fake.latest('create_tab')?.element.isConnected).toBe(true);
     expect(challengeContainer().classList.contains('hidden')).toBe(false);
 
     expect(fake.solve('create_tab')).toBe(true);
-    await vi.advanceTimersByTimeAsync(1_500);
+    await vi.advanceTimersByTimeAsync(0);
     expect(foreground.value).toMatchObject({ success: true, sessionToken: sessionToken('create_tab') });
   });
 
@@ -181,7 +181,7 @@ describe('background signing-token acquisition vs foreground Turnstile verificat
     void service.performTurnstileVerification('checkpoint_signing', { sessionStart, background: true });
     await vi.advanceTimersByTimeAsync(0);
     fake.solve('checkpoint_signing');
-    await vi.advanceTimersByTimeAsync(1_500);
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(onPhase).not.toHaveBeenCalled();
   });
@@ -196,7 +196,7 @@ describe('background signing-token acquisition vs foreground Turnstile verificat
     expect(holder?.isConnected).toBe(true);
 
     fake.solve('checkpoint_signing');
-    await vi.advanceTimersByTimeAsync(1_500);
+    await vi.advanceTimersByTimeAsync(0);
     expect(background.value).toMatchObject({ success: true });
     expect(holder?.isConnected).toBe(false);
   });

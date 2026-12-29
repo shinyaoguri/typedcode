@@ -207,7 +207,7 @@ describe('performTurnstileVerification', () => {
     setPhaseCallback((phase, status) => phases.push(`${phase}:${status}`));
 
     const pending = performTurnstileVerification('export_proof', widgetOptions());
-    await vi.advanceTimersByTimeAsync(1500);
+    await vi.advanceTimersByTimeAsync(0);
 
     await expect(pending).resolves.toMatchObject({ success: true });
     expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual({ token: 'turnstile-token' });
@@ -286,7 +286,7 @@ describe('performTurnstileVerification', () => {
       ...widgetOptions(),
       sessionStart: { sessionId: 's-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@2' },
     });
-    await vi.advanceTimersByTimeAsync(1500);
+    await vi.advanceTimersByTimeAsync(0);
     await expect(v1).resolves.toEqual({ success: true, score: 1.0, action: 'create_tab', sessionToken: token });
 
     // legacy の要求 (proofSpec 無し) は型で作れず、body から proofSpec が落ちる経路も無い (#963 / #938)
@@ -317,7 +317,7 @@ describe('performTurnstileVerification', () => {
         ...widgetOptions(),
         sessionStart: { sessionId: 's-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@2' },
       });
-      await vi.advanceTimersByTimeAsync(1500);
+      await vi.advanceTimersByTimeAsync(0);
 
       await expect(pending).resolves.toEqual({ success: false, error: `HTTP ${status}`, failureReason: reason });
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -335,7 +335,7 @@ describe('performTurnstileVerification', () => {
       ...widgetOptions(),
       sessionStart: { sessionId: 's-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@2' },
     });
-    await vi.advanceTimersByTimeAsync(1500);
+    await vi.advanceTimersByTimeAsync(0);
 
     await expect(pending).resolves.toEqual({
       success: false,
