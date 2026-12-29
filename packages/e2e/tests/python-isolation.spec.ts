@@ -139,8 +139,8 @@ const OWN_FETCH_PATH = '/index.html?tc-from-python';
  * 実行コードから届いてはいけないものを試し、結果を `TC719 <結果>` の行で出す。
  * 修正前 (同じ origin の Worker) では IndexedDB を readwrite で開け、jsDelivr の任意のファイルを取れ、
  * Worker の postMessage で偽の done を送ると run がその内容で終わっていた。
- * fetch は 5 秒まで待ち、決着しなければ `fetch-pending` にする (WebKit では CSP で止めた fetch が拒否されずに
- * 決着しないまま残る。要求が出ていないことは、テストの側で通信を見張って確かめる。#1050)
+ * fetch は 5 秒まで待ち、決着しなければ `fetch-pending` にする (WebKit の例外には stack が無く、runner が補わないと
+ * Python の側で決着しない。#1583)。要求が出ていないことは、テストの側で通信を見張って確かめる (#1050)
  */
 const PROBE_CODE = [
   'import js, asyncio',
@@ -225,9 +225,8 @@ test('python: @nightly 実行コードから proof の IndexedDB に届かず、
     'TC719 list-blocked SecurityError',
     'TC719 open-blocked SecurityError',
     'TC719 eval-blocked',
-    // WebKit は CSP で止めた fetch を拒否せず、決着しないまま残す (要求は出ない = 下の leaked)。Chromium は拒否する
-    browserName === 'webkit' ? 'TC719 fetch-pending' : 'TC719 fetch-blocked',
-    browserName === 'webkit' ? 'TC719 own-fetch-pending' : 'TC719 own-fetch-blocked',
+    'TC719 fetch-blocked',
+    'TC719 own-fetch-blocked',
     'TC719 document False',
     'TC719 end',
   ]);
