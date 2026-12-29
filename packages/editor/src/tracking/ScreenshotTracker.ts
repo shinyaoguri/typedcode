@@ -241,8 +241,24 @@ export class ScreenshotTracker {
   // ライフサイクル
   // ========================================
 
+  /** 保存先 (セッション DB) を使えるようにする。セッションごとに sessionId で分かれている */
+  private async openStorage(): Promise<boolean> {
+    try {
+      await this.storageService.initialize();
+      const existingCount = await this.storageService.count();
+      console.log(`[ScreenshotTracker] Storage initialized, ${existingCount} existing screenshots`);
+      return true;
+    } catch (error) {
+      console.error('[ScreenshotTracker] Failed to initialize storage:', error);
+      return false;
+    }
+  }
+
   /**
    * 許可を要求してトラッキングを開始
+   *
+   * 画面の要求 (`getDisplayMedia`) は、呼ばれた同じタスクの中で始める。WebKit は、押した操作から非同期の待ちを
+   * 挟んだ要求を拒否する (#1588)。保存先は並行して開き、開けなければ始めた共有を止める。
    * @param requireMonitor trueの場合、画面全体(monitor)のみを許可
    * @returns 結果オブジェクト { success, error?, displaySurface? }
    */
@@ -255,20 +271,9 @@ export class ScreenshotTracker {
       return { success: true };
     }
 
-    // ストレージを初期化
-    // 注: スクリーンショットはセッションDBに統合されているため、
-    // sessionIdでフィルタリングされ、セッションごとに分離されている
-    try {
-      await this.storageService.initialize();
-      const existingCount = await this.storageService.count();
-      console.log(`[ScreenshotTracker] Storage initialized, ${existingCount} existing screenshots`);
-    } catch (error) {
-      console.error('[ScreenshotTracker] Failed to initialize storage:', error);
-      return { success: false, error: 'storage_init_failed' };
-    }
-
-    // 権限を要求
-    const result = await this.captureService.requestPermission(requireMonitor);
+    const permission = this.captureService.requestPermission(requireMonitor);
+    const storage = this.openStorage();
+    const result = await permission;
     if (!result.granted) {
       console.warn('[ScreenshotTracker] Permission not granted:', result.error);
       // エラーダイアログは呼び出し元(ScreenCaptureDialogs)で表示される
@@ -277,6 +282,10 @@ export class ScreenshotTracker {
         error: result.error,
         displaySurface: result.displaySurface,
       };
+    }
+    if (!(await storage)) {
+      this.captureService.stopSharing();
+      return { success: false, error: 'storage_init_failed' };
     }
 
     // キャプチャコールバックを設定

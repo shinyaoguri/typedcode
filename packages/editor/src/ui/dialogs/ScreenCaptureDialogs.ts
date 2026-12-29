@@ -15,11 +15,16 @@ const SCREEN_CAPTURE_LOCK_OVERLAY_ID = 'screen-capture-lock-overlay';
 /** 画面共有選択の結果 */
 export type ScreenShareChoice = 'share' | 'optOut' | 'cancelled';
 
+/** 画面共有の要求の結果 */
+export type ScreenShareRequest = ReturnType<ScreenshotTracker['requestPermissionAndAttach']>;
+
 /**
  * 画面共有の選択ダイアログを表示
  * 「画面共有を開始」または「画面共有なしで使用」を選択させる
+ * @param onShare 「画面共有を開始」を押したクリックの中で呼ぶ。要求はここで始める (ダイアログが閉じるのを
+ *   待ってから始めると、WebKit に拒否される。#1588)
  */
-export async function showScreenShareChoiceDialog(): Promise<ScreenShareChoice> {
+export async function showScreenShareChoiceDialog(onShare?: () => void): Promise<ScreenShareChoice> {
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
@@ -84,15 +89,19 @@ export async function showScreenShareChoiceDialog(): Promise<ScreenShareChoice> 
     };
 
     // イベントリスナーを設定
-    shareBtn?.addEventListener('click', () => closeDialog('share'));
+    shareBtn?.addEventListener('click', () => {
+      if (!closed) onShare?.();
+      closeDialog('share');
+    });
     optOutBtn?.addEventListener('click', () => closeDialog('optOut'));
   });
 }
 
 /**
  * 画面共有オプトアウトの確認ダイアログを表示
+ * @param onCancel 「キャンセル」を押したクリックの中で呼ぶ (画面共有の要求に進むとき。理由は選択のダイアログと同じ)
  */
-export async function showScreenShareOptOutConfirmDialog(): Promise<boolean> {
+export async function showScreenShareOptOutConfirmDialog(onCancel?: () => void): Promise<boolean> {
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
@@ -145,7 +154,10 @@ export async function showScreenShareOptOutConfirmDialog(): Promise<boolean> {
       }, 200);
     };
 
-    cancelBtn?.addEventListener('click', () => closeDialog(false));
+    cancelBtn?.addEventListener('click', () => {
+      if (!closed) onCancel?.();
+      closeDialog(false);
+    });
     confirmBtn?.addEventListener('click', () => closeDialog(true));
   });
 }
@@ -176,18 +188,30 @@ export function hideScreenShareOptOutBanner(): void {
 
 /**
  * 画面共有の許可を要求（画面全体が選択されるまで繰り返す）
+ *
+ * 要求は、押したクリックの中で始める (#1588)。最初の要求は呼ばれた同じタスクの中で、再試行はエラーの
+ * ダイアログの「再試行」のクリックの中で始める。
+ * @param started 呼び出し元のクリックの中で既に始めた最初の要求
  */
 export async function requestScreenCaptureWithRetry(
   tracker: ScreenshotTracker,
-  updateInitMessage?: (message: string) => void
+  updateInitMessage?: (message: string) => void,
+  started?: ScreenShareRequest
 ): Promise<boolean> {
   const maxAttempts = 10; // 無限ループ防止
 
+  const request = (attempt: number): ScreenShareRequest => {
+    console.log(`[TypedCode] Requesting screen capture permission (attempt ${attempt})...`);
+    return tracker.requestPermissionAndAttach(true); // requireMonitor = true
+  };
+  let pending = started ?? request(1);
+
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     updateInitMessage?.(t('screenCapture.requesting') ?? 'Requesting screen capture permission...');
-    console.log(`[TypedCode] Requesting screen capture permission (attempt ${attempt})...`);
-
-    const result = await tracker.requestPermissionAndAttach(true); // requireMonitor = true
+    const result = await pending;
+    const onRetry = (): void => {
+      if (attempt < maxAttempts) pending = request(attempt + 1);
+    };
 
     console.log('[TypedCode] Screen capture result:', result);
 
@@ -198,7 +222,7 @@ export async function requestScreenCaptureWithRetry(
     if (result.error === 'monitor_required') {
       // タブやウィンドウが選択された場合、ユーザーに画面全体を選択するよう促す
       const surfaceName = result.displaySurface === 'window' ? 'ウィンドウ' : 'タブ';
-      const shouldRetry = await showMonitorRequiredDialog(surfaceName);
+      const shouldRetry = await showMonitorRequiredDialog(surfaceName, onRetry);
       if (!shouldRetry) {
         console.log('[TypedCode] User cancelled screen capture');
         return false;
@@ -209,7 +233,7 @@ export async function requestScreenCaptureWithRetry(
 
     if (result.error === 'User denied screen capture permission') {
       // ユーザーがキャンセルした場合
-      const shouldRetry = await showScreenCaptureRequiredDialog();
+      const shouldRetry = await showScreenCaptureRequiredDialog(onRetry);
       if (!shouldRetry) {
         return false;
       }
@@ -218,7 +242,7 @@ export async function requestScreenCaptureWithRetry(
 
     // その他のエラー（storage_init_failed、NotSupportedError など）
     console.error('[TypedCode] Screen capture error:', result.error);
-    const shouldRetry = await showScreenShareErrorDialog(result.error, undefined, { showRetry: true });
+    const shouldRetry = await showScreenShareErrorDialog(result.error, undefined, { showRetry: true, onRetry });
     if (!shouldRetry) {
       return false;
     }
@@ -231,17 +255,17 @@ export async function requestScreenCaptureWithRetry(
 /**
  * 画面全体の選択が必要であることを示すダイアログを表示
  */
-export async function showMonitorRequiredDialog(_selectedType: string): Promise<boolean> {
+export async function showMonitorRequiredDialog(_selectedType: string, onRetry?: () => void): Promise<boolean> {
   // 新しいエラーダイアログを使用（再試行ボタン付き）
-  return showScreenShareErrorDialog('monitor_required', undefined, { showRetry: true });
+  return showScreenShareErrorDialog('monitor_required', undefined, { showRetry: true, onRetry });
 }
 
 /**
  * 画面共有が必要であることを示すダイアログを表示
  */
-export async function showScreenCaptureRequiredDialog(): Promise<boolean> {
+export async function showScreenCaptureRequiredDialog(onRetry?: () => void): Promise<boolean> {
   // 新しいエラーダイアログを使用（再試行ボタン付き）
-  return showScreenShareErrorDialog('NotAllowedError', undefined, { showRetry: true });
+  return showScreenShareErrorDialog('NotAllowedError', undefined, { showRetry: true, onRetry });
 }
 
 /**

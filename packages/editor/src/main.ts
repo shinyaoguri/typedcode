@@ -163,6 +163,7 @@ import {
 } from './ui/dialogs/IdleTimeoutDialogs.js';
 import {
   requestScreenCaptureWithRetry,
+  type ScreenShareRequest,
   showScreenCaptureLockOverlay,
   hideScreenCaptureLockOverlay,
   showScreenShareChoiceDialog,
@@ -1393,8 +1394,13 @@ async function promptScreenShareChoice(tracker: ScreenshotTracker): Promise<bool
     initOverlay?.classList.remove('hidden');
     updateInitMessage(t('app.initializing'));
   };
+  // 要求は、押したクリックの中で始める (ダイアログが閉じてからだと WebKit に拒否される。#1588)
+  let started: ScreenShareRequest | undefined;
+  const startRequest = (): void => {
+    started = tracker.requestPermissionAndAttach(true);
+  };
   const requestAndWatch = async (): Promise<boolean> => {
-    const permissionGranted = await requestScreenCaptureWithRetry(tracker, updateInitMessage);
+    const permissionGranted = await requestScreenCaptureWithRetry(tracker, updateInitMessage, started);
     if (!permissionGranted) {
       showScreenCaptureLockOverlay(resumeScreenShare, continueWithoutScreenShare);
       return false;
@@ -1408,7 +1414,7 @@ async function promptScreenShareChoice(tracker: ScreenshotTracker): Promise<bool
 
   // 選択ダイアログを表示：「画面共有を開始」または「画面共有なしで使用」
   hideInitOverlay();
-  const choice = await showScreenShareChoiceDialog();
+  const choice = await showScreenShareChoiceDialog(startRequest);
   showInitOverlay();
 
   if (choice !== 'optOut') {
@@ -1417,7 +1423,7 @@ async function promptScreenShareChoice(tracker: ScreenshotTracker): Promise<bool
   }
   // オプトアウトの確認ダイアログを表示
   hideInitOverlay();
-  const confirmed = await showScreenShareOptOutConfirmDialog();
+  const confirmed = await showScreenShareOptOutConfirmDialog(startRequest);
   showInitOverlay();
   if (!confirmed) {
     // キャンセルされた場合は画面共有を要求

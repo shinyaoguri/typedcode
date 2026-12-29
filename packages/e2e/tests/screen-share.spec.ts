@@ -41,3 +41,40 @@ test('画面共有を有効化すると screenShareStart とスクショがチ�
   expect(result.passed, result.stdout + result.stderr).toBe(true);
   expect(allPassed(result.results)).toBe(true);
 });
+
+/**
+ * WebKit (macOS の Safe Exam Browser) は、押した操作からタイマーや IndexedDB の待ちを挟んだ getDisplayMedia を
+ * 拒否する (#1588)。Chromium は数秒の猶予があって落ちないので、クリックの処理の外からの要求を、ページの側で
+ * 同じ文のエラーにして確かめる。
+ */
+test('class: 画面共有の要求は、「開始」と「再試行」のクリックの中で始まる', async ({ page }) => {
+  await page.addInitScript(() => {
+    const log = { calls: 0 };
+    (window as unknown as { __tcShare: typeof log }).__tcShare = log;
+    const original = MediaDevices.prototype.getDisplayMedia;
+    MediaDevices.prototype.getDisplayMedia = function (this: MediaDevices, options?: DisplayMediaStreamOptions) {
+      if (window.event?.type !== 'click') {
+        const message = 'getDisplayMedia must be called from a user gesture handler.';
+        return Promise.reject(new DOMException(message, 'InvalidAccessError'));
+      }
+      log.calls++;
+      // 1 回目は利用者が断った扱いにして、再試行の経路も通す
+      return log.calls === 1
+        ? Promise.reject(new DOMException('denied', 'NotAllowedError'))
+        : original.call(this, options);
+    };
+  });
+  const calls = (): Promise<number> =>
+    page.evaluate(() => (window as unknown as { __tcShare: { calls: number } }).__tcShare.calls);
+  const app = new EditorApp(page);
+  await app.openModeFresh('class', { screenShare: 'share', waitReady: false });
+
+  const retry = page.locator('[data-dialog="screen-share-error"] .btn-primary');
+  await retry.waitFor({ state: 'visible' });
+  expect(await calls()).toBe(1);
+  await retry.click();
+
+  // 共有が始まって起動が先へ進む
+  await expect.poll(() => app.openDialogs()).toEqual(['welcome']);
+  expect(await calls()).toBe(2);
+});

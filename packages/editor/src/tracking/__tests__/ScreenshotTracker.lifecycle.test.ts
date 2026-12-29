@@ -22,6 +22,7 @@ interface FakeCapture {
   handleFocusLost: ReturnType<typeof vi.fn>;
   handleFocusRegained: ReturnType<typeof vi.fn>;
   dispose: ReturnType<typeof vi.fn>;
+  stopSharing: ReturnType<typeof vi.fn>;
   captureCallback: CaptureCallback | null;
   streamEnded: (() => void) | null;
   onFailure: (type: ScreenshotCaptureType, reason: typingProofV2.ScreenshotFailureReasonV2) => void;
@@ -48,6 +49,7 @@ vi.mock('../../services/ScreenCaptureService.js', () => ({
     handleFocusLost = vi.fn();
     handleFocusRegained = vi.fn();
     dispose = vi.fn();
+    stopSharing = vi.fn();
     captureCallback: CaptureCallback | null = null;
     streamEnded: (() => void) | null = null;
     onFailure: unknown;
@@ -116,15 +118,27 @@ beforeEach(() => {
 });
 
 describe('ScreenshotTracker.requestPermissionAndAttach', () => {
-  it('fails with storage_init_failed and never asks for the screen when storage cannot be opened', async () => {
+  it('asks for the screen in the same task as the call, before the storage is ready (#1588)', () => {
+    const { tracker, capture } = setup();
+    storage.initialize.mockReturnValue(new Promise(() => undefined));
+    capture.requestPermission.mockReturnValue(new Promise(() => undefined));
+
+    void tracker.requestPermissionAndAttach();
+
+    expect(capture.requestPermission).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops the share, fails with storage_init_failed and records nothing when storage cannot be opened', async () => {
     const { tracker, capture, events } = setup();
     storage.initialize.mockRejectedValue(new Error('idb down'));
+    capture.requestPermission.mockResolvedValue({ granted: true, displaySurface: 'monitor' });
 
     await expect(tracker.requestPermissionAndAttach()).resolves.toEqual({
       success: false,
       error: 'storage_init_failed',
     });
-    expect(capture.requestPermission).not.toHaveBeenCalled();
+    expect(capture.stopSharing).toHaveBeenCalledTimes(1);
+    expect(capture.startPeriodicCapture).not.toHaveBeenCalled();
     expect(events).toEqual([]);
   });
 

@@ -165,9 +165,7 @@ export class ScreenCaptureService {
       // 画面全体(monitor)が必須の場合、それ以外を拒否
       if (requireMonitor && displaySurface !== 'monitor') {
         console.warn('[ScreenCapture] Non-monitor surface selected:', displaySurface);
-        // ストリームを停止
-        this.cleanup();
-        this.permissionState = 'prompt';
+        this.stopSharing();
         return {
           granted: false,
           error: 'monitor_required',
@@ -199,6 +197,12 @@ export class ScreenCaptureService {
 
       return { granted: false, error: err.message };
     }
+  }
+
+  /** 始めた画面共有を止め、もう一度要求できる状態に戻す (続けられない理由が共有の後で分かったとき) */
+  stopSharing(): void {
+    this.cleanup();
+    this.permissionState = 'prompt';
   }
 
   /**
