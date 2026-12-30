@@ -3,7 +3,7 @@ import { webcrypto } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { devices, expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { CLANG_BUNDLE_SIZE } from '../../code-runtime/src/origins.js';
 import { EditorApp, NEUTRAL_PATH, appendToStoredTabContent, listProofEntries, writeZipVariant } from './helpers/app.js';
 import {
@@ -16,7 +16,7 @@ import {
 } from './helpers/frozenProofs.js';
 import { ClangDelivery } from './helpers/clangDelivery.js';
 import { markStoredTabsAsRetired } from './helpers/retiredTab.js';
-import { replaceLines, runAndWait, startRun } from './helpers/cExecution.js';
+import { FIRST_RUN_TIMEOUT_MS, replaceLines, runAndWait, startRun } from './helpers/cExecution.js';
 import { explorerSources, openExplorer, requestDeleteFile } from './helpers/explorer.js';
 import { centerOf } from './helpers/externalTextDrag.js';
 import { openRunArgsDialog, saveRunArgs, showTerminal } from './helpers/runArgs.js';
@@ -36,6 +36,7 @@ import {
   statusResponses,
 } from './helpers/statusPage.js';
 import { MIXED_SUBMISSIONS, writeSubmissionZips } from './helpers/submissionSet.js';
+import { runTerminalCommand, terminalRows, typeTerminalLine } from './helpers/terminalCommands.js';
 import { VerifyWebApp, type PanelViewName } from './helpers/verifyWeb.js';
 import {
   appendToEditor,
@@ -80,6 +81,7 @@ import {
 } from './helpers/scenario.js';
 import { hideAutomationSigns } from './helpers/automationSigns.js';
 import { loseSavedExamPackage, sealExam, START_TOKEN } from './helpers/sealedExam.js';
+import { chooseSebExamFile, installSebWithConfigKey, SEB_TOKENS } from './helpers/seb.js';
 
 /**
  * 見た目・動きの証跡 (`@shots`, #391 / ADR-0036)。**何も assert しない**。人が見るための画像を吐くだけ。
@@ -751,29 +753,39 @@ const SHOTS = [
     caption: '使い方のページ: 108 と同じページを英語で (#1621)',
   },
   {
-    file: '109-exam-gate-without-code.png',
+    file: '109-editor-terminal-commands.png',
+    caption:
+      'エディタ (自由利用): C のタブのターミナルに gcc と ./main を打ったところ。base ではコマンドを打てない (#1619)',
+  },
+  {
+    file: '110-exam-in-seb.png',
+    caption:
+      'エディタ: Safe Exam Browser を指定した試験を、その中で開いた画面。試験の赤の代わりに、下のバーが青、上端の線と左下の名前がオレンジになる (#1625)',
+  },
+  {
+    file: '111-exam-gate-without-code.png',
     caption: 'エディタ (試験): 監督コードなしの試験の開始の画面。base では監督コードの欄が出る (#1624)',
   },
   {
-    file: '109-exam-gate-without-code-en.png',
-    caption: 'エディタ (試験): 109 と同じ画面を英語で (#1624)',
+    file: '111-exam-gate-without-code-en.png',
+    caption: 'エディタ (試験): 111 と同じ画面を英語で (#1624)',
   },
   {
-    file: '110-author-exam-without-code.png',
+    file: '112-author-exam-without-code.png',
     caption:
       '作問画面: 監督コードを使わない試験の設定と、左の書き出しのビュー。置き場所の案内が出て、コードの欄が無い。base はコードの欄が出る (#1624)',
   },
   {
-    file: '110-author-exam-without-code-en.png',
-    caption: '作問画面: 110 と同じ画面を英語で (#1624)',
+    file: '112-author-exam-without-code-en.png',
+    caption: '作問画面: 112 と同じ画面を英語で (#1624)',
   },
   {
-    file: '111-author-result-without-code.png',
+    file: '113-author-result-without-code.png',
     caption:
       '作問画面: 監督コードを使わない試験を書き出した後の画面。コードの所には「なし」と出る (撮影では、base のコードと一緒に隠している)。#1624',
   },
   {
-    file: '112-verify-exam-without-code.png',
+    file: '114-verify-exam-without-code.png',
     caption: '検証 Web: 監督コードなしの試験の試験束縛カード。「監督コード」の行は base に無い (#1624)',
   },
 ] as const;
@@ -1582,6 +1594,25 @@ async function shootExamAssistOff(page: Page, files: { gate: ShotFile; editing: 
   await shoot(page, files.editing);
 }
 
+/** SEB を指定した試験を、SEB の中 (UA と JS API を足した Chromium) で開いた画面 (#1625) */
+async function shootExamInSeb(page: Page, file: ShotFile): Promise<void> {
+  const examId = 'shots-1625';
+  await hideAutomationSigns(page);
+  await installSebWithConfigKey(page, 'a'.repeat(64));
+  const exam = await sealExam(page, {
+    examId,
+    seb: { configKeys: ['a'.repeat(64)] },
+    input: null,
+    problems: [{ problemId: 'p1', statement: '# Problem 1\n\nPrint the largest of three integers.\n' }],
+  });
+  const app = await chooseSebExamFile(page, '/seb/exam', { examId, path: exam.path });
+  await app.waitExamGateStep('unlock');
+  await app.unlockExam(START_TOKEN);
+  await app.typeCode('int max(int a, int b) {\nreturn a > b ? a : b;');
+  await app.waitForSynced();
+  await shoot(page, file);
+}
+
 /**
  * /author の「別のフォルダへコピー」で、コピー先に同じ名前のファイルがあったときの結果のダイアログを撮る (#800)。
  * コピー先は OPFS の別のフォルダで、dev フックでピッカーの結果を差し替える
@@ -2004,6 +2035,36 @@ test.describe('見た目・動きの証跡 @shots', () => {
     });
   }
 
+  // 109 (#1619): コマンドを打ったターミナル。1 回目の gcc は実行系の取得の行を出すので、消してから打ち直す
+  test('ターミナルのコマンド行を撮る @shots', async ({ page }) => {
+    const app = new EditorApp(page);
+    await app.openCasualFresh();
+    await nameActiveTab(
+      app,
+      await activeTabId(app),
+      'main.c',
+      '#include <stdio.h>\n\nint main(void) {\n    int a, b;\n    printf("a b? ");\n    scanf("%d %d", &a, &b);\n    printf("%d\\n", a + b);\n    return 0;\n}\n'
+    );
+    await showTerminal(page);
+    await runTerminalCommand(page, 'gcc main.c -o main', FIRST_RUN_TIMEOUT_MS);
+    await runTerminalCommand(page, 'gcc main.c -o main', FIRST_RUN_TIMEOUT_MS);
+    await typeTerminalLine(page, 'ls');
+    await expect.poll(async () => (await terminalRows(page)).slice(-2)).toEqual(['main    main.c', '$']);
+    await typeTerminalLine(page, './main');
+    await expect.poll(async () => (await terminalRows(page)).at(-1)).toBe('a b?');
+    await typeTerminalLine(page, '2 3');
+    await expect.poll(async () => (await terminalRows(page)).slice(-2)).toEqual(['5', '$']);
+    await shoot(page, '109-editor-terminal-commands.png');
+  });
+
+  // 110 (#1625): SEB の中で開いた、SEB を指定した試験
+  test.describe(() => {
+    test.use({ userAgent: `${devices['Desktop Chrome'].userAgent}${SEB_TOKENS}` });
+    test('SEB の中で開いた試験を撮る @shots', async ({ page }) => {
+      await shootExamInSeb(page, '110-exam-in-seb.png');
+    });
+  });
+
   // 58〜61 (#1311): タブを閉じたファイルの見え方。言語の違うファイルを 2 つ作り、1 つ目から順に閉じる
   test('タブを閉じたファイルの画面を撮る @shots', async ({ page }) => {
     const app = new EditorApp(page);
@@ -2147,16 +2208,16 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
   // 109〜112 (#1624): 監督コードなしの試験の、開始の画面・作問・書き出した後・検証
   test('監督コードなしの試験の開始の画面を撮る @shots', async ({ page }) => {
-    await shootExamGateWithoutCode(page, '109-exam-gate-without-code.png');
+    await shootExamGateWithoutCode(page, '111-exam-gate-without-code.png');
   });
 
   test('/author の監督コードを使わない試験の設定と書き出した後を撮る @shots', async ({ page }) => {
-    await shootAuthorExamWithoutCode(page, '110-author-exam-without-code.png');
-    await shootAuthorExportResult(page, '111-author-result-without-code.png', 'examId: quiz\nproctorCode: false\n');
+    await shootAuthorExamWithoutCode(page, '112-author-exam-without-code.png');
+    await shootAuthorExportResult(page, '113-author-result-without-code.png', 'examId: quiz\nproctorCode: false\n');
   });
 
   test('検証 Web の監督コードなしの試験の束縛カードを撮る @shots', async ({ page }) => {
-    await shootVerifyExamWithoutCode(page, '112-verify-exam-without-code.png');
+    await shootVerifyExamWithoutCode(page, '114-verify-exam-without-code.png');
   });
 
   // 103 (#1605): /author の試験の設定の Safe Exam Browser
@@ -2307,11 +2368,11 @@ test.describe('見た目・動きの証跡 @shots', () => {
     });
 
     test('監督コードなしの試験の開始の画面を英語で撮る @shots', async ({ page }) => {
-      await shootExamGateWithoutCode(page, '109-exam-gate-without-code-en.png');
+      await shootExamGateWithoutCode(page, '111-exam-gate-without-code-en.png');
     });
 
     test('/author の監督コードを使わない試験の設定を英語で撮る @shots', async ({ page }) => {
-      await shootAuthorExamWithoutCode(page, '110-author-exam-without-code-en.png');
+      await shootAuthorExamWithoutCode(page, '112-author-exam-without-code-en.png');
     });
 
     test('貼り付けを禁止した試験を英語で撮る @shots', async ({ page }) => {

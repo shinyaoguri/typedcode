@@ -13,7 +13,7 @@ const mode = editorLocation.mode;
 setStorageNamespace(editorLocation.namespace);
 const examMode = mode === 'exam';
 
-// 試験の赤 (上端の線とステータスバー) は <html> の data-mode で決まる (app-ui の _colors.css)。
+// 試験の赤 (上端の線とステータスバー) は <html> の data-mode で決まる。SEB の中の色は data-seb-mode も見る (app-ui の _colors.css)。
 document.documentElement.setAttribute('data-mode', mode);
 // 状態契約 (packages/editor/AGENTS.md「状態契約」): アプリの段階。boot / initializeApp が進める。
 setAppState('initializing');
@@ -216,6 +216,7 @@ import {
   showNotification,
   initializeLogViewer,
   updateProofStatus,
+  recordTerminalInput,
   showLanguageDescriptionInTerminal,
   handleTabChange,
   documentTitleFor,
@@ -248,7 +249,7 @@ setSebContract(sebMode, pageExitsAllowed);
 if (!pageExitsAllowed) blockPageExits();
 
 // 試験のときだけ、下のバーの左端に試験であることを出す (#1548 / #1554。ほかのモードの名前は出さない)。
-renderModeBadge(mode);
+renderModeBadge(mode, sebMode);
 // beta のビルドなら、その印と安定版へのリンクを画面の上端に出す (#1103)
 renderBetaNotice(pageExitsAllowed);
 // SEB で受ける指定の試験を SEB の外で開いた: 締め出さず、常時の警告を出す (ADR-0008 の「止めない」)
@@ -854,8 +855,15 @@ function initializeTerminal(): void {
     onVisibilityChange: (visible) => {
       if (!visible) stopSketch(ctx.codeExecution);
     },
+    // 開いたらすぐコマンドを打てるようにする (#1619)
+    onOpenedByUser: () => {
+      if (ctx.shell?.isVisible) ctx.terminal?.focus();
+    },
     onResetRuntime: async () => {
       const activeTab = ctx.tabManager?.getActiveTab();
+      // コマンド行の書きかけの行の後ろに書かない (#1619)
+      await ctx.terminal?.ensureNewLine();
+      ctx.shell?.suspend();
       if (activeTab && (activeTab.language === 'c' || activeTab.language === 'cpp')) {
         ctx.terminal?.writeInfo(t('terminal.runtimeResetting') + '\n');
         try {
@@ -868,6 +876,7 @@ function initializeTerminal(): void {
       } else {
         ctx.terminal?.writeInfo('No runtime reset needed for this language.\n');
       }
+      ctx.shell?.resume();
     },
   });
 
@@ -880,12 +889,7 @@ function initializeTerminal(): void {
     showLanguageDescriptionInTerminal(ctx, initialLanguage);
     ctx.runtime.updateIndicator(initialLanguage);
 
-    ctx.terminal.setInputCallback((input: string) => {
-      ctx.eventRecorder?.record({
-        type: 'terminalInput',
-        description: `${t('events.terminalInput')}: ${input}`,
-      });
-    });
+    ctx.terminal.setInputCallback((input) => recordTerminalInput(ctx, input));
 
     // 「入力終了」(#707): stdin を読めるあいだだけ出し、押すと残りの行を確定してから EOF を送る
     const stdinEofBtn = document.getElementById('stdin-eof-btn') as HTMLButtonElement | null;

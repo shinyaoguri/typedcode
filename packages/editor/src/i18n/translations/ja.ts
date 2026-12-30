@@ -479,6 +479,29 @@ export const ja: TranslationKeys = {
     closeDrawing: '停止して描画を閉じる',
   },
 
+  shell: {
+    hint: '下の $ に続けて、コマンドを打てます。例: gcc ${file} -o main のあとに ./main (help で一覧)',
+    help: `使えるコマンド
+  gcc main.c           コンパイルする (a.out ができる)
+  gcc main.c -o main   できるファイルの名前を main にする
+  gcc -c add.c         リンクせずに add.o を作る
+  ./main               できたプログラムを動かす
+  ./main < in.txt      キーボードの代わりに in.txt を読ませる
+  ./main > out.txt     画面の代わりに out.txt に書かせる
+  ls, cat, rm          ファイルの一覧、中身、削除
+  pwd, echo, clear     今のフォルダ、文字の表示、画面の消去
+キー: ↑ で前のコマンド、Tab で名前の補完、Ctrl+C で停止、Ctrl+D で入力の終わり`,
+    unsupportedCommand: '${name}: このターミナルでは使えません。使えるコマンドは help で見られます',
+    unsupportedSyntax: '「${token}」は、このターミナルでは使えません',
+    redirectOnlyPrograms: '< と > は、./main のように自分のプログラムを動かすときだけ使えます',
+    cplusplusUnsupported: 'C++ はコマンドではコンパイルできません。C++ のタブで「実行」を押してください',
+    singleFolder: 'フォルダは /workspace の 1 つだけで、移動できません',
+    sourceProtected:
+      '${name}: エディタで開くソースなので、コマンドでは書き換えたり消したりできません。別の名前にするか、エディタで操作してください',
+    materialProtected: '${name}: 配られたファイルと実行の結果は、コマンドでは消せません',
+    needsDotSlash: '今のフォルダのプログラムは、./${name} と打つと動きます',
+  },
+
   drawing: {
     saveImage: '画像を保存',
     noCanvas: '保存できる絵がまだありません。スケッチが描き始めてから「画像を保存」を押してください。',

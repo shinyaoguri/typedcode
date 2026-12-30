@@ -8,6 +8,7 @@ import type * as Monaco from 'monaco-editor';
 import type { ExecutionProgram } from '@typedcode/code-runtime/execution';
 import { CLANG_TRANSFER_SIZE } from '@typedcode/code-runtime/origins';
 import { P5Executor } from '@typedcode/code-runtime/p5';
+import { ShellSession } from '@typedcode/code-runtime/shell';
 import type { AppContext } from '../core/AppContext.js';
 import { ClassRunFiles, type ClassRunTab, prepareClassRun } from '../execution/ClassRunFiles.js';
 import { classMaterialsUnavailableMessage } from '../execution/classMaterialsMessage.js';
@@ -16,6 +17,7 @@ import { clearErrorsInOwnerTab, showErrorsInOwnerTab, type ExecutionMarker } fro
 import { resolveProgramSources } from '../execution/programSources.js';
 import { programSourcesIssueMessage } from '../execution/programSourcesMessage.js';
 import { RunFiles, runOutputMessage } from '../execution/RunFiles.js';
+import { ShellWorkspace } from '../execution/shellWorkspace.js';
 import { saveSketchImage } from '../execution/saveSketchImage.js';
 import { stopSketch } from '../execution/stopSketch.js';
 import { downloadBlobAsFile } from '../export/RescueExporter.js';
@@ -32,6 +34,7 @@ import type { TabState } from '../ui/tabs/TabManager.js';
 import { tabDisplayParts, tabFullFilename } from '../ui/tabs/TabUIController.js';
 import { showNotification } from './AppHelpers.js';
 import { languagePolicyFor } from './examLanguageGuard.js';
+import { recordTerminalInput, showLanguageDescriptionInTerminal } from './TerminalHandler.js';
 
 export interface CodeExecutionDeps {
   /** マーカーを付けるのに使う Monaco (エディタの束はエントリが 1 つだけ読み込む) */
@@ -156,20 +159,26 @@ export function initializeCodeExecution(ctx: AppContext, deps: CodeExecutionDeps
     const activeTab = ctx.tabManager?.getActiveTab();
     return activeTab ? languagePolicyFor(ctx).isAllowed(activeTab, language) : false;
   });
+  /** 最後に始めたのが、ターミナルのコマンド (#1619) か */
+  let startedByCommand = false;
   ctx.codeExecution.setCallbacks({
-    onRunStart: (ownerTabId) => {
+    onRunStart: (ownerTabId, { kind, code }) => {
+      startedByCommand = kind !== 'button';
+      if (!startedByCommand) ctx.shell?.suspend();
       runCodeBtn?.classList.add('running');
       stopCodeBtn?.classList.remove('hidden');
       ctx.terminalPanel.show();
+      // ターミナルの `gcc` (#1619) はプログラムを動かさないので、前の実行の生成物を残す
+      if (kind === 'build') return;
       runFiles?.beginRun();
-      // 授業の生成物はタブごと。始めたタブの前の生成物だけを捨てる (ADR-0715)。controller は run の開始の await より前に
-      // ここを呼ぶので、タブの今の中身が run に渡したコード。提出 ZIP の一覧が、生成物を出したソースの版を示すのに使う (#1258)
-      const owner = ownerTabId ? ctx.tabManager?.getTab(ownerTabId) : null;
-      classRunFiles?.beginRun(ownerTabId, owner?.model.getValue() ?? '');
+      // 授業の生成物はタブごと。始めたタブの前の生成物だけを捨てる (ADR-0715)。`code` は動かすプログラムのソースで、
+      // 提出 ZIP の一覧が、生成物を出したソースの版を示すのに使う (#1258)
+      classRunFiles?.beginRun(ownerTabId, code);
     },
     onRunEnd: () => {
       runCodeBtn?.classList.remove('running');
       stopCodeBtn?.classList.add('hidden');
+      ctx.shell?.resume();
     },
     onNotification: showNotification,
     onRuntimeStatusChange: (language, state) => {
@@ -186,6 +195,12 @@ export function initializeCodeExecution(ctx: AppContext, deps: CodeExecutionDeps
     // (取得に失敗した run は start / result を記録して終わっている。通常の「実行」と同じ経路)
     onClangFetchFailed: (failure, ownerTabId) => {
       retryClangRun = () => {
+        // ターミナルのコマンド (#1619) は、同じコマンド行をもう一度動かす
+        if (startedByCommand) {
+          clangLoading?.hide();
+          void ctx.shell?.retry();
+          return;
+        }
         const owner = ownerTabId ? ctx.tabManager?.getTab(ownerTabId) : null;
         // run を始めなかった (一緒にコンパイルするファイルの名前で断った。#713) ときは、表示を残さない
         if (owner) void runTab(owner).then((started) => started || clangLoading?.hide());
@@ -204,7 +219,8 @@ export function initializeCodeExecution(ctx: AppContext, deps: CodeExecutionDeps
       const owner = ownerTabId ? ctx.tabManager?.getTab(ownerTabId) : null;
       runFiles?.receiveOutput(output, { tabId: ownerTabId, tabName: owner ? tabFullFilename(owner) : null });
       classRunFiles?.receiveOutput(output, { tabId: ownerTabId, tabName: owner ? tabFullFilename(owner) : null });
-      const message = runOutputMessage(output);
+      // ターミナルのコマンド (#1619) では、できたファイルを `ls` で見られる。取り出せなかったときだけ知らせる
+      const message = runOutputMessage(startedByCommand ? { ...output, files: [] } : output);
       if (message) ctx.terminal?.writeInfo(`${message}\n`);
     },
   });
@@ -254,6 +270,31 @@ export function initializeCodeExecution(ctx: AppContext, deps: CodeExecutionDeps
     });
     return true;
   };
+
+  if (ctx.capabilities.shell && ctx.terminal) {
+    const workspace = new ShellWorkspace({
+      getActiveTab: () => ctx.tabManager?.getActiveTab() ?? null,
+      getAllTabs: () => ctx.tabManager?.getAllTabs() ?? [],
+      showsAllTabs: ctx.capabilities.programSources,
+      runFiles,
+      classRunFiles,
+      notifyUnavailable: (issues) =>
+        showNotification(classMaterialsUnavailableMessage(issues), 'class-materials-unavailable'),
+    });
+    ctx.shell = new ShellSession(ctx.terminal, {
+      openFolder: () => workspace.open(),
+      fileNames: () => workspace.names(),
+      removeFile: (path) => workspace.remove(path),
+      runCommand: (command) => {
+        stopSketch(ctx.codeExecution);
+        return ctx.codeExecution.runCommand(command);
+      },
+      abort: () => ctx.codeExecution.abort(),
+      onCommandLine: (line) => recordTerminalInput(ctx, line),
+      translate: (key, params) => t(`shell.${key}`, params),
+    });
+    showLanguageDescriptionInTerminal(ctx, ctx.tabManager?.getActiveTab()?.language ?? 'c');
+  }
 
   const handleRunCode = async (): Promise<void> => {
     const activeTab = ctx.tabManager?.getActiveTab();

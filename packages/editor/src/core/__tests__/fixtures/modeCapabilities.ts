@@ -22,6 +22,7 @@ export const MODE_CAPABILITIES_FIXTURE: Readonly<Record<EditorMode, Readonly<Mod
     runFiles: true,
     programSources: true,
     sketch: true,
+    shell: true,
   },
   class: {
     sealedProblem: false,
@@ -37,6 +38,7 @@ export const MODE_CAPABILITIES_FIXTURE: Readonly<Record<EditorMode, Readonly<Mod
     runFiles: false,
     programSources: false,
     sketch: false,
+    shell: true,
   },
   assignment: {
     sealedProblem: false,
@@ -52,6 +54,7 @@ export const MODE_CAPABILITIES_FIXTURE: Readonly<Record<EditorMode, Readonly<Mod
     runFiles: false,
     programSources: false,
     sketch: false,
+    shell: true,
   },
   exam: {
     sealedProblem: true,
@@ -67,5 +70,6 @@ export const MODE_CAPABILITIES_FIXTURE: Readonly<Record<EditorMode, Readonly<Mod
     runFiles: false,
     programSources: false,
     sketch: false,
+    shell: false,
   },
 };
