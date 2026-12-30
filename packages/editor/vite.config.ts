@@ -237,6 +237,11 @@ export default defineConfig({
     target: 'esnext',
     // minify は既定 (oxc)。console の扱いは scripts/production-treeshake.mjs
     rolldownOptions: {
+      input: {
+        index: resolve(import.meta.dirname, 'index.html'),
+        // 使い方のページ (`/help/`)。エディタ本体とは別の入口
+        help: resolve(import.meta.dirname, 'help/index.html'),
+      },
       treeshake: PRODUCTION_TREESHAKE,
       output: {
         codeSplitting: {

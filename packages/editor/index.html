@@ -129,6 +129,12 @@
                 <span data-i18n="settings.resetAll">Reset This Mode</span>
               </button>
               <div class="dropdown-divider" data-page-exit></div>
+              <!-- 試験では出さない (ページを離れたことが記録に残るため。styles/components/_exam-accent.css) -->
+              <a class="dropdown-item" id="help-link" href="/help/" target="_blank" rel="noopener noreferrer" data-page-exit>
+                <i class="codicon codicon-book" aria-hidden="true"></i>
+                <span data-i18n="settings.help">Documentation</span>
+                <i class="codicon codicon-link-external dropdown-external-icon" aria-hidden="true"></i>
+              </a>
               <!-- data-page-exit: 別のページへ移るだけの項目。SEB の中では出さない (#1054。styles/components/_seb.css) -->
               <a class="dropdown-item" href="%VITE_VERIFY_URL%/" target="_blank" rel="noopener noreferrer" data-page-exit>
                 <i class="codicon codicon-shield" aria-hidden="true"></i>

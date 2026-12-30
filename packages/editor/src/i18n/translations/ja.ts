@@ -46,6 +46,7 @@ export const ja: TranslationKeys = {
   },
 
   settings: {
+    help: '使い方',
     verifyProof: '証明を検証',
     github: 'GitHub',
     toggleTheme: 'テーマを切り替え',
@@ -835,16 +836,11 @@ export const ja: TranslationKeys = {
     unsupported:
       'いまのタブの言語では、ここのファイルは使われません。ファイルを読めるのは C / C++ と p5.js の実行だけです。',
     inputsHeading: '入力ファイル',
-    inputsDescription:
-      'C / C++ では fopen("名前", "r")、p5.js では loadImage("名前") と loadJSON("名前") で読めます。プログラムが書き換えると、次の実行は書き換えた中身を読みます (PC 上の元のファイルは変わりません)。最大 ${maxInputs} 個、1 つ ${maxFile}、合計 ${maxTotal} まで。',
     add: 'ファイルを追加',
     remove: '${name} を一覧から外す',
     notAdded: '追加していません。',
-    outputsHeading: 'プログラムが書いたファイル',
-    outputsDescription:
-      'C / C++ のプログラムが書いたファイル (例: fopen("result.txt", "w")) は一覧に残り、次の実行から読めます。別のタブのプログラムからも読めます。一覧から外すと、次の実行には無くなります。停止した実行が書いたファイルは残りません。output フォルダは用意してあります。1 回の実行で最大 ${maxOutputs} 個、1 つ ${maxFile}、合計 ${maxTotal} まで。',
     outputsOwner: '${name} の実行で作られたファイル',
-    help: '使い方と上限',
+    help: '読み方と上限を見る',
     download: '${name} をダウンロード',
     notCollected: '次のものは取り出せませんでした (プログラムの終了コードとは別です)。',
     notCarried: '次のものは一覧にありますが、次の実行には渡しません。',
@@ -882,10 +878,6 @@ export const ja: TranslationKeys = {
     },
     materials: {
       inputsHeading: '配られた教材',
-      outputsDescription:
-        'C / C++ のプログラムが書いたファイル (例: fopen("result.txt", "w")) を取り出せます。output フォルダは用意してあります。次に実行すると、そのタブの分は一覧から消え、次の実行からは読めません。最大 ${maxOutputs} 個、1 つ ${maxFile}、合計 ${maxTotal} まで。',
-      inputsDescription:
-        'この問題に配られたファイルです。プログラムからは fopen("名前", "r") で読めます。実行のたびに配られたときの中身を渡すので、プログラムが書き換えても次の実行には残りません。',
       readOnly: '${name} (配られた教材。読み取り専用)',
       notRead: '次の教材を読めませんでした。',
       storage:
