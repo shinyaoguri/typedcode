@@ -420,6 +420,7 @@ export function buildAssuranceInput(
           present: result.exam.present,
           packageProvided: result.exam.packageProvided,
           bindingValid: result.exam.binding?.valid,
+          withoutProctorCode: result.exam.withoutProctorCode,
         }
       : undefined,
     rootAnchored: result.rootAnchored ?? false,

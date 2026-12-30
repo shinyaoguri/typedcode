@@ -66,6 +66,10 @@ export const ja: TranslationKeys = {
       kindClass: '授業（.tcclass）',
       languages: '使える言語',
       languagesHint: 'カンマで区切ります。',
+      proctorCodeHint:
+        '受験者が試験を始めるときに入れるコードです。Moodle の小テストの問題文のように、試験が始まるまで見えない場所に置くなら、省けます。',
+      proctorCodeRequired: '使う',
+      proctorCodeNone: '使わない',
       adopted: '出題する問題（出題順）',
       available: '採用できる問題',
       noAdopted: 'まだ問題を採用していません。下の一覧から採用してください。',
@@ -201,6 +205,8 @@ export const ja: TranslationKeys = {
       working: '書き出し中…',
       errorUnknownExam: '試験定義「${path}」が見つかりません。フォルダを読み直してください。',
       errorNoKey: 'keyId と私的署名鍵（JWK）を入力してください。',
+      errorReservedCode:
+        'この監督コードは使えません（監督コードを使わない試験を表す、公開の値です）。別のコードにしてください。',
       errorNoPolicy: '実施のしかた（教室で実施 / 持ち帰り）を選んでいません。',
       errorInvalidVariant:
         '配布物の区分に使えない文字があります。英数字・ハイフン・アンダースコアの 32 文字以内にしてください。',
@@ -593,6 +599,9 @@ export const ja: TranslationKeys = {
       label: '監督コード',
       regenerate: '再生成',
       hint: '試験を始めるときに、口頭か板書で伝えます。受験者はこのコードで問題を開きます。配布物には入らないので、控えておいてください。',
+      omitted: 'なし',
+      omittedNotice:
+        '監督コードを使わない試験です。受け取った人は、すぐに問題を読めます。試験が始まるまで見えない場所に置いてください。',
       embedPubkey: '公開鍵をパッケージに同梱する（長期検証用。信頼源は常に registry）',
     },
     result: {
@@ -606,6 +615,8 @@ export const ja: TranslationKeys = {
       linkHeading: '試験を開くリンク',
       linkHint:
         '受験者がこのリンクを押すと、ファイルを選ばずに、監督コードの入力から始められます。Moodle の説明文などに貼り付けてください。',
+      linkHintOmitted:
+        '受験者がこのリンクを押すと、「開始」を押すだけで始められます。Moodle の小テストの問題文など、試験が始まるまで見えない場所に貼り付けてください。',
       copyLink: 'リンクをコピー',
       copySebLink: 'SEB 用のリンクをコピー',
       linkText: '試験を開く (${examId})',
@@ -617,6 +628,7 @@ export const ja: TranslationKeys = {
     },
     memo: {
       title: 'TypedCode 試験問題 — 監督コード控え（教員用・学生に配布しない）',
+      titleOmitted: 'TypedCode 試験問題 — 控え（教員用・学生に配布しない）',
       generatedAt: '生成日時',
       problemFile: '問題ファイル',
       note1: 'この監督コードは平文パッケージに含まれません。紛失すると問題を復号できません。',

@@ -388,7 +388,11 @@ export function sessionTokenV2(
 /** 1 問 (`p1`。許可言語 `c`) の exam-package@2 と、それに束縛する proof の `exam` */
 export async function examFixtureV2(
   keys: TestKeys,
-  { seb = null, input = null }: { seb?: ExamPackageSebV2 | null; input?: ExamPackageInputV2 | null } = {}
+  {
+    seb = null,
+    input = null,
+    startToken = TEST_START_TOKEN,
+  }: { seb?: ExamPackageSebV2 | null; input?: ExamPackageInputV2 | null; startToken?: string } = {}
 ): Promise<{ file: ExamPackageFileV2; exam: ExamProofBlockV2 }> {
   const problem = { problemId: 'p1', statement: '# Problem 1' };
   const file = await buildExamPackageV2(
@@ -404,7 +408,7 @@ export async function examFixtureV2(
       input,
     },
     { schema: EXAM_BUNDLE_SCHEMA, problems: [problem] },
-    TEST_START_TOKEN,
+    startToken,
     keys.examAuthority
   );
   return {
@@ -416,7 +420,7 @@ export async function examFixtureV2(
       variant: file.variant,
       packageHash: computeExamPackageHashV2(examPackageCoreOfV2(file)),
       problemContentHash: await computeBundleProblemHash(problem),
-      startToken: TEST_START_TOKEN,
+      startToken,
     },
   };
 }

@@ -21,7 +21,7 @@ TypedCode は、ブラウザ上のコードエディタにおける編集操作 
 - 教育目的: コーディング能力の客観的記録
 - 採用試験: ライブコーディング課題の事後検証
 - AI 生成物との分別の**補助**: 一括生成・貼り付けでないことの根拠提示 (書き写しは区別できない — §8.3)
-- **試験モード** (ADR-0006〜0011): 大学試験で生成 AI / 自動入力の不正を抑止する。封印された問題を監督コードで解錠し、解答チェーンを「その問題・試験開始 (T0) 以降」に暗号学的に束縛する。ローカル完結・サーバ非依存・匿名で、本人性は外部 (Moodle 提出) が担う。試験は動作モードの 1 つ (`/exam`) で、モードは URL パスで確定する (ADR-0011)。詳細は後述「試験モード」節。
+- **試験モード** (ADR-0006〜0011): 大学試験で生成 AI / 自動入力の不正を抑止する。封印された問題を監督コードで解錠し、解答チェーンを「その問題・試験開始 (T0) 以降」に暗号学的に束縛する。ローカル完結・サーバ非依存・匿名で、本人性は外部 (Moodle 提出) が担う。試験は動作モードの 1 つ (`/exam`) で、モードは URL パスで確定する (ADR-0011)。監督コードは試験ごとに省ける (ADR-1624。省いた試験では、試験開始以降に束縛されない)。詳細は後述「試験モード」節。
 
 ### スコープ外
 - 思考内容の証明 (内容のロジック品質や正しさは扱わない)
@@ -48,7 +48,7 @@ TypedCode は、ブラウザ上のコードエディタにおける編集操作 
 | 公開鍵レジストリ (`registry.ts`) | 信頼 (git 履歴で追跡、PR レビュー) |
 | 検証者 (verify ページ / verify-cli) | 自由 (誰でも実行可能、決定的な検証ロジック) |
 | **(試験モード)** 出題者鍵レジストリ (`examAuthorityKeys/registry.ts`) | 信頼 (問題パッケージ署名鍵。cp 署名鍵とは別系統。git 永続管理) |
-| **(試験モード)** 試験監督 (proctor) | 信頼 (唯一の真の air gap。同一マシン・窓内の不正の最終防衛線。T0 に監督コードを口頭/板書で解禁) |
+| **(試験モード)** 試験監督 (proctor) | 信頼 (唯一の真の air gap。同一マシン・窓内の不正の最終防衛線。T0 に監督コードを口頭/板書で解禁。監督コードなしの試験では、配った場所の公開の時刻を守る人) |
 | **(試験モード)** Moodle 提出 | 信頼 (本人性と提出時刻の上限を外側で担う。TypedCode は本人同定をしない) |
 
 ### 守れる性質
@@ -371,7 +371,12 @@ interface SignedCheckpointEnvelope {
 
 **(2) 監督コード (`startToken`)**: **8 文字 Crockford Base32 (`I L O U` 除外, 40 bit)**。CSPRNG 生成、T0 に監督が口頭/板書で解禁。入力は正準化 (大文字化 + 区切り除去) して KDF / root / `proof.exam` の全経路で一致させる。**コードの正しさは AES-GCM 認証タグで判定** (誤コード → 復号失敗)。平文 manifest に token のコミットメント (`H(token)`) は**置かない** (低エントロピーゆえ総当たりで漏れる)。封印は「T0 までの数分だけ確実に持つ消費期限つき」であり永続金庫ではない。
 
-**(3) 解錠とチェーン根束縛**: 受験者は事前に `.tcexam` をローカル取込し、T0 に監督コードを入力する。取込は `/exam` の入口、監督コードの入力は試験の作業スペースで行う (下の「作業スペース」)。
+**監督コードなしの試験** (#1624、[ADR-1624](adr/1624-exam-without-a-proctor-code.md)): 監督コードは試験ごとに省ける (SEB の指定とは関係ない)。省いた試験も形式は同じ `exam-package@2` で、公開の固定値 `NO_PROCTOR_CODE_START_TOKEN` (`N0C0DE`) を監督コードにし、Argon2id の params を値域の下限 (`NO_PROCTOR_CODE_KDF_PARAMS` = 256 / 1 / 1) にして封印する (shared の `exam/examWithoutProctorCode.ts`)。
+- 固定値は秘密ではないので、**`.tcexam` かリンクを受け取った人は誰でもすぐに問題を読める**。試験が始まるまで見えない場所 (Moodle の小テストの問題文など) に置くのは出題者の責任になる
+- ゲートは、params が下限のファイルを読み込んだときだけ固定値で復号を試し、開ければ監督コードの欄を出さずに「開始」だけにする。開けなければ (下限の params で監督コードを付けた試験)、監督コードを求める。genesis は「開始」を押した瞬間で、root の式は変わらない
+- 答案の `startToken` が固定値なら監督コードなしの試験で、T0 以降に始めたことを示さない (§6.4)。作問画面は、監督コードを使う試験にこの値を使わせない
+
+**(3) 解錠とチェーン根束縛**: 受験者は事前に `.tcexam` をローカル取込し、T0 に監督コードを入力する (監督コードなしの試験では「開始」を押すだけ)。取込は `/exam` の入口、監督コードの入力は試験の作業スペースで行う (下の「作業スペース」)。
 1. `examAuthorityKeys` で **package 署名を検証** (本物の問題)。
 2. Argon2id で監督コードから鍵を導出し **AES-256-GCM 復号** (誤コードは GCM で失敗)。
 3. **genesis = この瞬間**。root を v1=`SHA256(… + packageHash + startToken)` / v2=末尾に `+ problemContentHash` で確定 (現行 editor は v2、§4.2)。
@@ -381,13 +386,13 @@ interface SignedCheckpointEnvelope {
 
 **(5) 出題者鍵レジストリ** (`examAuthorityKeys/registry.ts`): cp 署名鍵 (`checkpointKeys`) とは**別系統**だが同型 (append-only、`status: 'active'|'revoked'`、git 永続)。問題パッケージ署名の真正性を担う。生成は `generate-exam-authority-key.mjs`、パッケージ生成は `make-exam-package.mjs`。
 
-**(6) サーバ非依存**: T0 に必要なのは監督コードのみ (100 名同時・不安定網でもサーバゼロ)。署名 cp や Turnstile は best-effort、**export 前認証も試験モードでは best-effort 化** (Workers 不達でも提出 ZIP を生成できる)。
+**(6) サーバ非依存**: T0 に必要なのは監督コードのみ (監督コードなしの試験では何も要らない。100 名同時・不安定網でもサーバゼロ)。署名 cp や Turnstile は best-effort、**export 前認証も試験モードでは best-effort 化** (Workers 不達でも提出 ZIP を生成できる)。
 
 **(7) 作業スペース (#889 / ADR-0063)**: `exam-package@2` の問題パッケージは、examId と variant の組ごとの作業スペースで開く。URL は `/w/exam/<encodeURIComponent(examId)>`、variant があれば `/w/exam/<examId>/<encodeURIComponent(variant)>`。mode は常に `exam` で、storage 名前空間 (§5.1) とともに、タブを作る前に URL だけから決まる。
 - `/exam` の入口は、規約の後、空き容量の試験と画面共有の選択より前に、ファイルだけを選ばせる。形式と出題者の署名を確かめ、**封印されたままの**ファイルを移動先の名前空間の sessionStorage (`typedcode-pending-exam-package<名前空間>`) へ書いて、ページごと移る。署名を確かめられない・書けない・ID を URL にできないときは移らない
 - **試験を開くリンク (#1603 / [ADR-1603](adr/1603-open-the-exam-from-a-link.md))**: `/exam#tcexam=<base64url(gzip(.tcexam の JSON))>` (SEB では `/seb/exam#…`。base64url は `=` を付けない) で開くと、ファイルを選んだときと同じ検査を通して、そのまま作業スペースへ移る。`#` から後ろの長さ (`MAX_EXAM_LINK_LENGTH`) と、展開した中身の大きさに上限がある (`packages/shared/src/exam/examLink.ts`)。中身は起動のはじめにアドレス欄から外す。読めない・署名を確かめられないリンクは、理由を出してファイルを選ぶ段にする。リンクは作問画面が書き出しの後に作る (`exam-package@2` だけ)
-- 作業スペースは規約 → 空き容量 → 画面共有 → 復旧 → ゲートの順に起動し、渡されたファイルを読み込んだゲートで監督コードを受けて (3) の解錠を行う (署名もここで再度検証する)。ゲートで別の試験のファイルを選ぶと、その作業スペースへ移る。渡したファイルは、タブを開き終えるか前の記録を再開したら消す
-- 監督コードと復号した問題は、URL にも受け渡しにも載らない
+- 作業スペースは規約 → 空き容量 → 画面共有 → 復旧 → ゲートの順に起動し、渡されたファイルを読み込んだゲートで監督コードを受けて (監督コードなしの試験では「開始」だけで) (3) の解錠を行う (署名もここで再度検証する)。ゲートで別の試験のファイルを選ぶと、その作業スペースへ移る。渡したファイルは、タブを開き終えるか前の記録を再開したら消す
+- 監督コードと復号した問題は、URL にも受け渡しにも載らない (監督コードなしの試験のリンクは、中身を誰でも読める)
 - 同じ examId・variant で packageHash の違うファイルを選んで前の記録を再開すると、内容が違うと知らせる。記録の束縛は変わらない
 - `/exam` の名前空間に以前の版で始めた試験が残っていれば、`/exam` は従来どおり復旧を出す。legacy の `.tcexam` は作業スペースでは開かない (dev で legacy に上書きした editor が `/exam` で開く)
 
@@ -539,11 +544,13 @@ input:
   assist: { completion: false, brackets: true, indent: true }  # false = 切る。試験と授業
 classPolicy: take-home                                    # classroom / take-home。授業だけ
 variant: B                                                # 配布物の区分。試験だけ
+proctorCode: false                                        # 監督コードを使わない。試験だけ。キーが無い・true = 使う
 # seb: 中間試験.seb    # Safe Exam Browser の設定ファイル。試験だけ。書くと format は tc-exam/3
 ```
 
 - **条件のキー** (#1445、[ADR-1445](adr/1445-exam-conditions-in-the-definition-file.md)): `input` は `exam-package@2` の `input` と `tcclass/3` の `assist`、`variant` は `exam-package@2` の `variant`、`classPolicy` は `.tcclass` の `policy` になる。`seb` は下の「SEB の指定」。`assist` の中で省いた項目は `true` (使える)。`input: {}` は指定なしと同じ。`input` と `assist` の中の知らないキー・知らない値・型の違う値は誤りとして開かない
-- **種類に合わないキー** (授業の `externalText`・`variant`・`seb`、試験の `classPolicy`) は誤りにせず、ファイルに残したまま、書き出しには使わない。条件を持てない形式 (legacy の `.tcexam`) の試験でも使わない
+- **監督コード** (#1624、[ADR-1624](adr/1624-exam-without-a-proctor-code.md)): `proctorCode` は `false` のときだけ監督コードを省く (§4.7)。真偽値以外は誤りとして開かない。アプリは省くときだけ `false` を書き、使うときはキーごと消す。このキーは条件のキーに数えず、`format` を上げない。知らない前の版の作問画面は監督コードを求める試験を書き出すので、問題が漏れる側には倒れない
+- **種類に合わないキー** (授業の `externalText`・`variant`・`seb`・`proctorCode`、試験の `classPolicy`) は誤りにせず、ファイルに残したまま、書き出しには使わない。条件を持てない形式 (legacy の `.tcexam`) の試験でも使わない
 - **`variant` の使える文字**は配布物と同じ (英数字と `-` `_` の 32 文字まで。正本は `packages/author/src/inputConditions.ts` の `parseVariant`)。使えない値を書いたファイルも読めるが、書き出しは止める。授業で `classPolicy` が無いときも書き出さない (既定は当てない)
 - **版**: `tc-exam/1`・`tc-exam/2`・`tc-exam/3` を同じ規則で読む (`/1` や `/2` に、後の版のキーを手で書いても読む)。アプリは、書き戻す結果に `seb` があれば `format` を `tc-exam/3` に、条件のキーが 1 つでもあれば `tc-exam/2` 以上にする。上げるだけで、キーが無くなっても前の版へは戻さない。どちらも無い `/1` のファイルは `/1` のまま。キーを知らない前の版の作問画面は新しい版を開かないので、指定を黙って落とした配布物を作らない
 - **SEB の指定** (#1605、[ADR-1605](adr/1605-exam-definition-points-at-the-seb-file.md)): `seb` は、受験者が開く `.seb` ファイルへの参照。空文字は誤りとして開かない。書き出すたびに `.seb` を読み、Config Key (計算は §6.4) 1 つを `exam-package@2` の `seb.configKeys` に入れる。キーが無ければ `seb: null`。ファイルが無い・読めない・暗号化されている・壊れている・大きすぎるときは、理由を出して書き出さない。`.seb` は配布物に入れない
@@ -561,7 +568,7 @@ variant: B                                                # 配布物の区分�
 
   - `sendBrowserExamKey` は見ない。`startURL` が別の origin (Moodle など) のときも警告しない (試験はリンクから開く。§4.7)
   - `url-filter` が見るのは、editor のホスト・`challenges.cloudflare.com`・試験の `languages` の実行が使う配信元 (`packages/code-runtime/src/origins.ts`)。`URLFilterRules` のうち `active` が true で `action` が 1 (許可) の規則の `expression` を、`regex` が true なら `https://<ホスト>/` への正規表現、そうでなければ SEB の書式 (スキームは省ける。`*` はどの文字列にも合う。先頭が `.` でなければサブドメインも含む) として読む。ホスト単位で見て、ポート・パス・止める規則は見ない。API のホストは作問画面が知らないので、文言で案内する
-- 署名鍵・監督コードは試験定義にも教材フォルダのどこにも書かない。鍵は書き出しのときに入力し、監督コードは書き出し後の控え (`proctorMemo`) で残す
+- 署名鍵・監督コードは試験定義にも教材フォルダのどこにも書かない。鍵は書き出しのときに入力し、監督コードは書き出し後の控え (`proctorMemo`) で残す。書いてよいのは、監督コードを使うかどうか (`proctorCode`) だけ
 
 **共通の規則**:
 
@@ -637,7 +644,7 @@ payload のキーは §4.12。ここは版によらない規則だけ。
 #### 問題パッケージ
 
 - 署名の対象は `UTF-8(C(core))` (ECDSA-P256)。core のキー集合は core・`kdf`・`kdf.params`・`cipher`・`allowed` のどれも完全一致 (core の項目は §4.12)
-- KDF は Argon2id、暗号は AES-256-GCM に固定 (ファイルが方式を選ばない)。params の値域 (両端を含む整数): `memKiB` 256〜1,048,576、`iterations` 1〜16、`parallelism` 1〜4。既定 (65536 / 3 / 1) とテスト用の極小値 (256 / 1 / 1) の両方が入る。salt は 16 byte、IV は 12 byte の hex、`ciphertext` はパディング付きの base64、`allowed.languages` の各要素は言語の文字種
+- KDF は Argon2id、暗号は AES-256-GCM に固定 (ファイルが方式を選ばない)。監督コードなしの試験 (§4.7) の params は、下の値域の下限に固定する。params の値域 (両端を含む整数): `memKiB` 256〜1,048,576、`iterations` 1〜16、`parallelism` 1〜4。既定 (65536 / 3 / 1) とテスト用の極小値 (256 / 1 / 1) の両方が入る。salt は 16 byte、IV は 12 byte の hex、`ciphertext` はパディング付きの base64、`allowed.languages` の各要素は言語の文字種
 - ファイルは `{ ...core, signature }` (`core` は上の署名 core、`signature` は 64 byte の小文字 hex)。平文は `tcexam-exam/1` の N 問バンドルだけを封印し (legacy の単一問題の生 Markdown は受けない)、各問題の `problemContentHash` は `computeBundleProblemHash`。core の `problemId` はバンドルの固定ラベルで、実際の問題は proof の `exam.problemId` でバンドルを引いて問題の hash で守る (legacy の v2 と同じ)。shared の `buildExamPackageV2` (封印と署名) / `parseExamPackageV2` (untrusted な JSON を読む。署名は見ない) / `verifyExamPackageFileV2WithRegistry` / `decryptExamPackageV2` (監督コードで復号してバンドルを返す) が持つ。Argon2id と AES-256-GCM の処理は legacy の `.tcexam` と同じ関数 (`sealExamPlaintext` / `openExamCiphertext`)。
 
 #### 書き手 (shared の TypingProof)
@@ -835,7 +842,7 @@ legacy の `.tcexam` (§4.7) の後継で、SEB の指定 `seb` と入力条件 
   - `assist`: null (指定なし) か `{completion, brackets, indent}` (3 つとも boolean)。`true` は今と同じ、`false` は切る。今より強い補助を表す値は無い
 - `packageHash = H("typedcode:exam-package@2:core", core)`、署名の対象は `UTF-8(C(core))` (ECDSA-P256)。`seb` を null と一覧のあいだで書き換えても、Config Key を 1 文字変えても、`input` のどの値を書き換えても、署名の検証が落ちる
 - ファイル・封印する平文・`problemContentHash` は §4.11
-- **`seb` と `input` は暗号化しない側にあるので、監督コードを入れる前に読める**。Config Key は .seb ファイルから誰でも計算できる値で、秘密ではない。読み取り (`parseExamPackageV2`) は署名を見ないので、どちらも使う前に `verifyExamPackageFileV2WithRegistry` で出題者の署名を確かめる
+- **`seb` と `input` は暗号化しない側にあるので、監督コードを入れる前 (解錠の前) に読める**。Config Key は .seb ファイルから誰でも計算できる値で、秘密ではない。読み取り (`parseExamPackageV2`) は署名を見ないので、どちらも使う前に `verifyExamPackageFileV2WithRegistry` で出題者の署名を確かめる
 - **版の違うファイルは「壊れたファイル」と分ける**: 読み手は、違う版のファイル (`exam-package@1` を含む) を `code: "spec-version-mismatch"` で拒否し、ファイルが名乗る版を `unsupportedVersion` (1 以上の整数) に載せる。`specVersion` が無い・整数でないなど、版の形をしていないファイルは壊れているので、`code` は同じでも `unsupportedVersion` は付かない。案内を分けるときは `code` ではなく `unsupportedVersion` の有無を見る
 - **/author の書き出しと editor の取込 (#1144)**: /author の既定の出力で (#1402)、`seb`・`input`・`variant` は試験定義に書かれたとおりに入れる (#1605・#1321・§4.10。キーが無ければどれも null。`seb` は、指した `.seb` の Config Key 1 つ)。`exam-package@2` を開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。知らない版 (3 以上) は「対応するより新しい形式」、読むのをやめた `exam-package@1` は「対応していない古い形式」と案内し、壊れたファイルと分ける (#1403)。`seb` が null でないファイルも開く (#1054。次の「editor の SEB モード」)
 - **editor の SEB モード** (#1054、[ADR-0064](adr/0064-seb-mode-with-config-key-attestation.md) 決定 4・5): 試験の作業スペースで開く `exam-package@2` の `seb` が null でないとき、SEB の中か外かで振る舞いを変える。
@@ -1363,6 +1370,8 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
   サーバ時刻証拠が一部だけ (疎 / post-hoc / 未署名の末尾 / root か cp の片方のみ) なら `partial`、無ければ `unanchored`
   (invalid な cp 連鎖と sessionId が食い違う cp は時刻証拠に数えない)。sessionId 不一致は改ざんではないので整合性は落とさない (#295)。
   空セッション (events 0 件) は署名 cp を持てず `anchored` にならず、署名 cp の無い旧形式は root アンカーだけなら `partial`
+  試験は、問題パッケージとの束縛を確かめられたときだけ独立の値 `exam-t0` になる (#131)。**監督コードなしの試験 (§4.7) は、束縛が通っても
+  `exam-t0` にせず**、試験でない記録と同じ規則で決める (#1624)。試験の root はサーバでアンカーしないので、署名 cp があっても `partial` まで
 - **アンカー密度 (ADR-0016)** は既定 warning。`requireAnchorDensity` (verify-cli の `--require-anchor-density` 等) を渡したときのみ、受理ポリシーの違反 `anchor-density-sparse` として `valid` を落とす (exam/採点で opt-in。signed checkpoint レイヤの fail には合流させない。§6.3.1)
 - **root サーバアンカー (ADR-0017)**: `sessionStartToken` があるとき token↔署名 cp の `sessionId` 一致も要求する (アンカーとチェーンの結びつき)。token はあるが検証できない (`rootAnchorFailure`、#329) は既定で fail (`valid: false`) だが整合性は落とさない (未知 keyId の署名 cp と同じ扱い。temporal は有効な署名 cp があれば `partial`、無ければ `unanchored`)。`rootAnchored=false` (token 無し = オフライン劣化 / 旧 proof) は既定 warning。`requireRootAnchor` (verify-cli の `--require-root-anchor`) を渡したときのみ、受理ポリシーの違反 `root-anchor-missing` として fail させる (exam の免除は `examBindingVerified` = 束縛検証合格が条件。自己申告の exam ブロックだけでは免除しない #131。high-stakes 採点で opt-in)
 - **版の扱い (#223 / #995)**: 公式の verify-cli と verify (Web) は、すべての proof を §6.5 の `verifyProofBySpec` で検証する。検証規則を持つ版・仕様 (§6.5.1 の表) への完全一致だけを受け、それ以外は検査を 1 つも実施せずに拒否する。`version` は `typingProofHash` の入力ではないので、対応していない版を 1.2.0 の規則で読んで「通った」とは言わない
@@ -1399,7 +1408,7 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
 0. **バージョンゲート (#223)**: `proof.exam.examProofVersion` が `EXAM_PROOF_VERSION` と異なれば、暗号検査に入る前に束縛失敗 (欠落は 1 とみなす = 旧 proof 互換)。package 側の `formatVersion` は `parseExamPackageManifest` / `parseExamPackageManifestResult` が `EXAM_PACKAGE_FORMAT_VERSION` と照合し、正規に署名されていても異なる値は拒否する (理由つきの `parseExamPackageManifestResult` は `unsupportedFormatVersion` と `malformed` を区別し、`newer` で新旧を示す。表示層はこちらを使う。editor の取込ゲート・verify の問題パッケージ読込・verify-cli の `--exam-package` はいずれも拒否理由を出し分け、「より新しい形式 (最新のアプリを使う)」「もう対応しない形式 (出題者に新しいパッケージを依頼)」「形式不正」を取り違えさせない)
 1. package 署名を `examAuthorityKeys` で検証 → 本物の問題。**信頼は registry 登録鍵に限る** (未登録 keyId は同梱公開鍵があっても untrusted = 自己署名を排除)。鍵の有効期間/失効も `releaseTime` を anchor に判定 (validFrom 前・validUntil 後・失効後 release は reject、失効前 release は warning 付き trust)。anchor が出題者自己申告な点の限界は [ADR-0006 セキュリティ硬化](adr/0006-exam-mode-sealed-problem-binding.md) 参照
 2. `packageHash` 再計算 = `proof.exam.packageHash` → この問題に束縛
-3. root 再計算 (`fingerprintHash, nonce, packageHash, proof.exam.startToken`) = `initialEventChainHash` → **T0 以降に開始** (token は proof 同梱なので out-of-band 不要)
+3. root 再計算 (`fingerprintHash, nonce, packageHash, proof.exam.startToken`) = `initialEventChainHash` → **T0 以降に開始** (token は proof 同梱なので out-of-band 不要)。`startToken` が監督コードなしの試験の固定値なら、T0 以降に開始したことは**言えない** (下の「監督コードなしの試験」)
 4. `startToken` で package を復号 → 平文 `problemContentHash` = `proof.exam.problemContentHash` → 答案はこの問題のもの
 5. **識別子の照合** (#273): `proof.exam` の `examId` / `variant` (v1 は `problemId` も) は proof 側の自己申告で、packageHash・root・内容ハッシュのどれにも含まれない。署名済み manifest と一致しなければ束縛失敗 (`identifiersMatch=false`、`reason` と `mismatchedIdentifiers` に不一致の識別子名)。`variant` は `null` と未指定を同一視し、それ以外は厳密一致。**v2 の `problemId` は manifest と照合しない** (`manifest.problemId` はバンドルの固定ラベルで、実際の問題は手順 4 の bundle 検索 + per-problem hash が保護する)。合格時のみ `verifiedIds` (検証済みの識別子) を返し、Web / CLI の表示・機械可読出力はこれを使う。package 未提供・束縛失敗のときの識別子は自己申告であり、CLI は `(self-reported)`、Web は「自己申告・未検証」と明示する
 
@@ -1429,6 +1438,8 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
 配線: **verify-cli** は `--exam-package <file.tcexam>` で渡す (任意、未指定なら root 束縛のみ表示し「package 未提供」を明示)。**verify(web)** は試験束縛カードで root 束縛を常時表示し、「問題パッケージを読み込む」で `.tcexam` を取り込み当該タブを再検証して完全束縛を表示する。package 指定で束縛が失敗すれば全体を invalid とする。**package を渡したのに `exam` ブロックが無い proof も invalid** (#218) — 一斉採点で casual proof が混ざると束縛が一切検証されないまま通過するため、ゲートのサイレント無効化を許さない (ZIP では per-proof に失敗させる)。
 
 **typing-proof@2 の問題束縛** (#914・#1141、`specs/typingProofProblemBinding.ts`): 問題パッケージは exam-package@2 のファイル (§4.12) で、手順は上の v2 と同じ順 (パッケージを読む → 出題者鍵を `releaseTime` で判定 → 署名 → `computeExamPackageHashV2` = `exam.packageHash` → `examId` / `variant` の照合 → 監督コードで復号 → `exam.problemId` でバンドルを引いて `computeBundleProblemHash` = `exam.problemContentHash` → starter の照合 (5b) → 許可言語 (5c、履歴の全体))。root の照合 (手順 3) は検証器の `root` の検査が受け持つ (root に packageHash・startToken・problemId・problemContentHash が入る)。版のゲート (手順 0) は無く、パッケージの識別子 (`kind`・`specVersion`) は署名 core の検査で縛る。time-box は advisory のまま (結論に合流させない)。 `.tcexam` を渡せば `exam-package-malformed` で落ちる。`seb` の指定は署名と `packageHash` に入るので書き換えれば落ちる。SEB の記録との照合は、この束縛の合否には入れない (次の段落)。
+
+**監督コードなしの試験** (#1624、[ADR-1624](adr/1624-exam-without-a-proctor-code.md)): `exam.startToken` が固定値 (§4.7) の proof には、limitation `exam-start-not-bound` を付ける。`startToken` だけで決まり、パッケージの有無・束縛の合否によらない。legacy の試験の proof でも同じ値なら付ける。束縛の検査と `valid`・`integrity` は変えない。verify (Web) と verify-cli はこの limitation を見て、三層保証の時刻アンカーを `exam-t0` にせず (§6.3)、監督コードなしの試験であることと、いつ始めたかはこの記録から分からないので配った側の記録 (Moodle の受験開始など) で確かめることを出す。`--result-json` に専用の項目は無い (`temporal` が `exam-t0` にならない)。
 
 **SEB の記録の照合** (#1053、[ADR-0064](adr/0064-seb-mode-with-config-key-attestation.md) 決定 3 の 5): `typing-proof@2` の proof に残った SEB の記録 (`sebAttestation` / `sebAbsent`。§4.12) を、問題パッケージの `seb.configKeys` と照合する。shared の純関数 `summarizeSebEvidence` (`sebEvidence.ts`) 1 か所で、verify-cli と verify (Web) が同じものを使う。材料は検証を通った値だけで、記録は署名・鍵・`chainHash` の検査を通って数えたもの (`detail.sebAttestations.verifiedEventIndexes`)、Config Key は束縛の検査をすべて通ったパッケージのもの (`detail.examBinding.seb`)。信頼しない環境の鍵の記録は数えない (#987)。
 
@@ -1553,6 +1564,7 @@ typing-proof@2 の検証器 (#914・#1141) は、構造を確かめた proof を
 - **版が証拠に束縛されていない**: `version` は `typingProofHash` の入力ではない。受理する版の間で名乗り替えても検出できない (§8.1)。legacy 1.2.0 の結果には常に limitation `legacy-spec-version-unbound` を付ける。新仕様の安全性 (版の束縛) を旧ファイルへ後付けしない。typing-proof@2 の結果には付けない (識別子はタグで root と最終 hash に束縛される)
 - `mode`・`language` の申告は証拠に束縛されていない (§8.1)。`declarations` は常に `not-applicable`
 - 出題者鍵の有効期間は、出題者の自己申告の `releaseTime` で判定する (§6.4 手順 1)。出題者鍵の判定に進んだら limitation `exam-key-anchor-self-declared` を付ける
+- 監督コードなしの試験には limitation `exam-start-not-bound` を付ける (§6.4。typing-proof@2 でも同じ)
 - 評価時刻 (`evaluationTime`) は判定に使わない。鍵の有効期間・失効は証拠側の時刻 (署名 cp の `serverTimestamp`・token の `issuedAt`・パッケージの `releaseTime`) で判定する (§8.4)。評価時刻は結果の `evaluation.time` に写して残すだけ
 
 #### 6.5.3. 結果の各軸
@@ -1684,11 +1696,11 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
 | **sessionId 流用** で別人の checkpoint chain 末尾に自分の envelope を append | Layer 6 (`firstSeenAt` 不一致 → KV 由来の (sessionId, tabId) 単位の不変値で防御) |
 | 全 envelope を proof 完成後にバッチで署名取得 (post-hoc) | Layer 6 (イベント時刻の進みがサーバ時刻の進みを max(60s, 1%) より超える → warning フラグ。#320) |
 | Workers サーバを将来停止させた後に proof 改ざん | Layer 6 (公開鍵 registry が git 永続管理、envelope 同梱で完全オフライン検証可能) |
-| **(試験)** T0 前に問題を読んで事前 solve | 封印 (Argon2id + 監督コード)。T0 まで復号不可 (消費期限つき; 配布窓は数分) |
+| **(試験)** T0 前に問題を読んで事前 solve | 封印 (Argon2id + 監督コード)。T0 まで復号不可 (消費期限つき; 配布窓は数分)。監督コードなしの試験 (§4.7) では封印は守りにならず、試験が始まるまで見えない場所に置くことで防ぐ |
 | **(試験)** 配布と異なる別問題の解答にすり替え | §6.4 (packageHash 不一致 / 復号後 problemContentHash 不一致) |
 | **(試験)** 改造クライアントで封印 starter と別の完成コードを `templateInjection` に入れる | §6.4 手順 5b (注入内容 ≠ 封印 starter → `starter.status='mismatch'`。#718) |
 | **(試験)** 許可されない言語 (例: Python) に切り替えて解答・提出する | editor は言語の選択・変更・復元後の実行開始で止める。提出物は §6.4 手順 5c (`proof.language` ∉ 許可集合 → `language.status='not-allowed'`。#727)。`proof.language` は提出時の申告なので、途中で別言語を実行した履歴までは言えない。legacy 1.2.0 では `language` はハッシュにも署名にも入らないので、export 後に許可された値へ書き換えた proof もこの照合は通す。**typing-proof@2** では言語の決定と変更が `languageSet` でチェーンに入り、言語の履歴の全体を許可集合と照合する。申告の `language` の書き換えは `language-mismatch` で、途中で許可外の言語に切り替えて戻した履歴は `exam-language-not-allowed` で落ちる (#731) |
-| **(試験)** T0 より前に開始したのに後に見せかける | §6.4 (root に `startToken` が焼かれる。T0 前は監督コードを知り得ないため root を作れない) |
+| **(試験)** T0 より前に開始したのに後に見せかける | §6.4 (root に `startToken` が焼かれる。T0 前は監督コードを知り得ないため root を作れない)。監督コードなしの試験では検出できない。`exam-t0` を出さず、配った側の記録で確かめるように案内する |
 | **(試験)** 過去回 / 他人の試験 proof を流用 | Layer 1 (fingerprint/nonce 不一致) + §6.4 (packageHash 不一致) |
 | **(試験)** 出題者を詐称した偽問題パッケージ | §6.4 (`examAuthorityKeys` での署名検証に失敗) |
 
@@ -1727,7 +1739,7 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
 - **流用検出**: 別の fingerprint / sessionId / initialEventChainHash 由来のデータ流用は決定的に検出される
 - **時刻アンカリング (signed checkpoints 利用時)**: 各 envelope の `serverTimestamp` は「サーバが署名要求を受け取った時刻」を証明する → proof は最古の `serverTimestamp` 以降に存在していたことが証明される
 - **長期検証可能性**: 公開鍵 registry が git で永続管理され verify-cli にバンドルされる → Cloudflare Workers が停止しても永続的に検証可能。**信頼アンカーは常に registry**。envelope 同梱の公開鍵は registry 一致の cross-check 用であって信頼の源ではない (未登録 keyId は埋め込み鍵があっても拒否)
-- **(試験モード) 問題・T0 束縛**: `proof.exam` のある proof は、答案チェーンの root が「配布された問題 (`packageHash`) + 監督コード (`startToken`)」に焼かれている。出題者署名が破られない限り、別問題すり替え・T0 前開始・偽問題は §6.4 で決定的に検出される (root 束縛は package 無しでも検証可能)
+- **(試験モード) 問題・T0 束縛**: `proof.exam` のある proof は、答案チェーンの root が「配布された問題 (`packageHash`) + 監督コード (`startToken`)」に焼かれている。出題者署名が破られない限り、別問題すり替え・T0 前開始・偽問題は §6.4 で決定的に検出される (root 束縛は package 無しでも検証可能)。監督コードなしの試験 (§4.7) では、T0 前開始だけは対象外 (limitation `exam-start-not-bound`)
 
 ### 8.2. 弱い保証 (Probabilistic / Heuristic)
 
@@ -1877,9 +1889,10 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | **(授業) 授業モード / `.tcclass`** | URL パス `/class` で入る封印なしモード (ADR-0014)。平文問題ファイル `.tcclass` (`{schema:'tcclass/1', classId, allowed, policy?, bundle}`、暗号・署名なし。`policy` は教員が決める方針 = #645。教材があれば `tcclass/2`、入力の補助を切る指定があれば `tcclass/3` = §4.8.1・§4.8.2) を読み込み問題表示 + N タブ展開。tier ① 自己申告 (root 束縛なし)。fullscreen は受動記録 (要求バナーなし) |
 | **(試験) 封印問題パッケージ / `.tcexam`** | 出題者が Argon2id + AES-256-GCM で封印し ECDSA-P256 署名した問題ファイル。Moodle で事前配布 |
 | **(試験) 監督コード / `startToken`** | T0 に監督が解禁する 8 文字 Crockford Base32 (40bit)。封印を解錠しチェーン根に焼かれる |
+| **(試験) 監督コードなしの試験** | 公開の固定値を監督コードにして封印した試験 (§4.7、ADR-1624)。受け取った人は誰でも開ける。答案は T0 以降に始めたことを示さない |
 | **(試験) packageHash** | manifest の canonical core (− `{signature, publicKeyJwk}`) の SHA-256。root と `proof.exam` に束縛 |
 | **(試験) 出題者鍵 / `examAuthorityKeys`** | 問題パッケージ署名鍵のレジストリ。cp 署名鍵 (`checkpointKeys`) と別系統・同型 |
-| **(試験) genesis** | 試験モードでチェーン根を確定する瞬間 = 監督コード入力 = T0 |
+| **(試験) genesis** | 試験モードでチェーン根を確定する瞬間 = 監督コード入力 = T0。監督コードなしの試験では「開始」を押した瞬間 |
 
 ### 定数一覧
 
@@ -1922,6 +1935,8 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | `EXAM_ROOT_BINDING_V2` | 'v2' | `version.ts` (N問バンドル, root に problemContentHash を連結, ADR-0012)。現行 editor は新規 exam を v2 で焼く |
 | Argon2id params (試験) | memKiB=65536 / iterations=3 / parallelism=1 | `make-exam-package.mjs` 既定 (manifest に保持し出題者が調整可) |
 | 監督コード | 8 文字 Crockford Base32 (`I L O U` 除外, 40 bit) | ADR-0006 |
+| `NO_PROCTOR_CODE_START_TOKEN` | `N0C0DE` | shared の `exam/examWithoutProctorCode.ts` (監督コードなしの試験の `startToken`。変えると、前の試験と答案が監督コードありに見える。§4.7。#1624) |
+| `NO_PROCTOR_CODE_KDF_PARAMS` | memKiB=256 / iterations=1 / parallelism=1 | 〃 (値域の下限。§4.11) |
 
 注: `CheckpointManager.CHECKPOINT_INTERVAL` は `DEFAULT_MAX_EVENTS_PER_CHECKPOINT` の値を持つ deprecated エイリアスとして維持される。
 

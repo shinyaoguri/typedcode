@@ -150,6 +150,12 @@
 - **画像の持ち主はタブの `screenshots` だけ (#1284)**: 重ね表示 (`ScreenshotOverlay`) とライトボックス (`ScreenshotLightbox`) は、渡された `VerifyScreenshot` の画像を出す。画像の ID (`ss-<manifest の index>`) は提出物をまたいで重なるので、画面全体の表を ID で引かない (前に開いた提出物のタブに、最後に開いた提出物の画像が出る)。表示用の URL は `services/screenshotImageUrl.ts` が画像ごとに 1 つ作り、`VerifyTabManager` が、その画像を参照するタブが無くなったとき (タブを外した・フォルダの読み直しで一覧が差し替わった) に解放する。表示中のタブか画像の一覧が替わったら、`TabController` が重ね表示とライトボックスを閉じる。`ui/__tests__/screenshotsPerTab.test.ts` と E2E `verify-web-screenshots.spec.ts` が固定する
 - **拡大表示と About は `attachDialogA11y` を通す (#1340)**: role・名前・フォーカスの移動と閉じ込めと復帰・Escape は app-ui の部品が担う。拡大表示は統合グラフの点から開くので、戻り先の canvas に `tabindex="-1"` を付けてある (外すとフォーカスが body に落ちる)。拡大表示の CSS は、開くときの `visibility` を transition に入れない (見えないままの要素にはフォーカスを移せない)
 
+## 監督コードなしの試験の行 (#1624 / ADR-1624)
+
+- 試験束縛カードの `#exam-proctor-code-row`。仕様の結果の limitation `exam-start-not-bound` だけで決め、`startToken` を画面で読み直さない (三層保証の時刻アンカーを `exam-t0` にしないのも同じ値)。CLI との一致は `services/__tests__/specWebCliParity.test.ts` が固定する
+- **表示だけ**: 束縛の合否・タブの status・`TrustCalculator`・`valid` には効かせない。監督コードのある試験では行を隠す
+- 文は「いつ始めたかは、この記録からは分からない」と、配った側の記録で確かめることまでにとどめる。不審な点としては扱わない (出題者が選んだ形)
+
 ## SEB の記録の行 (#1053 / ADR-0064)
 
 - 試験束縛カードの `#exam-seb-row`。値は shared の `summarizeSebEvidence` (verify-cli の `--require-seb` と同じ照合) を `services/proofVerification.ts` が `sebEvidence` に載せたもの。CLI との一致は `services/__tests__/specWebCliParity.test.ts` が固定する

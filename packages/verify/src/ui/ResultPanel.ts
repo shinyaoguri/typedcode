@@ -149,6 +149,8 @@ export interface ResultData {
     variant: string | null;
     /** proof 自己完結の exam root 束縛 (package 不要) */
     rootValid: boolean;
+    /** 監督コードなしの試験か (#1624)。package が無くても分かる */
+    withoutProctorCode: boolean;
     /** 問題パッケージ (.tcexam) が読み込まれたか */
     packageProvided: boolean;
     /** package 提供時のみ。署名→packageHash→root→内容ハッシュ→time-box */
@@ -258,6 +260,8 @@ export class ResultPanel implements ChartPanelView {
   private examBadge: HTMLElement;
   private examProblem: HTMLElement;
   private examRoot: HTMLElement;
+  private examProctorCodeRow: HTMLElement;
+  private examProctorCode: HTMLElement;
   private examSignatureRow: HTMLElement;
   private examSignature: HTMLElement;
   private examPackageHashRow: HTMLElement;
@@ -421,6 +425,8 @@ export class ResultPanel implements ChartPanelView {
     this.examBadge = document.getElementById('exam-badge')!;
     this.examProblem = document.getElementById('exam-problem')!;
     this.examRoot = document.getElementById('exam-root')!;
+    this.examProctorCodeRow = document.getElementById('exam-proctor-code-row')!;
+    this.examProctorCode = document.getElementById('exam-proctor-code')!;
     this.examSignatureRow = document.getElementById('exam-signature-row')!;
     this.examSignature = document.getElementById('exam-signature')!;
     this.examPackageHashRow = document.getElementById('exam-packagehash-row')!;
@@ -1130,6 +1136,21 @@ export class ResultPanel implements ChartPanelView {
     this.examSeb.className = `result-row-value${seb.code === 'seb-match' ? '' : ' text-warning'}`;
   }
 
+  /**
+   * 監督コードなしの試験の行 (#1624)。監督コードのある試験では行ごと隠し、`data-proctor-code` も外す (前の proof の値を残さない)。
+   * 開始の合図の証拠が無いだけで合否ではないので、緑にも赤にもしない。
+   */
+  private renderExamProctorCodeRow(withoutProctorCode: boolean): void {
+    if (!withoutProctorCode) {
+      this.examProctorCodeRow.style.display = 'none';
+      this.examProctorCodeRow.removeAttribute('data-proctor-code');
+      return;
+    }
+    this.examProctorCodeRow.style.display = 'flex';
+    this.examProctorCodeRow.dataset.proctorCode = 'none';
+    this.examProctorCode.textContent = t('result.examNoProctorCode');
+  }
+
   private setExamPassFail(el: HTMLElement, ok: boolean): void {
     el.textContent = ok ? t('result.examPass') : t('result.examFail');
     el.className = `result-row-value ${ok ? 'text-success' : 'text-danger'}`;
@@ -1142,10 +1163,11 @@ export class ResultPanel implements ChartPanelView {
    * - 問題パッケージ未提供なら「読み込む」を促し、署名/内容行は隠す。
    * - パッケージ提供時は署名/packageHash/内容/time-box を表示。
    *
-   * data-* を持つ行 (SEB・入力条件・starter・許可言語) は分岐の前に描き、照合していない・試験束縛の無い proof でも
+   * data-* を持つ行 (監督コード・SEB・入力条件・starter・許可言語) は分岐の前に描き、照合していない・試験束縛の無い proof でも
    * 前の proof の属性を残さない (状態契約「判定を表示していない間は付けない」。#1268)。
    */
   private renderExamBindingCard(eb?: ResultData['examBinding']): void {
+    this.renderExamProctorCodeRow(eb?.withoutProctorCode === true);
     this.renderExamSebRow(eb?.seb);
     renderInputConditions(this.examInputConditions, eb?.inputConditions);
     this.renderExamStarterRow(eb?.binding?.starter);

@@ -812,6 +812,8 @@ export interface TranslationKeys {
     gate: {
       title: string;
       description: string;
+      /** 監督コードなしの試験 (#1624) を読み込んだとき */
+      descriptionWithoutCode: string;
       /** `/exam` の入口でファイルだけを選ぶ段 (#889) */
       fileStepTitle: string;
       fileStepDescription: string;

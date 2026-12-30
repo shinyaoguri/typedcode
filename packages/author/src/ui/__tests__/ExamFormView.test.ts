@@ -164,6 +164,28 @@ describe('exam settings fields', () => {
   });
 });
 
+describe('exam settings proctor code (#1624)', () => {
+  const offered = () => field('proctor-code').closest('[hidden]') === null;
+
+  it('uses a code by default, and leaving it out writes the definition and says where to put the exam', async () => {
+    const { definition } = await mount();
+    const before = [field('proctor-code').value, notes()];
+    choose('proctor-code', 'none');
+    expect([before, definition().proctorCode, notes()]).toEqual([['required', []], false, ['no-proctor-code']]);
+    choose('proctor-code', 'required');
+    expect([definition().proctorCode, notes()]).toEqual([undefined, []]);
+  });
+
+  it('is not offered for a class or for the legacy format, which cannot leave the code out', async () => {
+    await mount(text('class', 'proctorCode: false\n'));
+    const offeredForClass = offered();
+    document.body.replaceChildren();
+    localStorage.setItem(DEV_PROOF_SPEC_STORAGE_KEY, 'legacy');
+    await mount(text('exam', 'proctorCode: false\n'));
+    expect([offeredForClass, offered(), notes()]).toEqual([false, false, []]);
+  });
+});
+
 describe('exam settings notes', () => {
   it.each([
     ['', []],

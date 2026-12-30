@@ -241,6 +241,29 @@ describe('exporting', () => {
     ]);
   });
 
+  it('asks for no proctor code and says where to put the exam while an exam without one is chosen (#1624)', async () => {
+    await setup({ [EXAM]: `${FILES[EXAM]}proctorCode: false\n`, 'b.exam.yaml': FILES[EXAM]! });
+    const shown = ['b.exam.yaml', EXAM].map((path) => {
+      row(path).click();
+      return [!q('#author-token').closest('[hidden]'), !q('[data-note="no-proctor-code"]').closest('[hidden]')];
+    });
+    expect(shown).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+  });
+
+  it('refuses the public value of exams without a proctor code, however it is typed (#1624)', async () => {
+    await setup();
+    row(EXAM).click();
+    q<HTMLInputElement>('#author-keyid').value = 'exam-test';
+    q<HTMLTextAreaElement>('#author-jwk').value = '{}';
+    q<HTMLInputElement>('#author-token').value = ' n0c-0de ';
+    press();
+    await vi.waitFor(() => expect(errorReason()).toBe('reserved-code'));
+    expect([document.activeElement?.id, downloads]).toEqual(['author-token', []]);
+  });
+
   it('forgets the error of the last press when another exam is chosen', async () => {
     await setup();
     row(EXAM).click();

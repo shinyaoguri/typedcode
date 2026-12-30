@@ -47,7 +47,8 @@ export type IntegrityLevel = 'proven' | 'partial' | 'failed' | 'not-evaluated';
  * - unanchored: サーバ由来の時刻証拠なし (完全オフライン捏造の余地)
  * - exam-t0:    試験 proof。T0 束縛 (封印 + 監督コード) が時刻の regime を担う (ADR-0006)。
  *               **束縛が実際に検証済み (package 提供 + verifyExamBinding 合格) のときのみ** —
- *               自己申告の exam ブロックだけでは名乗れない (#131、ADR-0020)
+ *               自己申告の exam ブロックだけでは名乗れない (#131、ADR-0020)。監督コードなしの試験 (#1624) は
+ *               束縛が通っても名乗れず、上の 3 つのどれかになる
  */
 export type TemporalLevel = 'anchored' | 'partial' | 'unanchored' | 'exam-t0';
 
@@ -92,6 +93,13 @@ export interface AssuranceInput {
     packageProvided: boolean;
     /** package 提供時のみ意味を持つ。 */
     bindingValid?: boolean;
+    /**
+     * 監督コードなしの試験か (limitation `exam-start-not-bound`。#1624 / ADR-1624)。true なら `startToken` は公開の固定値で、
+     * 開始の合図の後に始めたことを示さない。
+     *
+     * **optional にしないこと**: 渡し忘れが「開始の証拠が無いのに exam-t0」= overclaim に倒れる (`poswSkipped` と同じ理由、#214)。
+     */
+    withoutProctorCode: boolean;
   };
   /** root がサーバアンカーされているか (ADR-0017)。 */
   rootAnchored: boolean;
@@ -177,8 +185,13 @@ function deriveTemporal(input: AssuranceInput): TemporalLevel {
   // ただし exam-t0 を名乗れるのは束縛が**実際に検証済み**のときだけ (#131)。exam ブロックは
   // 自己申告で root が自己整合するため、存在だけで昇格させると捏造 proof が時刻 regime を
   // 詐称できる (ADR-0020「自己申告を判定に昇格させない」)。未検証 (package 未提供含む) は
-  // 通常のサーバ時刻証拠の導出に落とす。
-  if (input.exam?.present && input.exam.packageProvided && input.exam.bindingValid === true) {
+  // 通常のサーバ時刻証拠の導出に落とす。監督コードなしの試験 (#1624) も、コードを知った時刻が証拠にならないので落とす。
+  if (
+    input.exam?.present &&
+    input.exam.packageProvided &&
+    input.exam.bindingValid === true &&
+    !input.exam.withoutProctorCode
+  ) {
     return 'exam-t0';
   }
 

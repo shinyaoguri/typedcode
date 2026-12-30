@@ -38,6 +38,15 @@ export {
 export type { ExamPackageBuildInputV2, ExamPackageFileV2, ExamPackageParseResultV2 } from './examPackageV2.js';
 export type { ExamPackageDecryptResult } from './examPackageFile.js';
 
+// 監督コードなしの試験 (#1624 / ADR-1624)。公開の固定値で封印した exam-package@2
+export {
+  NO_PROCTOR_CODE_START_TOKEN,
+  NO_PROCTOR_CODE_KDF_PARAMS,
+  hasNoProctorCodeKdfParams,
+  isExamWithoutProctorCode,
+  isNoProctorCodeStartToken,
+} from './examWithoutProctorCode.js';
+
 // 試験を開くリンク (#1603 / ADR-1603)。封印されたままのファイルを URL の `#` の後ろに入れる
 export { decodeExamLinkHash, encodeExamLinkHash, isExamLinkHash, MAX_EXAM_LINK_LENGTH } from './examLink.js';
 

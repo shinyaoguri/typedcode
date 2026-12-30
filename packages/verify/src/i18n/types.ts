@@ -231,6 +231,8 @@ export interface VerifyTranslationKeys {
     examProblem: string;
     examSelfReported: string;
     examRootBinding: string;
+    examProctorCode: string;
+    examNoProctorCode: string;
     examSignature: string;
     examPackageHash: string;
     examContentHash: string;

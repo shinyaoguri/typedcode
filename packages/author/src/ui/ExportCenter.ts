@@ -7,8 +7,9 @@
  * - 試験定義は、エディタで開いたものを選ぶ。選んだものが無ければ最初のもの
  */
 
+import { canonicalizeStartToken, isNoProctorCodeStartToken } from '@typedcode/shared';
 import { CAN_SET_INPUT_CONDITIONS, type ExamPackageFormat, resolvePackageFormat } from '../config/packageSpec.js';
-import { createDistribution, exportConditions } from '../distribution.js';
+import { createDistribution, exportConditions, omitsProctorCode } from '../distribution.js';
 import { createExamLinks } from '../examLinks.js';
 import { t } from '../i18n/index.js';
 import type { Finding } from '../verification/problemFindings.js';
@@ -162,6 +163,12 @@ export class ExportCenter {
     if (secrets === null) {
       view.showError('no-key', t('author.export.errorNoKey'));
       view.secrets.focusMissing();
+      return;
+    }
+    const usesCode = secrets && !omitsProctorCode(result.exam, format);
+    if (usesCode && isNoProctorCodeStartToken(canonicalizeStartToken(secrets.proctorToken))) {
+      view.showError('reserved-code', t('author.export.errorReservedCode'));
+      view.secrets.focusToken();
       return;
     }
     const distribution = await createDistribution(result.exam, result.problems, {

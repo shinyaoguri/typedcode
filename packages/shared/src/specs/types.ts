@@ -280,7 +280,9 @@ export type SpecLimitationCode =
   /** exam の proof だが問題パッケージを渡されず、問題束縛を確かめていない */
   | 'problem-package-not-provided'
   /** 出題者鍵の有効期間を出題者の自己申告 (`releaseTime`) で判定している (system-spec §6.4 手順 1) */
-  | 'exam-key-anchor-self-declared';
+  | 'exam-key-anchor-self-declared'
+  /** 監督コードなしの試験 (`startToken` が公開の固定値) なので、開始の合図の後に始めたことを示さない (#1624 / ADR-1624) */
+  | 'exam-start-not-bound';
 
 /** `seb-attestation` は typing-proof@2 の SEB の記録の鍵 (registry は署名 cp と同じ。#1141) */
 export type SpecKeyRole = 'checkpoint' | 'session-token' | 'exam-authority' | 'seb-attestation';

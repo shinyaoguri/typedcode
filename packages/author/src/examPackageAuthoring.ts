@@ -26,6 +26,9 @@ import {
   encodeExamBundle,
   EXAM_BUNDLE_SCHEMA,
   DEFAULT_EXAM_KDF_PARAMS,
+  NO_PROCTOR_CODE_KDF_PARAMS,
+  NO_PROCTOR_CODE_START_TOKEN,
+  isNoProctorCodeStartToken,
   EXAM_PACKAGE_FORMAT_VERSION,
   type ExamKdf,
   type ExamKdfParams,
@@ -58,6 +61,21 @@ export function generateProctorToken(length: number = DEFAULT_PROCTOR_TOKEN_LENG
     out += CROCKFORD[bytes[i]! % 32];
   }
   return out;
+}
+
+/**
+ * 入力された監督コードを正準形にする。
+ * @throws 空のとき、監督コードなしの試験の固定値 (#1624) のとき (誰でも開けるのに、監督コードで守った試験に見える)
+ */
+function canonicalProctorToken(input: string): string {
+  const token = canonicalizeStartToken(input);
+  if (token.length === 0) {
+    throw new Error('proctorToken must contain at least one Crockford Base32 character');
+  }
+  if (isNoProctorCodeStartToken(token)) {
+    throw new Error('proctorToken is reserved for exams without a proctor code');
+  }
+  return token;
 }
 
 /**
@@ -171,10 +189,7 @@ export async function createExamPackage(
     throw new Error('releaseTime must be strictly before deadline');
   }
 
-  const proctorToken = canonicalizeStartToken(params.proctorToken);
-  if (proctorToken.length === 0) {
-    throw new Error('proctorToken must contain at least one Crockford Base32 character');
-  }
+  const proctorToken = canonicalProctorToken(params.proctorToken);
 
   // salt は毎回ランダム 16 byte (KDF 出力をパッケージ間で非相関にする)。
   const salt = new Uint8Array(16);
@@ -246,7 +261,9 @@ export interface CreateExamBundleParams {
   languages: string[];
   releaseTime: string;
   deadline: string;
-  proctorToken: string;
+  /** 監督コード。null は監督コードなしの試験 (`exam-package@2` だけ。#1624 / ADR-1624) */
+  proctorToken: string | null;
+  /** 監督コードなしの試験では効かない (値域の下限に固定する) */
   kdfParams?: ExamKdfParams;
   /** 同じ examId で配布物を分けるときの名前 (新仕様だけ。#1321)。省略は null (分けない) */
   variant?: string | null;
@@ -267,6 +284,7 @@ export async function createExamBundlePackage(
   params: CreateExamBundleParams,
   signer: ExamPackageSigner
 ): Promise<CreatedExamPackage> {
+  if (params.proctorToken === null) throw new Error('A legacy exam package requires a proctor code');
   const problems = cleanBundleProblems(params.problems);
   const bundle: ExamBundle = { schema: EXAM_BUNDLE_SCHEMA, problems };
   return createExamPackage(
@@ -290,7 +308,7 @@ interface CreatedSignedPackage<File> {
   manifest: File;
   /** SHA-256(canonical core)。proof の root anchor (`anchor.packageHash`) と突合する確認値。 */
   packageHash: string;
-  /** KDF/復号に実際に使われた正準形の監督コード */
+  /** KDF/復号に実際に使われた正準形の監督コード。監督コードなしの試験では公開の固定値 */
   proctorToken: string;
 }
 
@@ -315,10 +333,11 @@ function prepareBundleSeal(params: CreateExamBundleParams): {
   if (!Number.isFinite(releaseMs)) throw new Error('releaseTime is not a valid ISO date');
   if (!Number.isFinite(deadlineMs)) throw new Error('deadline is not a valid ISO date');
   if (releaseMs >= deadlineMs) throw new Error('releaseTime must be strictly before deadline');
-  const proctorToken = canonicalizeStartToken(params.proctorToken);
-  if (proctorToken.length === 0) {
-    throw new Error('proctorToken must contain at least one Crockford Base32 character');
-  }
+  // 監督コードなしの試験 (#1624): 公開の固定値を強い params で守っても、受験者の端末で開くのが遅くなるだけ
+  const [proctorToken, kdfParams] =
+    params.proctorToken === null
+      ? [NO_PROCTOR_CODE_START_TOKEN, NO_PROCTOR_CODE_KDF_PARAMS]
+      : [canonicalProctorToken(params.proctorToken), params.kdfParams ?? DEFAULT_EXAM_KDF_PARAMS];
 
   const salt = new Uint8Array(16);
   crypto.getRandomValues(salt);
@@ -327,7 +346,7 @@ function prepareBundleSeal(params: CreateExamBundleParams): {
       examId: params.examId,
       problemId: 'bundle',
       variant: params.variant ?? null,
-      kdf: { salt: arrayBufferToHex(salt), params: { ...(params.kdfParams ?? DEFAULT_EXAM_KDF_PARAMS) } },
+      kdf: { salt: arrayBufferToHex(salt), params: { ...kdfParams } },
       releaseTime: params.releaseTime,
       deadline: params.deadline,
       allowed: { languages },

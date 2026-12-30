@@ -125,7 +125,12 @@ describe('buildResultData — the SEB records (#1053)', () => {
     const state = tabState('exam');
     const seb = { status: 'not-applicable' as const, code: 'seb-not-specified' as const };
     Object.assign(state.proofData!, { exam: { examId: 'exam-1', problemId: 'p1', variant: null } });
-    state.verificationResult!.exam = { present: true, rootValid: true, packageProvided: true };
+    state.verificationResult!.exam = {
+      present: true,
+      rootValid: true,
+      packageProvided: true,
+      withoutProctorCode: false,
+    };
     state.verificationResult!.sebEvidence = seb;
     expect(buildResultData(state)?.examBinding?.seb).toBe(seb);
   });
@@ -134,7 +139,12 @@ describe('buildResultData — the SEB records (#1053)', () => {
     const state = tabState('exam');
     const inputConditions = { status: 'not-applicable' as const, code: 'input-binding-not-verified' as const };
     Object.assign(state.proofData!, { exam: { examId: 'exam-1', problemId: 'p1', variant: null } });
-    state.verificationResult!.exam = { present: true, rootValid: true, packageProvided: true };
+    state.verificationResult!.exam = {
+      present: true,
+      rootValid: true,
+      packageProvided: true,
+      withoutProctorCode: false,
+    };
     state.verificationResult!.inputConditions = inputConditions;
     expect(buildResultData(state)?.examBinding?.inputConditions).toBe(inputConditions);
   });

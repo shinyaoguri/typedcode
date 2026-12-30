@@ -276,7 +276,7 @@ describe('TrustCalculator.calculate — level determination', () => {
     const r = calc({
       ...healthyResult(),
       rootAnchored: false,
-      exam: { present: true, packageProvided: true, binding: { valid: true } },
+      exam: { present: true, packageProvided: true, withoutProctorCode: false, binding: { valid: true } },
     } as unknown as VerificationResultData);
     expect(r.issues.filter((i) => i.component === 'anchoring')).toHaveLength(0);
   });
@@ -295,7 +295,7 @@ describe('TrustCalculator.calculate — level determination', () => {
   it('fails when a provided exam package fails binding verification', () => {
     const r = calc({
       ...healthyResult(),
-      exam: { present: true, packageProvided: true, binding: { valid: false } },
+      exam: { present: true, packageProvided: true, withoutProctorCode: false, binding: { valid: false } },
     } as unknown as VerificationResultData);
     expect(r.level).toBe('failed');
     expect(r.issues.some((i) => i.component === 'exam' && i.severity === 'error')).toBe(true);
@@ -304,7 +304,7 @@ describe('TrustCalculator.calculate — level determination', () => {
   it('notes (never verified) for an exam proof without the package', () => {
     const r = calc({
       ...healthyResult(),
-      exam: { present: true, packageProvided: false },
+      exam: { present: true, packageProvided: false, withoutProctorCode: false },
     } as unknown as VerificationResultData);
     expect(r.level).toBe('noted');
     expect(r.issues.some((i) => i.component === 'exam' && i.severity === 'note')).toBe(true);
@@ -315,7 +315,13 @@ describe('TrustCalculator.calculate — level determination', () => {
     // (issue ゼロのまま level だけ落ちると、採点者は理由を辿れない)。
     const r = calc({
       ...healthyResult(),
-      exam: { present: false, rootValid: false, packageProvided: true, binding: { valid: false } },
+      exam: {
+        present: false,
+        rootValid: false,
+        packageProvided: true,
+        withoutProctorCode: false,
+        binding: { valid: false },
+      },
     } as unknown as VerificationResultData);
     expect(r.level).toBe('failed');
     expect(r.issues.some((i) => i.component === 'exam' && i.severity === 'error')).toBe(true);

@@ -179,12 +179,14 @@ export interface VerificationResultData {
    * - rootValid: proof 自己完結の exam root 束縛 (rootValid と同値・package 不要)。present=false では常に false
    * - packageProvided: `.tcexam` が渡されたか
    * - binding: package 提供時のみ。署名→packageHash→root→内容ハッシュ→time-box
+   * - withoutProctorCode: 監督コードなしの試験か (#1624。package が無くても分かる)。時刻アンカーを `exam-t0` にしない
    */
   exam?: {
     present: boolean;
     rootValid: boolean;
     packageProvided: boolean;
     binding?: ExamBindingVerificationResult;
+    withoutProctorCode: boolean;
   };
   /**
    * 検証に使った仕様 (shared の `identifyProofSpec`。#934)。新仕様 (typing-proof@N) のときだけ載せる

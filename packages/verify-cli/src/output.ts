@@ -788,7 +788,19 @@ function formatExamSection(exam: CLIExamResult): string[] {
   const selfReported = exam.identifiersVerified ? '' : `  ${c('yellow', '(self-reported)')}`;
   lines.push(`Exam:         ${safe(exam.examId)} / ${safe(exam.problemId)}${variant}${selfReported}`);
   // root 束縛は proof 自己完結 (package 不要)。
-  lines.push(`Root binding: ${passFail(exam.rootBindingValid)}  ${c('dim', '(answer bound to package + T0)')}`);
+  // 監督コードなしの試験 (#1624) の root は、開始の合図 (T0) の証拠にならない。
+  lines.push(
+    `Root binding: ${passFail(exam.rootBindingValid)}  ${c('dim', exam.withoutProctorCode ? '(answer bound to package)' : '(answer bound to package + T0)')}`
+  );
+  if (exam.withoutProctorCode) {
+    lines.push(
+      `Proctor code: ${c('yellow', 'none')}  ${c('dim', '(this proof does not show when the exam was started)')}`,
+      c(
+        'dim',
+        '    Check the start time in the records of whoever distributed the exam (such as the Moodle attempt start).'
+      )
+    );
+  }
 
   const b = exam.binding;
   if (!b) {

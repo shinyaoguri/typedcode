@@ -3,7 +3,7 @@
  *
  * エディタを覆う全画面オーバーレイで、受験者に:
  *   ① 封印問題パッケージ (.tcexam) をファイル取込 (ピッカー / ドラッグ&ドロップ)
- *   ② 監督コードを入力
+ *   ② 監督コードを入力 (監督コードなしの試験 (#1624) では、欄を出さない)
  *   ③「開始」
  * を求める。開始時に署名検証 → 復号 (Argon2id + AES-256-GCM) を行い、成功したら
  * `{ manifest, plaintext, examContext }` を resolve する。**genesis = この解錠の瞬間**。
@@ -21,6 +21,7 @@ import {
   verifyExamPackageSignature,
   decryptExamPackage,
   canonicalizeStartToken,
+  NO_PROCTOR_CODE_START_TOKEN,
   computeExamPackageHash,
   escapeHtml,
   type ExamPackageManifest,
@@ -42,6 +43,8 @@ import type { ExamWorkspace } from '../../core/workspace.js';
 import type { PickedExamPackage } from '../../services/PendingExamPackageStore.js';
 import {
   decryptSealedExamPackage,
+  mayOpenWithoutProctorCode,
+  opensWithoutProctorCode,
   sealedExamPackageHash,
   sealedExamPackageInput,
   sealedExamPackageRequiresSeb,
@@ -107,6 +110,12 @@ export interface ExamGatePlace {
 
 /** ゲートの段 (状態契約 `data-step`) */
 type ExamGateStep = 'file' | 'unlock';
+
+/**
+ * 読み込んだ試験に監督コードが要るか (状態契約 `data-proctor-code`。#1624)。`checking` は、監督コードなしの試験かを固定値で
+ * 確かめている間で、要るときと同じに欄を出しておく
+ */
+type ExamGateProctorCode = 'required' | 'checking' | 'none';
 
 /** ファイルを開かなかった理由 (状態契約 `#exam-gate-error[data-reason]`)。`invalid-link` は、試験を開くリンクから読めなかった (#1603) */
 export type ExamFileError = ExamPackageRejection | Exclude<ExamMoveResult, 'moved'> | 'invalid-link';
@@ -189,15 +198,17 @@ export class ExamStartGate {
       const overlay = this.mount('unlock');
       const codeInput = overlay.querySelector<HTMLInputElement>('#exam-gate-code')!;
       const startBtn = overlay.querySelector<HTMLButtonElement>('#exam-gate-start')!;
+      const withoutCode = (): boolean => overlay.dataset.proctorCode === 'none';
       const refreshStartEnabled = (): void => {
-        startBtn.disabled = !this.manifest || codeInput.value.trim().length === 0;
+        const ready = withoutCode() || codeInput.value.trim().length > 0;
+        startBtn.disabled = this.busy || !this.manifest || !ready;
       };
       const environment = new ExamEnvironmentSection(overlay, checkEnvironment);
       const { load, reject, showError, clearError } = this.wireFileIntake(overlay, () => {
         this.showInputConditions(overlay);
         if (this.manifest) environment.start();
         else environment.clear();
-        refreshStartEnabled();
+        void this.checkProctorCode(overlay, refreshStartEnabled);
       });
       if (received && this.place.workspace) {
         const read = readSealedExamPackage(received.file);
@@ -214,7 +225,8 @@ export class ExamStartGate {
       });
 
       startBtn.addEventListener('click', () => {
-        void this.attemptUnlock(codeInput.value, startBtn, showError, clearError, (result) => {
+        const code = withoutCode() ? NO_PROCTOR_CODE_START_TOKEN : codeInput.value;
+        void this.attemptUnlock(code, startBtn, showError, clearError, (result) => {
           this.close();
           resolve(result);
         });
@@ -222,6 +234,43 @@ export class ExamStartGate {
 
       this.trapFocus(overlay, codeInput);
     });
+  }
+
+  /**
+   * 読み込んだファイルに監督コードが要るかを決めて、欄を出し分ける (#1624 / ADR-1624)。固定値で開けるかを確かめる間に別の
+   * ファイルへ替わったか、解錠してゲートを閉じたら、結果を捨てる。確かめられなければ、監督コードを求める
+   */
+  private async checkProctorCode(overlay: HTMLElement, refreshStartEnabled: () => void): Promise<void> {
+    const loaded = this.manifest;
+    const sealed = loaded && loaded.format !== 'legacy' ? loaded.manifest : null;
+    const show = (state: ExamGateProctorCode | null): void => {
+      this.showProctorCode(overlay, state);
+      refreshStartEnabled();
+    };
+    if (!sealed || !mayOpenWithoutProctorCode(sealed)) return show(loaded ? 'required' : null);
+    show('checking');
+    const opens = await opensWithoutProctorCode(sealed).catch(() => false);
+    if (this.manifest !== loaded || this.overlay !== overlay) return;
+    show(opens ? 'none' : 'required');
+    if (opens) overlay.querySelector<HTMLElement>('#exam-gate-start')!.focus();
+  }
+
+  /** 監督コードの欄と説明文を、要るかどうかに合わせる。`null` はファイルを読み込んでいない */
+  private showProctorCode(overlay: HTMLElement, state: ExamGateProctorCode | null): void {
+    const none = state === 'none';
+    const start = overlay.querySelector<HTMLElement>('#exam-gate-start')!;
+    const leavesStart = overlay.dataset.proctorCode === 'none' && !none && document.activeElement === start;
+    if (state) overlay.dataset.proctorCode = state;
+    else delete overlay.dataset.proctorCode;
+    overlay.querySelector<HTMLElement>('#exam-gate-code-field')!.hidden = none;
+    overlay.querySelector<HTMLElement>('#exam-gate-description')!.textContent = t(
+      none ? 'exam.gate.descriptionWithoutCode' : 'exam.gate.description'
+    );
+    // 欄が無いときは、欄の説明だった条件の一覧を「開始」の説明にする
+    if (none) start.setAttribute('aria-describedby', 'exam-gate-description exam-gate-conditions');
+    else start.removeAttribute('aria-describedby');
+    // 「開始」は押せなくなるので、入れる欄へフォーカスを移す
+    if (leavesStart) overlay.querySelector<HTMLElement>('#exam-gate-code')!.focus();
   }
 
   /**
@@ -432,6 +481,8 @@ export class ExamStartGate {
       this.busy = false;
       startBtn.innerHTML = originalLabel;
       startBtn.disabled = false;
+      // 監督コードの欄が無いときは、押せない間に外れたフォーカスを「開始」へ戻す
+      if (this.overlay?.dataset.proctorCode === 'none') startBtn.focus();
     }
   }
 
@@ -453,7 +504,7 @@ export class ExamStartGate {
           <h2 id="exam-gate-title">${escapeHtml(t(isFileStep ? 'exam.gate.fileStepTitle' : 'exam.gate.title'))}</h2>
         </div>
         <div class="modal-body">
-        <p class="exam-gate-desc">${escapeHtml(t(isFileStep ? 'exam.gate.fileStepDescription' : 'exam.gate.description'))}</p>
+        <p class="exam-gate-desc" id="exam-gate-description">${escapeHtml(t(isFileStep ? 'exam.gate.fileStepDescription' : 'exam.gate.description'))}</p>
 
         <div class="exam-gate-field">
           <label id="exam-gate-package-label">${escapeHtml(t('exam.gate.packageLabel'))}</label>
@@ -479,7 +530,7 @@ export class ExamStartGate {
         <ul class="input-conditions" id="exam-gate-conditions" hidden></ul>
         ${EXAM_ENVIRONMENT_SECTION_HTML}
 
-        <div class="exam-gate-field">
+        <div class="exam-gate-field" id="exam-gate-code-field">
           <label for="exam-gate-code">${escapeHtml(t('exam.gate.codeLabel'))}</label>
           <input type="text" id="exam-gate-code" class="text-input text-input-mono exam-gate-code-input"
                  autocomplete="off" autocapitalize="characters" spellcheck="false"

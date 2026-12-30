@@ -107,6 +107,8 @@ export interface ExamDefinition {
   variant?: string;
   /** Safe Exam Browser の設定ファイル (`.seb`) への参照 (ADR-1605)。指定していなければ持たない。試験でだけ効く */
   seb?: string;
+  /** 監督コードを省くときだけ `false` を持つ (ADR-1624)。試験でだけ効く */
+  proctorCode?: false;
 }
 
 /** 型の期待 (`invalid-type` の `expected`)。 */
@@ -220,6 +222,7 @@ export function parseExamDefinition(text: string): ParseResult<ExamDefinition> {
   const classPolicy = fields.optionalEnum('classPolicy', CLASS_POLICIES);
   const variant = fields.optionalString('variant', false);
   const seb = fields.optionalString('seb', true);
+  const proctorCode = fields.optionalBoolean('proctorCode') === false ? false : undefined;
   if (fields.issues.length > 0) return { ok: false, issues: fields.issues };
   return {
     ok: true,
@@ -232,6 +235,7 @@ export function parseExamDefinition(text: string): ParseResult<ExamDefinition> {
       classPolicy,
       variant,
       seb,
+      proctorCode,
     }),
   };
 }
@@ -253,9 +257,9 @@ function readInput(fields: FieldReader): InputConditionChoice | undefined {
   };
 }
 
-/** 任意のキーのうち、何も指定していないもの (空の `input`・空の `variant`) を持たない形にする。キーの順もそろえる */
+/** 任意のキーのうち、何も指定していないもの (空の `input`・空の `variant`・`proctorCode: true`) を持たない形にする。キーの順もそろえる */
 function examValue(definition: ExamDefinition): ExamDefinition {
-  const { examId, kind, languages, problems, input, classPolicy, variant, seb } = definition;
+  const { examId, kind, languages, problems, input, classPolicy, variant, seb, proctorCode } = definition;
   return {
     examId,
     kind,
@@ -279,6 +283,7 @@ function examValue(definition: ExamDefinition): ExamDefinition {
     ...(classPolicy ? { classPolicy } : {}),
     ...(variant ? { variant } : {}),
     ...(seb ? { seb } : {}),
+    ...(proctorCode === false ? { proctorCode } : {}),
   };
 }
 
@@ -324,7 +329,7 @@ export function createExamDefinitionText(definition: ExamDefinition): SerializeR
 
 /** 問題定義の差分。値が `undefined` のキーは消す (`hints` / `solutions` / `materials` は空配列でも消す)。 */
 export type ProblemDefinitionPatch = Partial<ProblemDefinition>;
-/** 試験定義の差分。値が `undefined` の任意のキー (`input`・`classPolicy`・`variant`・`seb`) は消す。 */
+/** 試験定義の差分。値が `undefined` の任意のキー (`input`・`classPolicy`・`variant`・`seb`・`proctorCode`) は消す。 */
 export type ExamDefinitionPatch = Partial<ExamDefinition>;
 
 /**
@@ -377,7 +382,7 @@ export function updateExamDefinitionText(text: string, patch: ExamDefinitionPatc
     setKey(doc, map, key, value);
     changed = true;
   }
-  for (const key of ['input', 'classPolicy', 'variant', 'seb'] as const) {
+  for (const key of ['input', 'classPolicy', 'variant', 'seb', 'proctorCode'] as const) {
     if (Object.hasOwn(patch, key)) (next as unknown as Record<string, unknown>)[key] = patch[key];
   }
   const expected = examValue(next);
@@ -387,7 +392,7 @@ export function updateExamDefinitionText(text: string, patch: ExamDefinitionPatc
 }
 
 /**
- * 条件と `seb` のキーを、変わった所だけ `next` に合わせ、要る版まで `format` を上げる。変えたら true (`format` だけの違いは、
+ * 条件・`seb`・`proctorCode` のキーを、変わった所だけ `next` に合わせ、要る版まで `format` を上げる。変えたら true (`format` だけの違いは、
  * 変えたことに数えない)。`current` は今のファイルの値 (新しく作るときは null)
  */
 function writeExamConditions(
@@ -401,7 +406,7 @@ function writeExamConditions(
     writeInput(doc, map, current?.input, next.input);
     changed = true;
   }
-  for (const key of ['classPolicy', 'variant', 'seb'] as const) {
+  for (const key of ['classPolicy', 'variant', 'seb', 'proctorCode'] as const) {
     if (current?.[key] === next[key]) continue;
     setKey(doc, map, key, next[key]);
     changed = true;
@@ -412,7 +417,10 @@ function writeExamConditions(
   return changed;
 }
 
-/** 試験定義を書くのに要る、いちばん古い版 */
+/**
+ * 試験定義を書くのに要る、いちばん古い版。`proctorCode` では上げない (このキーを落とす作問画面は監督コードを求める試験を書き出すので、
+ * 問題が漏れる側には倒れない。ADR-1624)
+ */
 function requiredExamFormat({ input, classPolicy, variant, seb }: ExamDefinition): string {
   if (seb) return EXAM_FORMAT_WITH_SEB;
   return input || classPolicy || variant ? EXAM_FORMAT_WITH_CONDITIONS : EXAM_FORMAT;

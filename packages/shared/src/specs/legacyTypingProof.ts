@@ -27,6 +27,7 @@ import {
   PASS,
   UNTRUSTED_KEY_STATUSES,
   deriveIntegrity,
+  examStartLimitations,
   fail,
   keyEntry,
   withKeyEnvironment,
@@ -241,7 +242,7 @@ export async function verifyLegacyTypingProof(
   // 1.2.0 の version は typingProofHash の入力ではない (版の名乗り替えを検出できない)
   const limitations: SpecLimitationCode[] = ['legacy-spec-version-unbound'];
   if (legacyProof.poswSkipped === true) limitations.push('posw-not-recomputed');
-  limitations.push(...problem.limitations);
+  limitations.push(...problem.limitations, ...examStartLimitations(proof.exam));
 
   const keys = [
     ...(await sessionTokenKeys(proof, context)),

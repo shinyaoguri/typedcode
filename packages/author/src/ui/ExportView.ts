@@ -16,7 +16,7 @@
 
 import { FileTree, type FileTreeNode } from '@typedcode/app-ui/file-tree';
 import { CAN_EMBED_PUBLIC_KEY, type ExamPackageFormat } from '../config/packageSpec.js';
-import type { ConditionProblem } from '../distribution.js';
+import { type ConditionProblem, omitsProctorCode } from '../distribution.js';
 import { t } from '../i18n/index.js';
 import { EXAM_DEFINITION_SUFFIX, type IndexedExam } from '../workspace/authorWorkspace.js';
 import type { ExamKind } from '../workspace/definitions.js';
@@ -54,7 +54,8 @@ export interface ExportViewHandlers {
 }
 
 /** 書き出しを止めた理由 (`#author-build-error` の `data-reason`) */
-export type BuildErrorReason = 'unknown-exam' | 'dirty' | 'invalid' | ExamGap | ConditionProblem | 'no-key' | 'failed';
+export type BuildErrorReason =
+  'unknown-exam' | 'dirty' | 'invalid' | ExamGap | ConditionProblem | 'no-key' | 'reserved-code' | 'failed';
 
 /** 足りないもの・使えない値の文。押す前の一覧と、押した後の誤りで同じ文を使う */
 export function gapText(gap: ExamGap | ConditionProblem): string {
@@ -197,6 +198,9 @@ export class ExportView {
 
     this.kind = selected?.exam.status === 'ok' ? selected.exam.definition.kind : null;
     this.secrets.element.hidden = this.kind !== 'exam';
+    this.secrets.setProctorCodeRequired(
+      selected?.exam.status !== 'ok' || !omitsProctorCode(selected.exam.definition, format)
+    );
     this.secrets.setCanEmbedPublicKey(CAN_EMBED_PUBLIC_KEY[format]);
     this.build.dataset.packageFormat = format;
     if (this.kind) this.build.dataset.kind = this.kind;

@@ -18,6 +18,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  NO_PROCTOR_CODE_START_TOKEN,
   DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
   verifyProofBySpec,
   type CheckpointPublicKey,
@@ -121,6 +122,8 @@ interface Conclusion {
   pureTyping: boolean;
   examPresent: boolean | undefined;
   examBindingValid: boolean | undefined;
+  /** 監督コードなしの試験か (#1624) */
+  examWithoutProctorCode: boolean | undefined;
   spec: string | null | undefined;
   languageHistory: unknown;
   /** typing-proof@2 で増えた記録の要約 (#1145)。検査を実施していなければ undefined */
@@ -165,6 +168,7 @@ async function webConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     pureTyping: assurance.provenance.pureTyping,
     examPresent: result.exam?.present,
     examBindingValid: result.exam?.binding?.valid,
+    examWithoutProctorCode: result.exam?.present ? result.exam.withoutProctorCode : undefined,
     spec: result.spec ?? null,
     languageHistory: result.languageHistory ?? null,
     recordedOperations: result.recordedOperations,
@@ -244,6 +248,7 @@ async function cliConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     pureTyping: result.assurance.provenance.pureTyping,
     examPresent: result.exam?.present,
     examBindingValid: result.exam?.binding?.valid,
+    examWithoutProctorCode: result.exam?.present ? result.exam.withoutProctorCode : undefined,
     spec: result.spec,
     languageHistory: result.languageHistory,
     recordedOperations: result.recordedOperations,
@@ -661,6 +666,23 @@ describe('a typing-proof@2 proof (#1141)', () => {
 
     expect(web).toEqual(cli);
     expect([web.valid, web.examBindingValid, web.integrity, web.temporal]).toEqual([true, true, 'proven', 'exam-t0']);
+  });
+});
+
+describe('an exam without a proctor code (#1624)', () => {
+  it('is accepted but not timed by the start signal, with or without its package, exactly like verify-cli', async () => {
+    const keys = await createTestKeys();
+    const { file, exam } = await examFixtureV2(keys, { startToken: NO_PROCTOR_CODE_START_TOKEN });
+    const recorder = new V2Recorder({ exam });
+    recorder.language('c');
+    const proof = recorder.type('int x;\n').exportProof() as unknown as ProofFile;
+
+    for (const sealedExamPackage of [file, undefined]) {
+      const examKeys = [keys.examAuthorityEntry];
+      const { web, cli } = await bothConclusions(proof, 'fast', { sealedExamPackage, examKeys });
+      expect(web).toEqual(cli);
+      expect([web.valid, web.temporal, web.examWithoutProctorCode]).toEqual([true, 'unanchored', true]);
+    }
   });
 });
 

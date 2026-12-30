@@ -208,6 +208,9 @@ export const ja: VerifyTranslationKeys = {
     examProblem: '問題',
     examSelfReported: '自己申告・未検証',
     examRootBinding: 'root 束縛',
+    examProctorCode: '監督コード',
+    examNoProctorCode:
+      'なし。いつ始めたかは、この記録からは分かりません。開始の時刻は、配った側の記録 (Moodle の受験開始など) で確かめてください',
     examSignature: 'パッケージ署名',
     examPackageHash: 'パッケージハッシュ',
     examContentHash: '問題内容ハッシュ',

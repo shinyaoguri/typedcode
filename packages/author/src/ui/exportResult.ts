@@ -1,10 +1,11 @@
 /**
  * 試験パッケージを書き出した後の画面 (`#author-result-overlay`)。監督コード・控え・試験を開くリンク (#1603)・packageHash を
- * 出す。開いている間はフォーカスを中に閉じ込め、閉じると書き出すボタンへ戻す (`dialogA11y`)。監督コードは閉じたら DOM から消す
+ * 出す。監督コードなしの試験 (#1624) では、コードの代わりに置き場所の案内を出す。開いている間はフォーカスを中に閉じ込め、
+ * 閉じると書き出すボタンへ戻す (`dialogA11y`)。監督コードは閉じたら DOM から消す
  */
 
 import { attachDialogA11y } from '@typedcode/app-ui/dialog-a11y';
-import { escapeHtml } from '@typedcode/shared';
+import { escapeHtml, isNoProctorCodeStartToken } from '@typedcode/shared';
 import type { ExamLinks, ExamLinkTarget } from '../examLinks.js';
 import { type ExamResultSummary, formatProctorTokenForDisplay } from '../examPackageAuthoring.js';
 import { t } from '../i18n/index.js';
@@ -18,6 +19,7 @@ export function showExportResult(
   filename: string,
   links: ExamLinks
 ): void {
+  const omitted = isNoProctorCodeStartToken(result.proctorToken);
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.dataset.dialog = 'export-result';
@@ -34,13 +36,13 @@ export function showExportResult(
           <button type="button" class="btn btn-secondary" id="author-redownload-btn"><i class="codicon codicon-desktop-download" aria-hidden="true"></i> ${escapeHtml(t('author.result.redownload'))}</button></p>
         <div class="author-token-box">
           <div class="author-token-label">${escapeHtml(t('author.result.proctorCodeLabel'))}</div>
-          <div class="author-token-value">${escapeHtml(formatProctorTokenForDisplay(result.proctorToken))}</div>
+          <div class="author-token-value">${escapeHtml(omitted ? t('author.token.omitted') : formatProctorTokenForDisplay(result.proctorToken))}</div>
           <div class="author-btn-row author-token-actions">
-            <button type="button" class="btn btn-primary" id="author-copy-token-btn"><i class="codicon codicon-copy" aria-hidden="true"></i> ${escapeHtml(t('author.copy'))}</button>
+            ${omitted ? '' : `<button type="button" class="btn btn-primary" id="author-copy-token-btn"><i class="codicon codicon-copy" aria-hidden="true"></i> ${escapeHtml(t('author.copy'))}</button>`}
             <button type="button" class="btn btn-secondary" id="author-dl-memo-btn"><i class="codicon codicon-file-text" aria-hidden="true"></i> ${escapeHtml(t('author.result.downloadMemo'))}</button>
           </div>
         </div>
-        <div class="author-note author-note-warn"><i class="codicon codicon-warning" aria-hidden="true"></i><span>${escapeHtml(t('author.result.proctorWarning'))}</span></div>
+        <div class="author-note author-note-warn"><i class="codicon codicon-warning" aria-hidden="true"></i><span>${escapeHtml(t(omitted ? 'author.token.omittedNotice' : 'author.result.proctorWarning'))}</span></div>
         <dl class="author-meta">
           <dt>${escapeHtml(t('author.result.keyId'))}</dt><dd><code>${escapeHtml(result.manifest.keyId)}</code></dd>
           <dt>${escapeHtml(t('author.result.packageHash'))}</dt><dd><code class="author-hash">${escapeHtml(result.packageHash)}</code></dd>
@@ -48,10 +50,10 @@ export function showExportResult(
       </div>
     </div>`;
   const on = (id: string, listener: () => void) => overlay.querySelector(`#${id}`)!.addEventListener('click', listener);
-  on('author-copy-token-btn', () => void navigator.clipboard?.writeText(result.proctorToken));
+  if (!omitted) on('author-copy-token-btn', () => void navigator.clipboard?.writeText(result.proctorToken));
   on('author-dl-memo-btn', () =>
     downloadFile(
-      `${result.manifest.examId || 'exam'}-proctor-code.txt`,
+      `${result.manifest.examId || 'exam'}-${omitted ? 'record' : 'proctor-code'}.txt`,
       buildProctorMemo(result, filename, new Date()),
       'text/plain'
     )
@@ -59,7 +61,7 @@ export function showExportResult(
   on('author-redownload-btn', () =>
     downloadFile(filename, `${JSON.stringify(result.manifest, null, 2)}\n`, 'application/json')
   );
-  overlay.querySelector('.author-meta')!.before(...linkSection(result.manifest.examId, links));
+  overlay.querySelector('.author-meta')!.before(...linkSection(result.manifest.examId, links, omitted));
   host.append(overlay);
 
   const close = (): void => {
@@ -79,7 +81,7 @@ const LINK_LABELS = {
 } as const satisfies Record<ExamLinkTarget, string>;
 
 /** 試験を開くリンク (#1603)。長いので URL は画面に出さず、コピーだけを置く。リンクで開けない形式なら何も出さない */
-function linkSection(examId: string, links: ExamLinks): HTMLElement[] {
+function linkSection(examId: string, links: ExamLinks, omitted: boolean): HTMLElement[] {
   if (links.status === 'unsupported') return [];
   const section = el('section', 'author-link');
   section.dataset.linkState = links.status;
@@ -111,7 +113,11 @@ function linkSection(examId: string, links: ExamLinks): HTMLElement[] {
   });
   const row = el('div', 'author-btn-row author-btn-wrap');
   row.append(...buttons, status);
-  section.append(el('p', undefined, t('author.result.linkHint')), row, el('p', undefined, t('author.result.linkNote')));
+  section.append(
+    el('p', undefined, t(omitted ? 'author.result.linkHintOmitted' : 'author.result.linkHint')),
+    row,
+    el('p', undefined, t('author.result.linkNote'))
+  );
   return [section];
 }
 

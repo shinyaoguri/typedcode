@@ -53,6 +53,7 @@ export interface ExamSecrets {
   readonly jwk: string;
   /** legacy の `.tcexam` だけに効く。新仕様は公開鍵を同梱しない (`CAN_EMBED_PUBLIC_KEY`) ので無視する */
   readonly embedPublicKey: boolean;
+  /** 監督コードの欄の値。監督コードを省く試験 (`omitsProctorCode`) では使わない */
   readonly proctorToken: string;
 }
 
@@ -95,6 +96,11 @@ export function exportConditions(
   const parsed = parseVariant(variant);
   if (!parsed.ok) return { ok: false, reason: 'invalid-variant' };
   return { ok: true, options: { conditions: { input: toPackageInput(input), variant: parsed.variant } } };
+}
+
+/** 監督コードを省いて書き出すか (ADR-1624)。監督コードなしを持てない形式 (legacy) では、試験定義の指定を使わずにコードを求める */
+export function omitsProctorCode({ kind, proctorCode }: ExamDefinition, format: ExamPackageFormat): boolean {
+  return kind === 'exam' && CAN_SET_INPUT_CONDITIONS[format] && proctorCode === false;
 }
 
 type CreatedPackage = CreatedExamPackage | CreatedExamPackageV2;
@@ -170,7 +176,7 @@ export async function createDistribution(
     languages: exam.languages,
     releaseTime: options.now.toISOString(),
     deadline: OPEN_DEADLINE,
-    proctorToken: secrets.proctorToken,
+    proctorToken: omitsProctorCode(exam, format) ? null : secrets.proctorToken,
     input,
     variant,
     seb: sebConfigKey === null ? null : { configKeys: [sebConfigKey] },
