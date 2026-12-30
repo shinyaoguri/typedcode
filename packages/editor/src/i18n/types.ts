@@ -1,4 +1,5 @@
 import type { InputFileIssueCode, OutputFileIssueCode } from '@typedcode/code-runtime/files';
+import type { ShellMessageKey } from '@typedcode/code-runtime/shell';
 import type { ClassMaterialIssueCode } from '@typedcode/shared';
 import type { ProgramSourceIssueCode } from '@typedcode/code-runtime/program-sources';
 
@@ -519,6 +520,12 @@ export interface TranslationKeys {
     /** p5.js の描画の見出しと iframe の title (#1295) */
     drawing: string;
     closeDrawing: string;
+  };
+
+  // ターミナルのコマンド行 (#1619)
+  shell: Record<ShellMessageKey, string> & {
+    /** 言語の説明の下に出す案内 */
+    hint: string;
   };
 
   // p5.js の canvas の保存 (#1297)

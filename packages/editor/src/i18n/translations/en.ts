@@ -483,6 +483,29 @@ export const en: TranslationKeys = {
     closeDrawing: 'Stop and close the drawing',
   },
 
+  shell: {
+    hint: 'Type commands after the $ below. Example: gcc ${file} -o main, then ./main (type help for a list)',
+    help: `Commands you can use
+  gcc main.c           compile (creates a.out)
+  gcc main.c -o main   name the program main
+  gcc -c add.c         create add.o without linking
+  ./main               run your program
+  ./main < in.txt      read in.txt instead of the keyboard
+  ./main > out.txt     write to out.txt instead of the screen
+  ls, cat, rm          list, show, and delete files
+  pwd, echo, clear     current folder, print text, clear the screen
+Keys: Up for the previous command, Tab to complete a name, Ctrl+C to stop, Ctrl+D to end input`,
+    unsupportedCommand: '${name}: not available in this terminal. Type help to see the commands you can use',
+    unsupportedSyntax: '"${token}" is not available in this terminal',
+    redirectOnlyPrograms: '< and > only work when you run your own program, such as ./main',
+    cplusplusUnsupported: 'C++ cannot be compiled with a command. Press Run in a C++ tab instead',
+    singleFolder: 'There is only one folder, /workspace, so you cannot move to another one',
+    sourceProtected:
+      '${name}: this source is open in the editor, so commands cannot overwrite or delete it. Use another name, or change it in the editor',
+    materialProtected: '${name}: commands cannot delete files that were handed out or written by a run',
+    needsDotSlash: 'To run a program in the current folder, type ./${name}',
+  },
+
   drawing: {
     saveImage: 'Save image',
     noCanvas: 'There is no drawing to save yet. Press "Save image" after the sketch has started to draw.',

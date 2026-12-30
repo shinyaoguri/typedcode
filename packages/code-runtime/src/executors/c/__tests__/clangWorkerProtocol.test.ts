@@ -137,4 +137,28 @@ describe('clangWorkerProtocol (#711)', () => {
     expect(initError({ kind: 'network', status: 503 })).toBeNull();
     expect(initError({ kind: 'timeout' })).toBeNull();
   });
+
+  it('accepts a compile request and a built program of the right shape, and drops any other (#1619)', () => {
+    const run = (options: Record<string, unknown>) =>
+      parseClangWorkerRequest({ type: 'run', runId: 1, code: '', options });
+    const bytes = new Uint8Array([1]);
+    expect(run({ build: { args: ['main.c'], files: [{ path: 'main.c', bytes }] } })).not.toBeNull();
+    expect(run({ build: { args: 'main.c', files: [] } })).toBeNull();
+    expect(run({ build: { args: [], files: [{ path: 'main.c', bytes: 'x' }] } })).toBeNull();
+    expect(run({ binary: { name: 'a.out', bytes, sources: [] } })).not.toBeNull();
+    expect(run({ binary: { name: 'a.out', bytes: 'x', sources: [] } })).toBeNull();
+    expect(run({ binary: { name: 1, bytes, sources: [] } })).toBeNull();
+    expect(run({ binary: { name: 'a.out', bytes } })).toBeNull();
+
+    const result = (builtFiles: unknown) =>
+      parseClangWorkerEvent({
+        type: 'result',
+        runId: 1,
+        result: { success: true, exitCode: 0, stdout: '', stderr: '', builtFiles },
+        runtimeCorrupted: false,
+      });
+    expect(result([{ path: 'a.out', bytes, executable: true }])).not.toBeNull();
+    expect(result([{ path: 'a.out', bytes }])).toBeNull();
+    expect(result({})).toBeNull();
+  });
 });

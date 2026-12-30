@@ -24,8 +24,17 @@ vi.mock('@xterm/xterm', () => ({
     options: Record<string, unknown> = {};
     loadAddon(): void {}
     open(): void {}
-    write(text: string): void {
+    cols = 80;
+    buffer = {
+      active: {
+        get cursorX() {
+          return xterm.written.join('').split('\n').pop()!.length;
+        },
+      },
+    };
+    write(text: string, done?: () => void): void {
       xterm.written.push(text);
+      done?.();
     }
     writeln(): void {}
     focus(): void {}
@@ -276,5 +285,60 @@ describe('CTerminal Ctrl+C (#707)', () => {
     expect(xterm.keyHandler!(new KeyboardEvent('keydown', { key: 'C', ctrlKey: true, shiftKey: true }))).toBe(true);
     expect(xterm.keyHandler!(new KeyboardEvent('keydown', { key: 'v', ctrlKey: true }))).toBe(true);
     expect(writeText).not.toHaveBeenCalled();
+  });
+});
+
+describe('CTerminal command line (#1619)', () => {
+  function withShell(typeahead = '') {
+    const container = document.createElement('div');
+    const terminal = new CTerminal(container);
+    const received: string[] = [];
+    terminal.setShellInput({ onData: (data) => received.push(data), takeTypeahead: () => typeahead });
+    return { container, terminal, received };
+  }
+
+  it('gives the input to the command line only while no program reads it', () => {
+    const { terminal, received } = withShell();
+    const sent: string[] = [];
+    xterm.onData!('ls\r');
+    terminal.connectStdin({ writeLine: (line) => sent.push(line), close: () => {} });
+    xterm.onData!('5\r');
+    terminal.disconnectStdin();
+    xterm.onData!('pwd\r');
+    terminal.setShellInput(null);
+    xterm.onData!('lost\r');
+    expect(received).toEqual(['ls\r', 'pwd\r']);
+    expect(sent).toEqual(['5\n']);
+  });
+
+  it('gives the program what was typed before it started reading', () => {
+    const { terminal } = withShell('5\r6');
+    const sent: string[] = [];
+    terminal.connectStdin({ writeLine: (line) => sent.push(line), close: () => {} });
+    xterm.onData!('7\r');
+    expect(sent).toEqual(['5\n', '67\n']);
+  });
+
+  it('leaves Ctrl+Enter to the run shortcut', () => {
+    withShell();
+    expect(xterm.keyHandler!(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }))).toBe(false);
+    expect(xterm.keyHandler!(new KeyboardEvent('keydown', { key: 'Enter' }))).toBe(true);
+  });
+
+  it('starts a new line only when the cursor is in the middle of one', async () => {
+    const { terminal } = withShell();
+    terminal.write('text');
+    await terminal.ensureNewLine();
+    await terminal.ensureNewLine();
+    expect(xterm.written.join('')).toBe('text\n');
+    expect(terminal.columns).toBe(80);
+  });
+
+  it('exposes the state of the command line on the container', () => {
+    const { container, terminal } = withShell();
+    terminal.setShellState('ready');
+    expect(container.dataset.shellState).toBe('ready');
+    terminal.setShellState(null);
+    expect(container.hasAttribute('data-shell-state')).toBe(false);
   });
 });

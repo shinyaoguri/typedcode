@@ -67,6 +67,10 @@ test('exam: 許可されない言語 (python) は選べず、直接の変更も�
     await expect(selector.locator('option[value="javascript"]')).toBeDisabled();
   });
 
+  await test.step('試験の C のタブのターミナルには、コマンド行を出さない (#1619)', async () => {
+    await expect(page.locator('#xterm-container')).not.toHaveAttribute('data-shell-state', /.*/);
+  });
+
   await test.step('select の値を直接 python にして change を投げても、タブの言語は変わらない', async () => {
     await selector.evaluate((el: HTMLSelectElement) => {
       el.value = 'python';
