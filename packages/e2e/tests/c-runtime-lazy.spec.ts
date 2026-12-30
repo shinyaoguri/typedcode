@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Request } from '@playwright/test';
 import { CLANG_ASSETS_ORIGIN, CLANG_BUNDLE_URL } from '../../code-runtime/src/origins.js';
 import { EditorApp } from './helpers/app.js';
+import { runAndWait } from './helpers/cExecution.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
 /**
@@ -16,7 +17,6 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * `@nightly`、本番ビルドの network は production-build.spec.ts が見る。
  */
 
-const TERMINAL = '#xterm-container';
 const CLANG_ORIGIN = CLANG_ASSETS_ORIGIN + '/**';
 
 /** C / C++ の実行系に属する取得 (dev サーバは node_modules と src をそのまま配る) */
@@ -39,31 +39,6 @@ function recordRequests(page: Page): Request[] {
   const requests: Request[] = [];
   page.on('request', (request) => requests.push(request));
   return requests;
-}
-
-async function execState(page: Page) {
-  return page.locator(TERMINAL).evaluate((el) => ({
-    state: el.getAttribute('data-exec-state'),
-    run: Number(el.getAttribute('data-exec-run') ?? '0'),
-    outcome: el.getAttribute('data-exec-outcome'),
-  }));
-}
-
-/** Run を押し、その run が終わる (data-exec-state=idle) まで待って outcome を返す */
-async function runAndWait(page: Page, timeout = 60_000): Promise<string | null> {
-  const run = (await execState(page)).run + 1;
-  await page.locator('#run-code-btn').click();
-  await expect(page.locator(TERMINAL)).toHaveAttribute('data-exec-run', String(run), { timeout: 15_000 });
-  await expect
-    .poll(
-      async () => {
-        const s = await execState(page);
-        return s.run === run && s.state === 'idle';
-      },
-      { timeout }
-    )
-    .toBe(true);
-  return (await execState(page)).outcome;
 }
 
 test('JS だけの起動・編集・実行・export では Wasmer の SDK・wasm も clang の bundle も要求しない (#617)', async ({

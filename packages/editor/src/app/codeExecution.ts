@@ -14,7 +14,7 @@ import { ClassRunFiles, type ClassRunTab, prepareClassRun } from '../execution/C
 import { classMaterialsUnavailableMessage } from '../execution/classMaterialsMessage.js';
 import { recordToOwnerTab } from '../execution/codeExecutionRecording.js';
 import { clearErrorsInOwnerTab, showErrorsInOwnerTab, type ExecutionMarker } from '../execution/compilerMarkers.js';
-import { resolveProgramSources } from '../execution/programSources.js';
+import { isProgramSourceEntry, resolveProgramSources, selectedProgramSourceTabs } from '../execution/programSources.js';
 import { programSourcesIssueMessage } from '../execution/programSourcesMessage.js';
 import { RunFiles, runOutputMessage } from '../execution/RunFiles.js';
 import { ShellWorkspace } from '../execution/shellWorkspace.js';
@@ -225,7 +225,7 @@ export function initializeCodeExecution(ctx: AppContext, deps: CodeExecutionDeps
     },
   });
 
-  // 「実行」・Ctrl+Enter・取得の失敗の再試行 (#1069) はどれもここを通る (同じタブなら同じ集合 = #713 で走る)。
+  // コマンド行を使わない実行 (C 以外の言語・試験・コマンド行で書けない C)。取得の失敗の再試行 (#1069) もここを通る。
   // run を始める前に断ったときだけ false
   const runTab = async (tab: TabState): Promise<boolean> => {
     let inputFiles = runFiles?.inputFilesFor(tab.language);
@@ -271,6 +271,8 @@ export function initializeCodeExecution(ctx: AppContext, deps: CodeExecutionDeps
     return true;
   };
 
+  /** 実行ボタンが打つコマンド行 (#1628)。コマンド行を使わない・使えないタブでは null */
+  let runLineOf: (tab: TabState) => string | null = () => null;
   if (ctx.capabilities.shell && ctx.terminal) {
     const workspace = new ShellWorkspace({
       getActiveTab: () => ctx.tabManager?.getActiveTab() ?? null,
@@ -282,7 +284,7 @@ export function initializeCodeExecution(ctx: AppContext, deps: CodeExecutionDeps
         showNotification(classMaterialsUnavailableMessage(issues), 'class-materials-unavailable'),
     });
     ctx.shell = new ShellSession(ctx.terminal, {
-      openFolder: () => workspace.open(),
+      openFolder: (tabId) => workspace.open(tabId),
       fileNames: () => workspace.names(),
       removeFile: (path) => workspace.remove(path),
       runCommand: (command) => {
@@ -293,6 +295,12 @@ export function initializeCodeExecution(ctx: AppContext, deps: CodeExecutionDeps
       onCommandLine: (line) => recordTerminalInput(ctx, line),
       translate: (key, params) => t(`shell.${key}`, params),
     });
+    runLineOf = (tab) => {
+      if (!isProgramSourceEntry(tab)) return null;
+      const saved = ctx.capabilities.programSources ? ProgramSourcesStore.get(tab.id) : [];
+      const selected = selectedProgramSourceTabs(tab.id, saved, (id) => ctx.tabManager?.getTab(id));
+      return workspace.runLine(tab, selected, RunArgsStore.get(tab.id));
+    };
     showLanguageDescriptionInTerminal(ctx, ctx.tabManager?.getActiveTab()?.language ?? 'c');
   }
 
@@ -302,7 +310,14 @@ export function initializeCodeExecution(ctx: AppContext, deps: CodeExecutionDeps
       showNotification(t('notifications.noActiveTab'), 'no-active-tab');
       return;
     }
-    await runTab(activeTab);
+    const line = runLineOf(activeTab);
+    if (line === null || !ctx.shell?.isVisible) {
+      await runTab(activeTab);
+      return;
+    }
+    stopSketch(ctx.codeExecution);
+    ctx.terminalPanel.show();
+    if (!(await ctx.shell.submit(line))) showNotification(t('notifications.alreadyRunning'));
   };
 
   const handleStopCode = (): void => {

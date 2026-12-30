@@ -586,10 +586,10 @@ export async function openCourseEditor(browser: Browser): Promise<{ page: Page; 
   return { page, app };
 }
 
-/** 実行の開始の行 (`Running...`) の次から後の行 (行末の空白は除く)。まだ走り始めていなければ空 */
+/** Run が打ったコマンド (#1628) の行の次から後の行 (行末の空白は除く)。まだ打っていなければ空 */
 async function linesSinceStart(page: Page): Promise<string[]> {
   const lines = (await terminalText(page)).trimEnd().split('\n');
-  const start = lines.indexOf('Running...');
+  const start = lines.map((line) => line.startsWith('$ gcc ')).lastIndexOf(true);
   return start < 0 ? [] : lines.slice(start + 1).map((line) => line.trimEnd());
 }
 
@@ -629,8 +629,8 @@ export async function expectCourseProgram(app: EditorApp, program: CCourseProgra
   if (program.typed) await typeInputs(page, program);
   const outcome = await waitOutcome(page, run, FIRST_RUN_TIMEOUT_MS);
   expect(outcome, `terminal:\n${await terminalText(page)}`).toBe('success');
-  // 出力は改行で終わり、終了コードの行の前に 1 行空く。最後の `$` は、次のコマンドを待つ入力の行 (#1619)
-  await expect.poll(() => linesSinceStart(page)).toEqual([...program.screen, '', '$ C exited with code 0', '$']);
+  // 最後の `$` は、次のコマンドを待つ入力の行 (#1619)
+  await expect.poll(() => linesSinceStart(page)).toEqual([...program.screen, '$']);
   expect(await countInTerminal(page, /warning:|error:/), await terminalText(page)).toBe(0);
   expect(await squigglyLines(page, 'warning')).toEqual([]);
   expect(await squigglyLines(page, 'error')).toEqual([]);

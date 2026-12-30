@@ -31,7 +31,7 @@ import {
   waitForOpenFolder,
 } from './helpers/author.js';
 import { C_COURSE_PROGRAMS, expectCourseProgram, openCourseEditor } from './helpers/cCoursePrograms.js';
-import { enlargeTerminal, runAndWait, terminalText } from './helpers/cExecution.js';
+import { enlargeTerminal, runAndWait, startRun, terminalText, waitOutcome } from './helpers/cExecution.js';
 import { CLANG_WORKER_PATH, findDeliveredAsset } from './helpers/deliveredAssets.js';
 import { showTerminal } from './helpers/runArgs.js';
 import { readRunOutputs, setRunFiles, textFile } from './helpers/runFiles.js';
@@ -1528,18 +1528,12 @@ test('production build: @nightly C の hello が Wasmer の clang でコンパ�
   expect(clangFetches).toEqual([]);
 
   const terminal = page.locator('#xterm-container');
-  await page.locator('#run-code-btn').click();
-  await expect(terminal).toHaveAttribute('data-exec-run', '1');
   // 1 回目の実行は Wasmer の初期化と clang の取得を含む
-  await expect(terminal).toHaveAttribute('data-exec-state', 'idle', { timeout: 240_000 });
-  await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
+  expect(await runAndWait(page)).toBe('success');
   await expect(terminal.locator('.xterm-rows')).toContainText('hello-c-42');
 
   // 2 回目の実行は取り直さない (#617)
-  await page.locator('#run-code-btn').click();
-  await expect(terminal).toHaveAttribute('data-exec-run', '2');
-  await expect(terminal).toHaveAttribute('data-exec-state', 'idle', { timeout: 60_000 });
-  await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
+  expect(await runAndWait(page, 60_000)).toBe('success');
   expect(clangFetches).toEqual([CLANG_BUNDLE_URL]);
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });
@@ -1604,15 +1598,12 @@ test('production build: @nightly C の警告だけのコンパイルは success 
   );
 
   const terminal = page.locator('#xterm-container');
-  await page.locator('#run-code-btn').click();
-  await expect(terminal).toHaveAttribute('data-exec-run', '1');
-  await expect(terminal).toHaveAttribute('data-exec-state', 'idle', { timeout: 240_000 });
-  await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
+  expect(await runAndWait(page)).toBe('success');
   // 既定のターミナルは 10 行ほどで、警告の行が流れうるので広げてから読む
   await enlargeTerminal(page);
   const rows = terminal.locator('.xterm-rows');
   await expect(rows).toContainText('ran-despite-warning');
-  await expect(rows).toContainText(/main\.c:1:\d+: warning: format specifies type 'int'/);
+  await expect(rows).toContainText(/Untitled-1\.c:1:\d+: warning: format specifies type 'int'/);
   // C には Monaco 自身の診断が無いので、squiggly は実行のマーカーだけ (コードは 1 行なので 1 個)
   await expect(page.locator('.monaco-editor .squiggly-warning')).toHaveCount(1);
   await expect(page.locator('.monaco-editor .squiggly-error')).toHaveCount(0);
@@ -1646,23 +1637,18 @@ test('production build: @nightly C の無限ループを止めると実行系の
   );
 
   const terminal = page.locator('#xterm-container');
-  await page.locator('#run-code-btn').click();
-  await expect(terminal).toHaveAttribute('data-exec-run', '1');
+  const run = await startRun(page);
   await expect(terminal.locator('.xterm-rows')).toContainText('LOOP_START', { timeout: 240_000 });
   expect(clangRuntimeWorkers()).toBeGreaterThan(1);
   await page.locator('#stop-code-btn').click();
-  await expect(terminal).toHaveAttribute('data-exec-state', 'idle');
-  await expect(terminal).toHaveAttribute('data-exec-outcome', 'aborted');
+  expect(await waitOutcome(page, run, 15_000)).toBe('aborted');
   await expect.poll(clangRuntimeWorkers, { timeout: 10_000 }).toBe(0);
 
   await app.focusEditor();
   await page.keyboard.press('Control+A');
   await page.keyboard.press('Delete');
   await page.keyboard.type('int printf(const char *, ...);int main(void){printf("after-stop-%d\\n", 6 * 7);return 0;}');
-  await page.locator('#run-code-btn').click();
-  await expect(terminal).toHaveAttribute('data-exec-run', '2');
-  await expect(terminal).toHaveAttribute('data-exec-state', 'idle', { timeout: 60_000 });
-  await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
+  expect(await runAndWait(page, 60_000)).toBe('success');
   await expect(terminal.locator('.xterm-rows')).toContainText('after-stop-42');
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });
@@ -1698,10 +1684,7 @@ test('production build: @nightly C を止めた後に通信が切れても、次
 
   await context.setOffline(true);
   await typeProgram('int puts(const char *);int main(void){puts("offline-ok");return 0;}');
-  await page.locator('#run-code-btn').click();
-  await expect(terminal).toHaveAttribute('data-exec-run', '2');
-  await expect(terminal).toHaveAttribute('data-exec-state', 'idle', { timeout: 60_000 });
-  await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
+  expect(await runAndWait(page, 60_000)).toBe('success');
   await expect(terminal.locator('.xterm-rows')).toContainText('offline-ok');
 });
 
@@ -1728,8 +1711,7 @@ test('production build: @nightly C の行入力と EOF (Ctrl+D・「入力終了
   );
 
   const terminal = page.locator('#xterm-container');
-  await page.locator('#run-code-btn').click();
-  await expect(terminal).toHaveAttribute('data-exec-run', '1');
+  const run = await startRun(page);
   await expect(terminal).toHaveAttribute('data-stdin-state', 'open', { timeout: 240_000 });
   await expect(page.locator('#stdin-eof-btn')).toBeVisible();
   await terminal.click();
@@ -1742,8 +1724,7 @@ test('production build: @nightly C の行入力と EOF (Ctrl+D・「入力終了
   await page.keyboard.press('Control+D');
   await page.locator('#stdin-eof-btn').click();
 
-  await expect(terminal).toHaveAttribute('data-exec-state', 'idle', { timeout: 60_000 });
-  await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
+  expect(await waitOutcome(page, run, 60_000)).toBe('success');
   await expect(terminal.locator('.xterm-rows')).toContainText('count-5-2');
   await expect(page.locator('#stdin-eof-btn')).toBeHidden();
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);

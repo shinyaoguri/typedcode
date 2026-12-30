@@ -42,9 +42,9 @@ function makeTab(id: string, filename: string, language: string, code: string) {
 /** document に足したリスナーを、テストごとに外す */
 let listeners: AbortController;
 
-function setup(opts: { mode?: EditorMode; classWorkspace?: ClassWorkspace } = {}) {
+function setup(opts: { mode?: EditorMode; classWorkspace?: ClassWorkspace; activeId?: string } = {}) {
   const tabs = [makeTab('a', 'main', 'c', 'int main(){}'), makeTab('b', 'other', 'javascript', 'x()')];
-  const state = { activeId: 'a' as string | null };
+  const state = { activeId: (opts.activeId ?? 'a') as string | null };
   let callbacks!: CodeExecutionCallbacks;
   let languageGate!: (language: string) => boolean;
   const codeExecution = {
@@ -54,7 +54,11 @@ function setup(opts: { mode?: EditorMode; classWorkspace?: ClassWorkspace } = {}
     setLanguageGate: (gate: typeof languageGate) => (languageGate = gate),
     setCallbacks: (next: CodeExecutionCallbacks) => (callbacks = next),
     run: vi.fn(async () => {}),
-    runCommand: vi.fn(async (_command: { kind: string }) => ({ exitCode: 0, builtFiles: [], aborted: false })),
+    runCommand: vi.fn(async ({ kind }: { kind: string }) => ({
+      exitCode: 0,
+      builtFiles: kind === 'build' ? [{ path: 'main', bytes: new Uint8Array(1), executable: true }] : [],
+      aborted: false,
+    })),
     abort: vi.fn(),
   };
   const terminal = {
@@ -65,6 +69,7 @@ function setup(opts: { mode?: EditorMode; classWorkspace?: ClassWorkspace } = {}
     clear: vi.fn(),
     columns: 80,
     ensureNewLine: async () => {},
+    scrollToBottom: vi.fn(),
     setShellInput: vi.fn<(input: { onData(data: string): void } | null) => void>(),
     setShellState: vi.fn(),
   };
@@ -116,7 +121,7 @@ afterEach(() => {
 describe('initializeCodeExecution', () => {
   it('runs the active tab with its own code and arguments when the run button is pressed', async () => {
     RunArgsStore.set('a', ['x', 'y']);
-    const { codeExecution } = setup();
+    const { codeExecution } = setup({ mode: 'exam' });
     $('#run-code-btn').click();
     await flush();
 
@@ -132,7 +137,7 @@ describe('initializeCodeExecution', () => {
   });
 
   it('runs the active tab with Ctrl+Enter, and not with Enter alone', async () => {
-    const { codeExecution } = setup();
+    const { codeExecution } = setup({ activeId: 'b' });
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await flush();
     expect(codeExecution.run).not.toHaveBeenCalled();
@@ -267,6 +272,45 @@ describe('initializeCodeExecution', () => {
         type: 'terminalInput',
         description: expect.stringMatching(/: gcc main\.c$/),
       });
+    });
+
+    it('types the compile and run commands when the run button is pressed, without recording them as typed', async () => {
+      RunArgsStore.set('a', ['x y']);
+      const { ctx, codeExecution, terminal } = setup();
+      await vi.waitFor(() => expect(terminal.setShellState).toHaveBeenLastCalledWith('ready'));
+      $('#run-code-btn').click();
+      await vi.waitFor(() => expect(codeExecution.runCommand).toHaveBeenCalledTimes(2));
+
+      expect(terminal.write).toHaveBeenCalledWith(
+        expect.stringContaining("$ gcc -Wall main.c -o main && ./main 'x y'\n")
+      );
+      expect(codeExecution.runCommand.mock.calls.map(([command]) => command)).toEqual([
+        expect.objectContaining({ kind: 'build', ownerTabId: 'a' }),
+        expect.objectContaining({ kind: 'program', ownerTabId: 'a', code: 'int main(){}', args: ['x y'] }),
+      ]);
+      expect(codeExecution.run).not.toHaveBeenCalled();
+      expect(ctx.eventRecorder.record).not.toHaveBeenCalled();
+      expect(ctx.terminalPanel.show).toHaveBeenCalled();
+    });
+
+    it('says so instead of typing when something is already running', async () => {
+      const { codeExecution, callbacks } = setup();
+      callbacks.onRunStart?.('a', { kind: 'button', code: '' });
+      $('#run-code-btn').click();
+      await flush();
+      expect(codeExecution.runCommand).not.toHaveBeenCalled();
+      expect($('#block-notification').classList.contains('hidden')).toBe(false);
+    });
+
+    it('runs the button without commands for a header and for a name gcc cannot read', async () => {
+      const { codeExecution, tabs } = setup();
+      for (const name of ['util.h', 'a/b']) {
+        tabs[0]!.filename = name;
+        $('#run-code-btn').click();
+        await flush();
+      }
+      expect(codeExecution.run).toHaveBeenCalledTimes(2);
+      expect(codeExecution.runCommand).not.toHaveBeenCalled();
     });
 
     it('gives an example that works as typed: with the name of the shown tab', () => {

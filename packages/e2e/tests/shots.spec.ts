@@ -16,7 +16,7 @@ import {
 } from './helpers/frozenProofs.js';
 import { ClangDelivery } from './helpers/clangDelivery.js';
 import { markStoredTabsAsRetired } from './helpers/retiredTab.js';
-import { FIRST_RUN_TIMEOUT_MS, replaceLines, runAndWait, startRun } from './helpers/cExecution.js';
+import { FIRST_RUN_TIMEOUT_MS, replaceCode, replaceLines, runAndWait, startRun } from './helpers/cExecution.js';
 import { explorerSources, openExplorer, requestDeleteFile } from './helpers/explorer.js';
 import { centerOf } from './helpers/externalTextDrag.js';
 import { openRunArgsDialog, saveRunArgs, showTerminal } from './helpers/runArgs.js';
@@ -761,6 +761,11 @@ const SHOTS = [
     file: '110-exam-in-seb.png',
     caption:
       'エディタ: Safe Exam Browser を指定した試験を、その中で開いた画面。試験の赤の代わりに、下のバーが青、上端の線と左下の名前がオレンジになる (#1625)',
+  },
+  {
+    file: '115-editor-run-button-commands.png',
+    caption:
+      'エディタ (自由利用): C のタブで実行ボタンを押したところ。ボタンの打ったコマンドがターミナルに出る。base では独自の案内の行が出る (#1628)',
   },
 ] as const;
 
@@ -1966,6 +1971,24 @@ test.describe('見た目・動きの証跡 @shots', () => {
     test('SEB の中で開いた試験を撮る @shots', async ({ page }) => {
       await shootExamInSeb(page, '110-exam-in-seb.png');
     });
+  });
+
+  // 115 (#1628): 実行ボタンを押したターミナル。1 回目は実行系の取得の行が出るので、警告の無い 2 回目の後を撮る
+  test('実行ボタンの打つコマンドを撮る @shots', async ({ page }) => {
+    const app = new EditorApp(page);
+    await app.openCasualFresh();
+    await nameActiveTab(
+      app,
+      await activeTabId(app),
+      'main.c',
+      '#include <stdio.h>\n\nint main(void) {\n    int count;\n    printf("hello\\n");\n    return 0;\n}\n'
+    );
+    await runAndWait(page);
+    await replaceCode(app, '#include <stdio.h>\n\nint main(void) {\n    printf("hello\\n");\n    return 0;\n}\n');
+    await runAndWait(page);
+    // ボタンのツールチップを写さない
+    await page.mouse.move(640, 300);
+    await shoot(page, '115-editor-run-button-commands.png');
   });
 
   // 58〜61 (#1311): タブを閉じたファイルの見え方。言語の違うファイルを 2 つ作り、1 つ目から順に閉じる

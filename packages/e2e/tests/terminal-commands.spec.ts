@@ -1,20 +1,27 @@
 import { test, expect } from '@playwright/test';
 import { CLASS_POLICY_PRESETS, encodeClassPackage } from '@typedcode/shared';
-import { EditorApp, readProofEvents } from './helpers/app.js';
+import { EditorApp, readAllProofEvents, readProofEvents } from './helpers/app.js';
 import { TERMINAL } from './helpers/cExecution.js';
+import { failClangFetch, runUntilClangFetchFails } from './helpers/clangFetchFailure.js';
 import { deleteFile } from './helpers/explorer.js';
-import { activeTabId, addNamedTab, nameActiveTab } from './helpers/programSources.js';
-import { showTerminal } from './helpers/runArgs.js';
+import { activeTabId, addNamedTab, nameActiveTab, saveProgramSources } from './helpers/programSources.js';
+import { saveRunArgs, showTerminal } from './helpers/runArgs.js';
 import { expectRunFileCounts, setRunFiles, textFile } from './helpers/runFiles.js';
 import { classPackageFile, loadClassPackage, waitDialogOpen } from './helpers/scenario.js';
-import { recordedRuns, runTerminalCommand, terminalInputs, waitForPrompt } from './helpers/terminalCommands.js';
+import {
+  recordedRuns,
+  runTerminalCommand,
+  terminalInputs,
+  terminalRows,
+  waitForPrompt,
+} from './helpers/terminalCommands.js';
 import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
 
 /**
  * C のタブのターミナルでコマンドを打つ (#1619) うち、実行系 (clang) を取らずに確かめられる部分。
  *
  * コマンド行が出る場面 (C のタブだけ)・作業フォルダの中身 (自由利用は開いているファイルの全部、授業は表示中の問題の
- * ファイルと教材だけ)・タブのソースを書き換えない / 消さないこと・打った行の記録を見る。試験で出ないことは
+ * ファイルと教材だけ)・タブのソースを書き換えない / 消さないこと・打った行の記録・実行ボタンの打つ行 (#1628) を見る。試験で出ないことは
  * `exam-language.spec.ts`、`gcc` と `./main` は `code-execution-c-terminal-commands.spec.ts` (`@nightly`)。
  */
 
@@ -82,6 +89,47 @@ test('打ったコマンドは terminalInput として残り、実行もソー�
   const result = runVerifyCliWithVerdicts(zip, ['--mode', 'fast']);
   expect(result.exitCode, result.stdout + result.stderr).toBe(0);
   expect(result.verdicts.map(({ assurance }) => assurance.provenance.pureTyping)).toEqual([true]);
+});
+
+test('実行ボタンは、選んだソースと引数を並べた gcc と ./main の 1 行を打つ。打った入力としては記録しない (#1628)', async ({
+  page,
+}) => {
+  // 実行系は取らず、gcc が始まって失敗するところまでを見る
+  const delivery = await failClangFetch(page);
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  const main = await activeTabId(app);
+  await nameActiveTab(app, main, 'main.c', MAIN);
+  const add = await addNamedTab(app, 'add.c', 'int add(int a, int b) { return a + b; }\n');
+  await app.switchToTab(main);
+  await saveProgramSources(page, [add]);
+  await saveRunArgs(page, ['10', "it's a pen"]);
+
+  await runUntilClangFetchFails(app, main);
+  await waitForPrompt(page);
+  const line = `gcc -Wall main.c add.c -o main && ./main 10 'it'\\''s a pen'`;
+  expect(await terminalRows(page)).toContain(`$ ${line}`);
+
+  // ↑ で呼び出した行を Enter で動かすと、打った入力として残る
+  await page.locator('#xterm-container .xterm-helper-textarea').focus();
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(async () => (await terminalRows(page)).at(-1)).toBe(`$ ${line}`);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => delivery.requests).toBe(2);
+  await page.locator('#clang-loading-overlay [data-action="back"]').click();
+  await waitForPrompt(page);
+
+  await app.waitForSynced();
+  const [events = []] = (await readAllProofEvents(await app.exportAllTabs())).values();
+  expect(terminalInputs(events)).toEqual([line]);
+  const sources = [{ path: 'main.c' }, { path: 'add.c' }].map((source) => expect.objectContaining(source));
+  expect(recordedRuns(events)).toEqual([
+    expect.objectContaining({ phase: 'start', sources }),
+    expect.objectContaining({ phase: 'result', outcome: 'error' }),
+    expect.objectContaining({ phase: 'start', sources }),
+    expect.objectContaining({ phase: 'result', outcome: 'error' }),
+  ]);
+  await delivery.close();
 });
 
 test('授業では、表示中の問題のファイルと教材だけが見え、教材は消せない (#1619)', async ({ page }) => {

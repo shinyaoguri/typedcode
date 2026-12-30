@@ -1,10 +1,9 @@
 import { readFile } from 'node:fs/promises';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import JSZip from 'jszip';
 import { isProofExportFilename } from '@typedcode/shared';
 import { EditorApp, listZipEntries, readAllProofEvents } from './helpers/app.js';
-import { startRun, waitOutcome } from './helpers/cExecution.js';
-import { ClangDelivery } from './helpers/clangDelivery.js';
+import { failClangFetch, runUntilClangFetchFails } from './helpers/clangFetchFailure.js';
 import {
   activeTabId,
   addNamedTab,
@@ -58,32 +57,6 @@ async function openWithAddExample(app: EditorApp): Promise<{ main: string; addC:
   const addC = await addNamedTab(app, 'add.c', ADD_C);
   const addH = await addNamedTab(app, 'add.h', ADD_H);
   return { main, addC, addH };
-}
-
-const CLANG_OVERLAY = '#clang-loading-overlay';
-
-/**
- * clang の bundle の取得を 503 にする (`ClangDelivery`)。C の run は取得の失敗で `error` に終わるが、start は取得の前に
- * 記録される。ページを開く前に呼ぶ
- */
-async function failClangFetch(page: Page): Promise<ClangDelivery> {
-  const delivery = await ClangDelivery.start(page);
-  delivery.respondWith({ status: 503 });
-  return delivery;
-}
-
-/**
- * タブ `entry` で実行し、run が clang の取得の失敗で `error` に終わるまで待って、失敗の表示を「編集に戻る」で閉じる。
- * run の番号を返す
- */
-async function runUntilClangFetchFails(app: EditorApp, entry: string): Promise<number> {
-  await app.switchToTab(entry);
-  const run = await startRun(app.page);
-  expect(await waitOutcome(app.page, run, 60_000)).toBe('error');
-  await expect(app.page.locator(CLANG_OVERLAY)).toHaveAttribute('data-clang-failure', 'http');
-  await app.page.locator(`${CLANG_OVERLAY} [data-action="back"]`).click();
-  await expect(app.page.locator(CLANG_OVERLAY)).toBeHidden();
-  return run;
 }
 
 test('the sources button is offered only in casual, and stays hidden in the class and assignment modes (#713)', async ({

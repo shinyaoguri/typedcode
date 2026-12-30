@@ -45,6 +45,7 @@ function fakeGcc({ args }: BuildCommand): CommandResult {
 }
 
 function setup(folder: Partial<ShellFolder> = {}) {
+  const openedFor: (string | undefined)[] = [];
   const screen = new Screen();
   const states: unknown[] = [];
   const recorded: string[] = [];
@@ -71,11 +72,15 @@ function setup(folder: Partial<ShellFolder> = {}) {
     ensureNewLine: async () => {
       if (screen.column > 0) screen.write('\n');
     },
+    scrollToBottom: vi.fn(),
     setShellInput: vi.fn(),
     setShellState: (state) => states.push(state),
   };
   const host: ShellHost = {
-    openFolder: async () => current.folder,
+    openFolder: async (tabId) => {
+      openedFor.push(tabId);
+      return current.folder;
+    },
     fileNames: () => ({
       key: current.folder!.key,
       names: [...current.folder!.sources, ...current.folder!.files].map(({ path }) => path),
@@ -101,7 +106,21 @@ function setup(folder: Partial<ShellFolder> = {}) {
     await ready();
     return screen.lines.slice(from, -1);
   };
-  return { screen, states, recorded, removed, commands, current, runCommand, host, shell, run, ready, terminal };
+  return {
+    openedFor,
+    screen,
+    states,
+    recorded,
+    removed,
+    commands,
+    current,
+    runCommand,
+    host,
+    shell,
+    run,
+    ready,
+    terminal,
+  };
 }
 
 /** 待ちの間隔を詰めた `vi.waitFor` */
@@ -126,6 +145,8 @@ describe('compiling and running', () => {
       ownerTabId: MAIN.tabId,
     });
     expect(build.files.map(({ path }) => path)).toEqual(['main.c', 'add.c', 'add.h']);
+    // 失敗した gcc の記録からも、使ったソースが分かる
+    expect(build.programSources).toEqual(program.programSources);
     expect(build.tabs.get('add.c')).toBe(ADD.tabId);
     expect(program).toMatchObject({
       kind: 'program',
@@ -416,12 +437,41 @@ describe('sharing the terminal with the run button', () => {
     await s.ready();
   });
 
-  it('runs a line given by the app as if it was typed, and can repeat the last one', async () => {
+  it('shows the line of the run button like a typed one, without recording it, and can repeat it', async () => {
     await s.ready();
     s.shell.onData('unfinished');
-    await s.shell.submit('gcc main.c');
+    expect(await s.shell.submit('gcc main.c')).toBe(true);
+    expect(await s.shell.retry()).toBe(true);
+    expect(s.commands).toHaveLength(2);
+    expect(s.recorded).toEqual([]);
+    expect(s.screen.lines).toEqual(['$ gcc main.c', '$ gcc main.c', '$']);
+    expect(s.terminal.scrollToBottom).toHaveBeenCalledTimes(2);
+
+    // 呼び出して打ち直した行は、打ったものとして記録し、再試行でも記録する
+    s.shell.onData('\x1b[A\r');
+    await until(() => expect(s.commands).toHaveLength(3));
+    await s.ready();
     await s.shell.retry();
     expect(s.recorded).toEqual(['gcc main.c', 'gcc main.c']);
-    expect(s.screen.lines).toEqual(['$ gcc main.c', '$ gcc main.c', '$']);
+  });
+
+  it('refuses the line of the run button while something is running or while it is hidden', async () => {
+    await s.ready();
+    s.shell.suspend();
+    expect(await s.shell.submit('gcc main.c')).toBe(false);
+    s.shell.resume();
+    await s.ready();
+    const first = s.shell.submit('gcc main.c');
+    expect(await s.shell.submit('gcc add.c')).toBe(false);
+    await first;
+    s.shell.hide();
+    expect(await s.shell.submit('gcc main.c')).toBe(false);
+    expect(s.commands).toHaveLength(1);
+  });
+
+  it('keeps one line in the folder it started in, even if another tab is opened meanwhile', async () => {
+    await s.run('gcc main.c -o main && ./main');
+    await s.run('ls');
+    expect(s.openedFor).toEqual([undefined, MAIN.tabId, undefined]);
   });
 });

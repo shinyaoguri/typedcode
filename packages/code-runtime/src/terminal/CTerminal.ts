@@ -190,6 +190,11 @@ export class CTerminal {
     if (typeahead) this.handleStdinData(typeahead);
   }
 
+  /** さかのぼって読んでいても、いちばん下を見せる。以後の出力にも付いていく */
+  scrollToBottom(): void {
+    if (!this.disposed) this.terminal.scrollToBottom();
+  }
+
   /** ターミナルの桁数 */
   get columns(): number {
     return this.terminal.cols;

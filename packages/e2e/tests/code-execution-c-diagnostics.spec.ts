@@ -58,7 +58,7 @@ test('c: @nightly 警告だけのコンパイルは success のまま、警告�
   expect(outcome, `terminal:\n${await terminalText(page)}`).toBe('success');
   await expect.poll(() => terminalText(page)).toContain('ran despite warning');
   // clang の行・列が利用者のコードの位置を指す (利用者のソースには何も前置しない = #709。#489 の回帰)
-  const warning = /main\.c:3:25: warning: format specifies type 'int'/;
+  const warning = /Untitled-1\.c:3:25: warning: format specifies type 'int'/;
   expect(await countInTerminal(page, warning), await terminalText(page)).toBe(1);
   await expect.poll(() => squigglyLines(page, 'warning')).toEqual(['    if (0) printf("%d", "oops");']);
   expect(await squigglyLines(page, 'error')).toEqual([]);
@@ -89,7 +89,7 @@ test('c: @nightly fatal error (見つからない #include) が元の行に erro
   // 診断と出力の全体を数えられるよう、run の先頭が流れない高さに広げる
   await enlargeTerminal(page);
   expect(outcome, `terminal:\n${await terminalText(page)}`).toBe('failure');
-  const fatal = /main\.c:2:10: fatal error: 'student\.h' file not found/;
+  const fatal = /Untitled-1\.c:2:10: fatal error: 'student\.h' file not found/;
   await expect.poll(() => countInTerminal(page, fatal)).toBe(1);
   expect(await terminalText(page)).not.toContain('never');
   await expect.poll(() => squigglyLines(page, 'error')).toEqual(['#include "student.h"']);
@@ -107,9 +107,9 @@ test('c: @nightly 失敗したコンパイルの error と warning は 1 回ず�
   // 診断と出力の全体を数えられるよう、run の先頭が流れない高さに広げる
   await enlargeTerminal(page);
   expect(outcome, `terminal:\n${await terminalText(page)}`).toBe('failure');
-  await expect.poll(() => countInTerminal(page, /main\.c:4:12: error: use of undeclared identifier/)).toBe(1);
+  await expect.poll(() => countInTerminal(page, /Untitled-1\.c:4:12: error: use of undeclared identifier/)).toBe(1);
   expect(
-    await countInTerminal(page, /main\.c:3:\d+: warning: expression result unused/),
+    await countInTerminal(page, /Untitled-1\.c:3:\d+: warning: expression result unused/),
     await terminalText(page)
   ).toBe(1);
   await expect.poll(() => squigglyLines(page, 'error')).toEqual(['    return undefined_var;']);

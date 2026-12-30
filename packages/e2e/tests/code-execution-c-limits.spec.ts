@@ -136,9 +136,8 @@ for (const { name, body, message } of [
       '}',
     ]);
     expect(await runAndWait(page), await terminalText(page)).toBe('failure');
-    await expect.poll(() => terminalText(page)).toContain('$ C failed with code 1');
+    await expect.poll(() => terminalText(page)).toContain(message);
     const text = await terminalText(page);
-    expect(text).toContain(message);
     expect(text).not.toContain('wasm-function[');
 
     await replaceLines(app, ['#include <stdio.h>', 'int main(void) { printf("after-%d\\n", 6 * 7); return 0; }']);

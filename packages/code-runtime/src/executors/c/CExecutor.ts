@@ -841,6 +841,7 @@ export class CExecutor extends BaseExecutor {
         await sandbox.fs.remove(`${WORKSPACE_DIR}/${CLANG_TEMP_DIR}`, { recursive: true });
         if (run.aborted) return abortedResult();
       }
+      callbacks.onProgress?.('Compiling...');
       const compiled = await this.compile(
         run,
         sandbox,

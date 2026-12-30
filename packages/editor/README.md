@@ -35,7 +35,7 @@ Chromium 系のブラウザ (Chrome・Edge・Opera・Brave など) だけで記�
 
 | 言語 | ランタイム | 補足 |
 |----------|---------|---------|
-| C | Wasmer SDK | Clang WASM、stdin/stdout 対応。**コンパイルの設定は固定で、利用者は変えられない** (#710): target は `-target wasm32-wasip1`、フラグは `-std=c17 -Wall -Wextra -Wpedantic -Werror=implicit-function-declaration -O0` (値の正本は `packages/code-runtime/src/executors/c/CExecutor.ts` の `C_COMPILE_FLAGS`)。規格は C17 の厳密モード (GNU 拡張のモードではない) で、`<math.h>` の `M_PI` や `<time.h>` の `nanosleep` のような POSIX の拡張は、`#define _XOPEN_SOURCE 700` などの機能マクロを `#include` より前に書かないと宣言されない。警告 (未使用の変数・printf の書式の不一致・未使用の引数など) はターミナルとその行のマーカーに出るが、実行は止めない。宣言の無い関数の呼び出しだけはエラーにする。最適化はしない (`-O0`)。コンパイラは Clang 22.1.6 (npm の [`@yowasp/clang`](https://github.com/YoWASP/clang)。初回実行時に約 20 MB を取得。[配信物の更新手順](scripts/README.md)。版の正本は `packages/code-runtime/src/origins.ts` の `CLANG_VERSION`。[ADR-0067](../../docs/adr/0067-yowasp-clang-for-c-and-cpp.md))、ランタイムは `@wasmer/sdk` 0.19.1 (`packages/code-runtime/package.json`)。**`clock()` は実時間** (プログラムの開始からの経過時間) を返す。ネイティブの C のような CPU 時間ではなく、入力待ちや `sleep` の間も進む。`CLOCK_PROCESS_CPUTIME_ID` も実時間で、この環境で CPU 時間を測る手段は無い (`getrusage` / `times` は正しい値を返さない)。刻みは 1 ミリ秒程度。値はブラウザ上の WebAssembly (`-O0`。ランタイムの初期化は含まない) での経過時間なので、ネイティブ環境の計測とは比べられない (#714) |
+| C | Wasmer SDK | Clang WASM、stdin/stdout 対応。**自由利用・授業・課題の実行ボタンは、`gcc -Wall main.c -o main && ./main` をターミナルに打つ** (#1628。下の「ターミナルのコマンド」)。規格は clang の既定 (GNU 拡張のある C17)、最適化は無し。**試験では、固定の設定でコンパイルして続けて実行し、利用者は変えられない** (#710): target は `-target wasm32-wasip1`、フラグは `-std=c17 -Wall -Wextra -Wpedantic -Werror=implicit-function-declaration -O0` (値の正本は `packages/code-runtime/src/executors/c/CExecutor.ts` の `C_COMPILE_FLAGS`)。試験の規格は C17 の厳密モード (GNU 拡張のモードではない) で、`<math.h>` の `M_PI` や `<time.h>` の `nanosleep` のような POSIX の拡張は、`#define _XOPEN_SOURCE 700` などの機能マクロを `#include` より前に書かないと宣言されない。警告 (未使用の変数・printf の書式の不一致など。未使用の引数は試験だけ) はターミナルとその行のマーカーに出るが、実行は止めない。宣言の無い関数の呼び出しだけはエラーにする。最適化はしない (`-O0`)。コンパイラは Clang 22.1.6 (npm の [`@yowasp/clang`](https://github.com/YoWASP/clang)。初回実行時に約 20 MB を取得。[配信物の更新手順](scripts/README.md)。版の正本は `packages/code-runtime/src/origins.ts` の `CLANG_VERSION`。[ADR-0067](../../docs/adr/0067-yowasp-clang-for-c-and-cpp.md))、ランタイムは `@wasmer/sdk` 0.19.1 (`packages/code-runtime/package.json`)。**`clock()` は実時間** (プログラムの開始からの経過時間) を返す。ネイティブの C のような CPU 時間ではなく、入力待ちや `sleep` の間も進む。`CLOCK_PROCESS_CPUTIME_ID` も実時間で、この環境で CPU 時間を測る手段は無い (`getrusage` / `times` は正しい値を返さない)。刻みは 1 ミリ秒程度。値はブラウザ上の WebAssembly (`-O0`。ランタイムの初期化は含まない) での経過時間なので、ネイティブ環境の計測とは比べられない (#714) |
 | C++ | Wasmer SDK | C と同じ Clang WASM。フラグは C とは別で、`-target wasm32-wasip1 -O2 -std=c++17 -fno-exceptions` (C の固定のフラグは付けない)。`<iostream>` (`std::cout` / `std::cin`)・`<string>`・`<vector>`・`<algorithm>` などの C++ 標準ライブラリが使える (コンパイラと同梱の libc++ はどちらも 22.1.6)。**例外 (`try` / `throw`) は使えない**: 書くと `cannot use 'throw' with exceptions disabled` のコンパイルエラーになる。同梱の libc++abi に例外の実体が無いため ([#573](https://github.com/shinyaoguri/typedcode/issues/573)) |
 | Python | Pyodide 0.27.0 | CPython を WebAssembly にしたもの。本体は配信物に含めていて、最初の実行で読み込む (#1414)。`import` した追加ライブラリ (numpy など) は jsDelivr と PyPI から取る。本体のライセンスは MPL-2.0 で、ソースの在処は `/runner/python/pyodide-0.27.0/pyodide-notice.txt` |
 | JavaScript | ネイティブ | ブラウザ eval + console キャプチャ |
@@ -73,11 +73,13 @@ $ ./main
 
 - コマンドは `&&` と `;` でつなげます。`↑` で前のコマンド、`Tab` で名前の補完、`Ctrl+C` で停止、`Ctrl+D` で入力の終わりです。パイプ (`|`) やフォルダの移動は使えません
 - **ソースを直しても、`gcc` を打ち直すまで `./main` は前のまま動きます**
-- `gcc` には、実行ボタンの固定のフラグ (上の表) は付きません。警告を見るには `-Wall` を付けます
+- **実行ボタンと Ctrl+Enter は、`gcc -Wall main.c -o main && ./main` を打ちます** (#1628)。できるプログラムの名前は、ファイル名から `.c` を取ったものです。「ソース」で選んだファイルと「引数」の値も、同じ行に並びます。`↑` で呼び出して直せます
+- 打った行には、何も足しません。`gcc main.c` では警告が出ないので、警告を見るには `-Wall` を付けます
+- 次のときは、実行ボタンがコマンドを打たず、試験と同じ設定で実行します: ヘッダ (`.h`) のタブ、`gcc` に書けない名前や引数 (`/`・改行など)、「ソース」で選んだファイルと同じ名前のファイルがほかにあるとき、できるプログラムと同じ名前のファイルがあるとき
 - 自由利用では、開いているファイルの全部と、下の「実行で使うファイル」が見えます。授業・課題では、表示中のタブのファイルとその問題の教材だけが見えます
 - **コマンドはタブのソースを書き換えたり消したりしません**。`rm main.c` や `./main > main.c` は断ります
 - `a.out` と `.o` はページを開いている間だけ残り、証明にも提出の ZIP にも入りません
-- **証明には、打った行と、`./main` の開始と終わり方を記録します**。`gcc` は、打った行のほかに、失敗したときだけ結果を記録します
+- **証明には、打った行と、`./main` の開始と終わり方を記録します**。`gcc` は、打った行のほかに、失敗したときだけ結果を記録します。実行ボタンが打った行は、学生が打ったものではないので記録しません
 
 ### p5.js のスケッチ (自由利用だけ)
 
@@ -98,13 +100,13 @@ $ ./main
 
 ### プログラムの引数 (C / C++)
 
-ターミナルの見出しの「引数」ボタンで、アクティブなタブのプログラムに渡す引数 (`argv[1]` 以降) を設定できます (#712。全モードで学生が編集できる)。`argv[0]` は従来どおり `main` で、引数が無ければ argc = 1 です。
+ターミナルの見出しの「引数」ボタンで、アクティブなタブのプログラムに渡す引数 (`argv[1]` 以降) を設定できます (#712。全モードで学生が編集できる)。`argv[0]` はプログラムの名前 (`main.c` なら `main`) で、引数が無ければ argc = 1 です。
 
 - **1 つの欄が 1 つの引数**で、シェルの解釈はしません。空白・引用符・日本語を含む文字列も欄の値のまま 1 つの引数になり、空の欄は空文字列の引数になります
 - **タブごと**に、モード・配布物の作業スペース別の localStorage (`typedcode-run-args` と、casual 以外はその名前のサフィックス) に保存します。リロードしても残り、設定メニューのリセットと、起動時に前のセッションを消して始めるとき (復旧ダイアログの「完全に削除する」と exam) に消えます。言語を変えても消えません (C / C++ に戻すとまた使えます)。保存に失敗したとき (ブラウザの保存領域の容量切れ・使えない環境) は、ダイアログにエラーを出して開いたままにし、引数は保存しません
 - **渡せるのは C / C++ だけ**です。ほかの言語のタブではボタンを押せません (保存済みの引数があっても渡さず、実行するとターミナルにその旨を 1 行出します)
 - **上限**は 32 個・1 つ 1024 文字 (JavaScript の文字列の長さ)、NUL 文字は使えません (C の argv に入らない。値の正本は `packages/editor/src/execution/runArgs.ts` の `MAX_RUN_ARGS` / `MAX_RUN_ARG_LENGTH`)。超えた引数は保存せず、ダイアログに理由を出します (追加は 32 個で止まり、欄の長さは入力で止まる)。保存されている値が壊れている・上限を超えているときは、引数なしとして扱います
-- 実行するとターミナルに `$ Arguments (N): [...]` (各引数を JSON の文字列で。C1 制御文字 U+0080〜U+009F も `\u0080` の形で表示する) を出します。値は実行を始めた時点で固定し、実行中に編集しても次の実行から効きます
+- C では、実行ボタンの打つ行の `./main` の後ろに、必要なら引用符を付けて並びます (#1628)。C++ と試験では、ターミナルに `$ Arguments (N): [...]` (各引数を JSON の文字列で。C1 制御文字 U+0080〜U+009F も `\u0080` の形で表示する) を出します。値は実行を始めた時点で固定し、実行中に編集しても次の実行から効きます
 - **引数は証明 (proof) に記録しません** (stdin と同じく実行の入力で、ソースへの打鍵ではない)。配布物 (`.tcclass` / `.tcexam`) で指定する仕組みはありません
 
 ### 実行で使うファイル (C / C++ と p5.js、自由利用だけ)
