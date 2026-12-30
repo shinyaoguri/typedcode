@@ -275,8 +275,11 @@
   --statusbar-error-bg: #4b0a0f; /* 赤い地の上でも見分けられる濃さ */
 }
 
-/* SEB を指定した試験を SEB の中で開いたとき (#1625)。変えるのは赤だけで、上に載る色は試験と同じものを使う。
-   白い文字が 4.5:1、--statusbar-success が 3:1 に届く濃さにする */
+/* SEB を指定した試験を SEB の中で開いたとき (#1625)。SEB のロゴの青とオレンジにする。バーに載るほかの色は試験と同じ。
+   オレンジの地に白い文字は読めない (2.5:1) ので、名前は濃い色にする */
 :root[data-mode="exam"][data-seb-mode="inside"] {
-  --exam-accent: #8250df;
+  --exam-accent: #f58636;
+  --statusbar-bg: #1969b3;
+  --statusbar-remote-bg: var(--exam-accent);
+  --statusbar-remote-fg: #1f1f1f;
 }

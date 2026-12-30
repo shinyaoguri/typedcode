@@ -1,4 +1,5 @@
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
+import { scanContrast } from './helpers/a11y.js';
 import { type EditorApp, readProofEvents } from './helpers/app.js';
 import { EXAM_STRICT_FLAGS } from './helpers/examFixture.js';
 import { sealExam, START_TOKEN } from './helpers/sealedExam.js';
@@ -11,7 +12,7 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
  *
  * - SEB の中 (UA の `SEB/<版>` と `window.SafeExamBrowser` の両方): 撮影・画面共有・フルスクリーンを求めず、記録もしない。
  *   フォーカスと可視性の記録は残る。別のページへ移る導線 (検証アプリ・GitHub・問題文のリンク) を出さない。
- *   上端の線と下のバーは、試験の赤ではなく紫になる (#1625)
+ *   上端の線と下のバーは、試験の赤ではなく SEB のロゴの色になる (#1625)
  * - SEB の外: 締め出さず、常時の警告を出す。能力は SEB の指定が無いときと同じで、`sebAbsent` を記録し、verify-cli の
  *   `--require-seb` が `seb-opened-outside` で落とす
  *
@@ -80,14 +81,41 @@ async function chooseSebExam(
   return { app, keysModule: exam.keysModule };
 }
 
-/** 上端の線と下のバーが `accent` で、左端の名前が `name` で終わる (#1625) */
-async function expectExamAccent(page: Page, accent: string, name: string): Promise<void> {
+/** 試験の印の見た目 (#1625): 上端の線・下のバー・左端の名前 */
+interface ExamLook {
+  line: string;
+  bar: string;
+  name: string;
+  nameBackground: string;
+  nameColor: string;
+}
+const RED = 'rgb(207, 34, 46)';
+const WHITE = 'rgb(255, 255, 255)';
+const ORANGE = 'rgb(245, 134, 54)';
+const EXAM_LOOK: ExamLook = {
+  line: RED,
+  bar: RED,
+  name: 'TypedCode Exam',
+  nameBackground: WHITE,
+  nameColor: RED,
+};
+const SEB_LOOK: ExamLook = {
+  line: ORANGE,
+  bar: 'rgb(25, 105, 179)',
+  name: 'TypedCode Exam (SEB)',
+  nameBackground: ORANGE,
+  nameColor: 'rgb(31, 31, 31)',
+};
+
+async function expectExamLook(page: Page, look: ExamLook): Promise<void> {
   const statusbar = page.locator('.statusbar');
-  await expect(statusbar).toHaveCSS('background-color', accent);
-  await expect(statusbar.locator('.mode-badge')).toHaveCSS('color', accent);
-  await expect(statusbar.locator('.mode-badge')).toHaveText(name);
+  const badge = statusbar.locator('.mode-badge');
+  await expect(statusbar).toHaveCSS('background-color', look.bar);
+  await expect(badge).toHaveText(look.name);
+  await expect(badge).toHaveCSS('background-color', look.nameBackground);
+  await expect(badge).toHaveCSS('color', look.nameColor);
   const line = await page.evaluate(() => getComputedStyle(document.body, '::before').backgroundColor);
-  expect(line).toBe(accent);
+  expect(line).toBe(look.line);
 }
 
 /** 押しても既定の動作 (別のページへ移る) が止められるか */
@@ -136,18 +164,19 @@ test.describe('SEB の中で開いた SEB 指定の試験', () => {
     }
   });
 
-  test('下のバーと上端の線が紫になり、名前に (SEB) が付き、狭い画面でも項目が折り返さない (#1625)', async ({
+  test('下のバーと上端の線が SEB のロゴの色になり、名前に (SEB) が付き、狭い画面でも項目が折り返さない (#1625)', async ({
     page,
   }) => {
     const { app } = await chooseSebExam(page, '/seb/exam');
     // 監督コードを入れる前から、SEB の中だと分かる
     await app.waitExamGateStep('unlock');
-    await expectExamAccent(page, 'rgb(130, 80, 223)', 'TypedCode Exam (SEB)');
+    await expectExamLook(page, SEB_LOOK);
 
     await app.unlockExam(START_TOKEN);
     await app.typeCode('int a;\n');
     await app.waitForSynced();
-    await expectExamAccent(page, 'rgb(130, 80, 223)', 'TypedCode Exam (SEB)');
+    await expectExamLook(page, SEB_LOOK);
+    expect((await scanContrast(page, '.statusbar')).violations, '下のバーの文字の読みやすさ').toEqual([]);
     await page.setViewportSize({ width: 1000, height: 700 });
     // 時計は右端で切れず、折り返した項目 (バーの 22px より高くなる) も無い
     const clockRight = await page.locator('#statusbar-clock').evaluate((clock) => clock.getBoundingClientRect().right);
@@ -201,7 +230,7 @@ test('SEB の外で開いた SEB 指定の試験は、締め出さずに警告�
   await expect(html).toHaveAttribute('data-cap-pre-export-best-effort', 'true');
   await expectOnBar(page, 'seb-outside');
   // SEB の外では、ふつうの試験と同じ赤のまま (#1625)
-  await expectExamAccent(page, 'rgb(207, 34, 46)', 'TypedCode Exam');
+  await expectExamLook(page, EXAM_LOOK);
 
   await app.waitExamAttestation();
   await app.unlockExam(START_TOKEN);
