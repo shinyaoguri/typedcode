@@ -101,12 +101,14 @@ test.describe('SEB の中で受けた、SEB 指定の試験', () => {
     await app.reloadAndResume();
     await expect.poll(hang.calls).toBe(1);
     expect(page.url()).toContain(`${query}&sebNonce=`);
-    await hang.remove();
     // 次の記録が始まる前 (nonce を取れない間) に、起動の処理だけで URL が元に戻っている
     const refused = await injectApiFault(page, 'seb/nonce', '503');
     await app.reloadAndResume();
     await expect.poll(refused.calls).toBeGreaterThan(0);
     expect(page.url()).toBe(url);
+    // 止めた署名の要求は、読み込み直しで取り消された後に外す (先に外すと Workers に届き、読み込み直す前に記録が付く)
+    await hang.remove();
+    expect(api.attested()).toBe(2);
     await refused.remove();
     // 間隔を置いて試し直し、記録が付く
     await waitSebAttested(page, api, 3);

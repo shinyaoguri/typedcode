@@ -17,7 +17,7 @@ import { t } from '../../i18n/index.js';
 import { showInputConditions } from './inputConditionList.js';
 import { renderMarkdown } from '@typedcode/app-ui/markdown';
 
-/** コピー成功の表示 (`copied`) を残す時間。コードのコピー (`#copy-code-btn`) と揃える。 */
+/** コピー成功の表示 (`copied`) を残す時間。 */
 const COPIED_FEEDBACK_MS = 2000;
 
 /** `<pre>` に出すときだけ末尾の改行 1 つを落とす (`"8\n"` の空行を見せない)。コピーには元の文字列を使う。 */

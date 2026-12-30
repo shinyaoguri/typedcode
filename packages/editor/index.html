@@ -234,10 +234,10 @@
               </div>
               <!-- 実行と停止 (#1397)。タブの列 (#editor-tabs) の外に置き、列がスクロールしても動かさない -->
               <div class="editor-actions">
-                <button type="button" class="icon-btn hidden" id="stop-code-btn" data-i18n-title="activityBar.stopExecution" title="Stop Execution">
+                <button type="button" class="icon-btn icon-btn-primary hidden" id="stop-code-btn" data-i18n-title="activityBar.stopExecution" title="Stop Execution">
                   <i class="codicon codicon-debug-stop" aria-hidden="true"></i>
                 </button>
-                <button type="button" class="icon-btn" id="run-code-btn" data-i18n-title="activityBar.runCode" title="Run Code (Ctrl+Enter)">
+                <button type="button" class="icon-btn icon-btn-primary" id="run-code-btn" data-i18n-title="activityBar.runCode" title="Run Code (Ctrl+Enter)">
                   <i class="codicon codicon-play" aria-hidden="true"></i>
                 </button>
                 <!-- パネルの開閉 (#1554)。開いているあいだ JS が active を付ける -->
@@ -256,9 +256,6 @@
               <p data-i18n="noOpenFile.description">書いたファイルは残っていて、提出にも入ります。一覧から選ぶと、続きから記録されます。</p>
               <button type="button" class="btn btn-primary" data-action="open-explorer" data-i18n="noOpenFile.openList">ファイルの一覧を開く</button>
             </div>
-            <button id="copy-code-btn" class="icon-btn copy-code-btn" data-i18n-title="activityBar.copyCode" title="コードをコピー">
-              <i class="codicon codicon-copy"></i>
-            </button>
             <div id="editor"></div>
           </div>
 

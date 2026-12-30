@@ -57,7 +57,7 @@ function setup(opts: { mode?: EditorMode; classWorkspace?: ClassWorkspace } = {}
   };
   const terminal = { writeInfo: vi.fn(), fit: vi.fn() };
   const ctx = {
-    editor: { focus: vi.fn(), getValue: () => 'shown code' },
+    editor: { focus: vi.fn() },
     capabilities: capabilitiesFor(opts.mode ?? 'casual'),
     examMode: false,
     classWorkspace: opts.classWorkspace ?? null,
@@ -229,16 +229,6 @@ describe('initializeCodeExecution', () => {
 
     callbacks.onRuntimeStatusChange?.('c', 'ready');
     expect(ctx.runtime.updateIndicator).toHaveBeenCalledExactlyOnceWith('cpp');
-  });
-
-  it('copies the shown code to the clipboard', async () => {
-    const writeText = vi.fn(async () => {});
-    vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue({ writeText } as unknown as Clipboard);
-    setup();
-    $('#copy-code-btn').click();
-    await flush();
-
-    expect(writeText).toHaveBeenCalledExactlyOnceWith('shown code');
   });
 
   describe('in a class workspace', () => {

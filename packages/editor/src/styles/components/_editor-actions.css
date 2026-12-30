@@ -13,25 +13,3 @@
 .editor-actions .icon-btn.hidden {
   display: none;
 }
-
-/* コードをコピーするボタン (.icon-btn)。コードの上に重ねるので、地と枠を付ける */
-.copy-code-btn {
-  position: absolute;
-  top: 43px;
-  right: 24px;
-  z-index: 1000;
-}
-
-.copy-code-btn,
-.copy-code-btn:hover:not(:disabled, [aria-disabled="true"]) {
-  border: 1px solid var(--border-color);
-  background-color: var(--bg-secondary);
-}
-
-.copy-code-btn.copied {
-  color: var(--accent-success);
-}
-
-.copy-code-btn.copied i::before {
-  content: "\eab2"; /* check */
-}

@@ -66,6 +66,7 @@ CSS は [`styles/components/_controls.css`](../styles/components/_controls.css)�
 | `.btn .btn-on-strip` | 色の付いた帯の上。地は帯の色のまま、文字の色の枠で示す |
 | `.btn-block` | 上のどれかに重ねる。置いた所の幅いっぱいにする |
 | `.icon-btn` | アイコンだけのボタン (サイドバーの見出し・タブの列の端・ダイアログの閉じる印)。`title` と `aria-label` を付ける。開いている・入のものは `aria-expanded` / `aria-pressed` / `.active` |
+| `.icon-btn .icon-btn-primary` | その画面でいちばん使う操作のアイコン (エディタの実行と停止)。文字の色を、開いている・入のものと同じ `--text-primary` にする |
 | `.icon-btn .icon-btn-text` | 短い文字を添えるアイコンのボタン |
 | `.text-input` | 1 行と複数行の入力欄・選択肢。コードを書く欄だけ `.text-input-mono` を重ねる |
 

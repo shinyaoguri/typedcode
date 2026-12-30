@@ -288,18 +288,4 @@ export function initializeCodeExecution(ctx: AppContext, deps: CodeExecutionDeps
     panelId: 'log-viewer',
     eventCountItemId: 'event-count-item',
   });
-
-  const copyCodeBtn = document.getElementById('copy-code-btn');
-  copyCodeBtn?.addEventListener('click', async () => {
-    try {
-      const code = ctx.editor.getValue();
-      await navigator.clipboard.writeText(code);
-      copyCodeBtn.classList.add('copied');
-      showNotification(t('notifications.codeCopied'));
-      setTimeout(() => copyCodeBtn.classList.remove('copied'), 2000);
-    } catch (error) {
-      console.error('[TypedCode] Copy failed:', error);
-      showNotification(t('notifications.copyFailed'));
-    }
-  });
 }
