@@ -13,8 +13,8 @@ cc="${CC:-clang}"
 tmp="${TMPDIR:-/tmp}"
 work="$(mktemp -d "${tmp%/}/c-native.XXXXXX")" || exit 1
 
-# TypedCode と同じ設定 (packages/code-runtime/src/executors/c/CExecutor.ts の C_COMPILE_FLAGS)
-c_flags=(-std=c17 -Wall -Wextra -Wpedantic -Werror=implicit-function-declaration -O0)
+# TypedCode と同じ設定 (packages/code-runtime/src/executors/c/compileFlags.ts の C_COMPILE_FLAGS)
+c_flags=(-Wall)
 # 未定義動作を見つけたら、その場で止めて 0 以外で終わらせる
 san_flags=(-g '-fsanitize=address,undefined' -fno-sanitize-recover=all -fno-omit-frame-pointer)
 

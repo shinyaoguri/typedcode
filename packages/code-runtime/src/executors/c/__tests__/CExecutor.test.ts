@@ -13,6 +13,7 @@ import type {
   InteractiveStdin,
 } from '../../interfaces/ILanguageExecutor.js';
 import { CLANG_BUNDLE_SIZE } from '../../../origins.js';
+import { C_COMPILE_FLAGS } from '../compileFlags.js';
 import { ClangFetchError } from '../errors.js';
 import {
   BAD_FLAG_DRIVER_OUTPUT,
@@ -331,9 +332,7 @@ vi.mock('@wasmer/sdk', () => {
   return { Wasmer, CommandRef };
 });
 
-const { CExecutor, C_COMPILE_FLAGS, STDOUT_SUPPORT_SOURCE, buildClangArgs, pipeInteractiveStdin } = await import(
-  '../CExecutor.js'
-);
+const { CExecutor, STDOUT_SUPPORT_SOURCE, buildClangArgs, pipeInteractiveStdin } = await import('../CExecutor.js');
 const { CppExecutor } = await import('../../cpp/CppExecutor.js');
 const { C_EXECUTOR_CONFIG, CPP_EXECUTOR_CONFIG } = await import('../LazyClangExecutor.js');
 
@@ -1122,18 +1121,11 @@ const FATAL_ERROR = `/workspace/main.c:2:10: fatal error: 'student.h' file not f
 `;
 
 describe('fixed C compile flags (#710)', () => {
-  it('fixes the C standard, warnings and optimization to the values adopted for classes', () => {
-    expect(C_COMPILE_FLAGS).toEqual([
-      '-std=c17',
-      '-Wall',
-      '-Wextra',
-      '-Wpedantic',
-      '-Werror=implicit-function-declaration',
-      '-O0',
-    ]);
+  it('turns the usual warnings on, and leaves the standard and the optimization to clang (#1632)', () => {
+    expect(C_COMPILE_FLAGS).toEqual(['-Wall']);
   });
 
-  it('passes exactly the fixed C flags to clang, after the target and the clock() macro and before the link arguments, with no other optimization level', async () => {
+  it('passes exactly the fixed C flags to clang, after the target and the clock() macro and before the link arguments, with no optimization level', async () => {
     const executor = await readyExecutor();
 
     await executor.run('int main(void){return 0;}', collectCallbacks().callbacks);
@@ -1148,7 +1140,7 @@ describe('fixed C compile flags (#710)', () => {
       '-lwasi-emulated-process-clocks',
       '-Wl,-z,stack-size=8388608,--max-memory=1073741824,--wrap=malloc,--wrap=calloc,--wrap=realloc',
     ]);
-    expect(args.filter((arg) => /^-O/.test(arg))).toEqual(['-O0']);
+    expect(args.filter((arg) => /^-(?:O|std)/.test(arg))).toEqual([]);
   });
 
   it('gives the C++ driver its own compile arguments and mixes none of the C-only flags into them', async () => {

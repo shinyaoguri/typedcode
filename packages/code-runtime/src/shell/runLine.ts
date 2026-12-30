@@ -3,10 +3,8 @@
  * 指定を全部書く。打った行と同じ経路 (`ShellSession`) で動くので、ここに無い指定で動きが変わることは無い。
  */
 
+import { C_COMPILE_FLAGS } from '../executors/c/compileFlags.js';
 import { isCSourcePath } from '../executors/files/programSources.js';
-
-/** 警告を出す指定。入門の授業で最初に教える `-Wall` だけにし、行を短くする */
-const FLAGS: readonly string[] = ['-Wall'];
 
 /** 引用符の要らない文字だけの単語 */
 const PLAIN_WORD = /^[\p{L}\p{M}\p{N}_@%+=:,./-]+$/u;
@@ -32,7 +30,7 @@ export function compileAndRunLine(
 ): string | null {
   const program = programNameOf(entryPath);
   const sources = [entryPath, ...otherPaths.filter(isCSourcePath)].map(asFile);
-  const build = ['gcc', ...FLAGS, ...sources, '-o', asFile(program)];
+  const build = ['gcc', ...C_COMPILE_FLAGS, ...sources, '-o', asFile(program)];
   const line = `${build.map(quoteWord).join(' ')} && ${[`./${program}`, ...args].map(quoteWord).join(' ')}`;
   return /\p{Cc}/u.test(line) ? null : line;
 }
