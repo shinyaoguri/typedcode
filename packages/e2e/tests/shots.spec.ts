@@ -714,6 +714,11 @@ const SHOTS = [
     file: '102-author-export-result-en.png',
     caption: '作問画面: 102 と同じ画面を英語で (#1603)',
   },
+  {
+    file: '105-terms-proof-and-storage.png',
+    caption:
+      'エディタ (授業モード): 利用規約の「ハッシュチェーンと証明」と「データ保存」を開いた状態 (SEB の記録とサーバへ送るもの。#1602)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -1842,6 +1847,19 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await bot.locator('summary').click();
     await bot.locator('[data-i18n-html="terms.botDetectionDesc"]').scrollIntoViewIfNeeded();
     await shoot(page, '16-terms-bot-detection.png');
+  });
+
+  // 105 (#1602): 利用規約のうち、証明に残るものとサーバへ送るもの。長いので 2 つを開いて、モーダルを広げて撮る
+  test('利用規約の証明とデータ保存の説明を撮る @shots', async ({ page }) => {
+    const app = new EditorApp(page);
+    await page.setViewportSize({ width: 1280, height: 1600 });
+    await app.openModeFresh('class', { acceptTerms: false, waitReady: false });
+    await waitDialogOpen(app, 'terms');
+    for (const title of ['terms.hashChainTitle', 'terms.dataStorageTitle']) {
+      await page.locator(`[data-dialog="terms"] details:has([data-i18n="${title}"]) summary`).click();
+    }
+    await page.locator('[data-dialog="terms"] [data-i18n-html="terms.dataStorageDesc"]').scrollIntoViewIfNeeded();
+    await shoot(page, '105-terms-proof-and-storage.png');
   });
 
   // 18 (#240 / #644): 利用規約のモーダルの冒頭。どのモードでも証明しないことの注記が案内の直後にある

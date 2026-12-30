@@ -212,6 +212,7 @@ export interface TranslationKeys {
     hashChainCheckpoint: string;
     hashChainPosw: string;
     hashChainFingerprint: string;
+    hashChainSeb: string;
     hashChainNote: string;
 
     // Bot Detection

@@ -176,9 +176,11 @@ export const en: TranslationKeys = {
     hashChainCheckpoint:
       'Checkpoints: Checkpoints are created at regular intervals to mark proof segments. When a server signature is received, its receipt is recorded as well',
     hashChainPosw:
-      'Proof of Sequential Work (PoSW): In exam tabs and in tabs that started recording in an earlier format, a sequential computation is run for each operation event and its result is included in the proof. This computation runs in a Web Worker in the background. Other tabs do not run it',
+      'Proof of Sequential Work (PoSW): In tabs that started recording in an earlier format, a sequential computation is run for each operation event and its result is included in the proof. This computation runs in a Web Worker in the background. Other tabs do not run it',
     hashChainFingerprint:
       'Browser fingerprint: Proof files include the following browser environment information — user agent, language settings (list of preferred languages), platform, number of CPU cores, device memory, screen (resolution, color depth, pixel ratio), timezone (UTC offset), GPU vendor and renderer names, whether cookies are enabled, Do Not Track setting, and number of touch points. Canvas rendering output and the list of installed fonts are not collected',
+    hashChainSeb:
+      'Safe Exam Browser (SEB) record: If you open an exam that requires SEB inside SEB, the proof includes a record, signed by the server with the time, of the page URL and hashes calculated from that URL and the SEB settings. If you open it outside SEB, the proof includes the fact that it was opened outside',
     hashChainNote:
       'This mechanism allows third parties to verify that the recorded sequence of edits has not been altered afterwards.',
 
@@ -195,7 +197,7 @@ export const en: TranslationKeys = {
     // Data Storage
     dataStorageTitle: 'Data Storage',
     dataStorageDesc:
-      "<strong>Your code, keystrokes and personal information are never sent, and all data is stored only in your browser's local storage (IndexedDB). The only things sent to the server are the Turnstile token for human verification and, for timestamping, the session ID, a hash of the device fingerprint, and hash-chain values with their timestamps.</strong>",
+      "<strong>Your code, keystrokes and personal information are never sent, and all data is stored only in your browser's local storage (IndexedDB). The only things sent to the server are the Turnstile token for human verification; for timestamping, the session ID, a hash of the device fingerprint, and hash-chain values with their timestamps; and, for the Safe Exam Browser (SEB) record in exams that require SEB, the page URL and hashes calculated from that URL and the SEB settings.</strong>",
     dataStorageDetailHeading: 'Data stored:',
     dataStorageCode: 'Editor content: Source files of code you create',
     dataStorageEvents: 'Operation logs: All keystroke, cursor movement, and external input event data',

@@ -17,8 +17,11 @@ const storeAcceptance = (version: string): void =>
 describe('terms version', () => {
   beforeEach(() => localStorage.clear());
 
-  it('asks again someone who accepted 1.0, the terms before typing-proof@2 became the default', () => {
-    storeAcceptance('1.0');
+  it.each([
+    ['1.0', 'the terms before typing-proof@2 became the default (#1386)'],
+    ['1.1', 'the terms without the Safe Exam Browser record (#1602)'],
+  ])('asks again someone who accepted %s, %s', (version) => {
+    storeAcceptance(version);
     expect(hasAcceptedTerms()).toBe(false);
   });
 
