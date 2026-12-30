@@ -101,6 +101,8 @@ export interface TranslationKeys {
     importTemplate: string;
     /** 削除したファイルと、取り込みなどで外れたファイルの一覧を開く項目 (#317 / #1513) */
     deletedFiles: string;
+    /** 右の境目の名前 (支援技術だけに伝わる。#1608) */
+    resize: string;
     /** ファイルが 1 つも無いとき */
     empty: string;
     /** タブを閉じたファイルの行に添える印 (#1311) */

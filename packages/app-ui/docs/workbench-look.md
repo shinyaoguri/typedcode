@@ -88,6 +88,24 @@ CSS は [`styles/components/_pane.css`](../styles/components/_pane.css)。アプ
 
 見出しと下のパネルのタブは、文字だけにする。アイコンや下の線を足さない。
 
+### サイドバーの境目 (#1608)
+
+CSS は [`styles/components/_sash.css`](../styles/components/_sash.css)、振る舞いは [`src/paneSash.ts`](../src/paneSash.ts)。使うのはエディタのエクスプローラー。作問画面の幅は固定で、検証 Web は以前からの自分の境目を使っている。
+
+```html
+<aside aria-labelledby="…"><!-- display: contents -->
+  <div id="explorer">…</div>
+  <hr class="sash" aria-orientation="vertical" aria-label="…">
+</aside>
+<main class="workbench">…</main>
+```
+
+- **帯はパネルと、残りの幅を取る要素の間に並べる**。4px の帯を境界線に重ね、並びの幅は取らない。フォーカスを受けるので、パネルと同じランドマークに入れる (外に置くと axe の `region` に掛かる)
+- **`aria-controls` を付けない**: `dialogA11y.ts` は `aria-controls` の付いた要素を、メニューを開くボタンとして扱う。付けると、パネルの中から開いたダイアログを閉じたときに、フォーカスが元のボタンではなく境目へ移る
+- **既定の幅 (`flex-basis`) と、狭める限度 (`min-width`) は、アプリの CSS の 2 つの要素に書く**。`PaneSash` は読むだけ。パネルは `flex-shrink: 1` にして、画面が狭くなったら縮める
+- 操作は VS Code と同じ: 限度の半分より狭い所まで引くと閉じる。閉じていても、左端のバーの右を引くと開く。ダブルクリックで既定の幅に戻る。色 (`--focus-border`) は、ポインタを載せて 0.3 秒たつか、引いている間に付く
+- 矢印キーで幅を変えられるのは VS Code に無い操作で、ドラッグできない人のために足している
+
 ### ダイアログ (#1563)
 
 CSS は [`styles/components/_dialog.css`](../styles/components/_dialog.css)。操作を求める画面・知らせる画面・記録を止める画面・試験の開始の画面が、全部これを使う。

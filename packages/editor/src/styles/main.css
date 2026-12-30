@@ -30,6 +30,7 @@
 @import "./components/_tab-rename.css";
 @import "./components/_editor-actions.css";
 @import "@typedcode/app-ui/styles/components/_file-tree.css";
+@import "@typedcode/app-ui/styles/components/_sash.css";
 @import "./components/_explorer.css";
 @import "./components/_terminal.css";
 @import "./components/_log-viewer.css";

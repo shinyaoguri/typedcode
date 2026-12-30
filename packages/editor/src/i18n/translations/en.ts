@@ -73,6 +73,7 @@ export const en: TranslationKeys = {
     moreActions: 'More Actions',
     importTemplate: 'Import Template',
     deletedFiles: 'Deleted files',
+    resize: 'Resize the Explorer',
     empty: 'No files.',
     closed: 'closed',
     delete: 'Delete "${name}"',

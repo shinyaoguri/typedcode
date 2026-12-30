@@ -73,6 +73,7 @@ export const ja: TranslationKeys = {
     moreActions: 'その他のアクション',
     importTemplate: 'テンプレート読込',
     deletedFiles: '削除したファイル',
+    resize: 'エクスプローラーの幅を変える',
     empty: 'ファイルはありません。',
     closed: '閉じています',
     delete: '「${name}」を削除',

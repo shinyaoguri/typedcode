@@ -5,6 +5,7 @@
   flex-direction: column;
   overflow: hidden;
   position: relative;
+  min-width: 220px; /* エクスプローラーを広げても残す幅 */
 }
 
 .workbench-upper {

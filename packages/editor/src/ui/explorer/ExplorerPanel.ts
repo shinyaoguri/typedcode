@@ -10,12 +10,14 @@
  * 入らないので、ここへ落としたものはコードに入らず、記録もされない。自由利用では落としたファイルを入力に足す。それ以外では、
  * ブラウザがそのファイルを開いてページを離れないように、既定の動作だけを止める。
  *
- * 開閉は `localStorage` に残す (テーマと同じく、どの入口でも共通の設定)。書けない環境では、その場の開閉だけが効く。
+ * 開閉と幅は `localStorage` に残す (テーマと同じく、どの入口でも共通の設定)。書けない環境では、その場の開閉と幅だけが効く。
+ * 幅は右の境目 (`#explorer-sash`) を引いて変える (#1608。app-ui の `PaneSash`)。
  *
  * 状態契約 (packages/editor/docs/state-contract.md): `#explorer` の `data-open` などと、一覧の行の `data-explorer-item` など。
  */
 
 import { FileTree } from '@typedcode/app-ui/file-tree';
+import { PaneSash } from '@typedcode/app-ui/pane-sash';
 import { supportsInputFiles } from '@typedcode/code-runtime/execution';
 import type { ClassRunFiles } from '../../execution/ClassRunFiles.js';
 import type { RunFiles } from '../../execution/RunFiles.js';
@@ -24,6 +26,7 @@ import { type ExplorerFiles, type ExplorerItem, explorerTree, type SourceEntry }
 import { RunFilesNotes } from './RunFilesNotes.js';
 
 const OPEN_STORAGE_KEY = 'typedcode-explorer-open';
+const WIDTH_STORAGE_KEY = 'typedcode-explorer-width';
 
 export interface ExplorerPanelDeps {
   /** 並べるソース (タブの列と同じ順) */
@@ -41,6 +44,7 @@ export class ExplorerPanel {
   private readonly tree: FileTree;
   private readonly empty: HTMLElement;
   private readonly picker: HTMLInputElement;
+  private readonly sash: PaneSash;
   private items: ReadonlyMap<string, ExplorerItem> = new Map();
   private files: RunFiles | ClassRunFiles | null = null;
   private notes: RunFilesNotes | null = null;
@@ -49,12 +53,17 @@ export class ExplorerPanel {
   static fromDocument(deps: ExplorerPanelDeps): ExplorerPanel | null {
     const panel = document.getElementById('explorer');
     const toggleButton = document.getElementById('toggle-explorer-btn');
-    return panel && toggleButton ? new ExplorerPanel(panel, toggleButton, deps) : null;
+    const sash = document.getElementById('explorer-sash');
+    const workbench = document.querySelector<HTMLElement>('.workbench');
+    return panel && toggleButton && sash && workbench
+      ? new ExplorerPanel(panel, toggleButton, { sash, rest: workbench }, deps)
+      : null;
   }
 
   private constructor(
     private readonly panel: HTMLElement,
     private readonly toggleButton: HTMLElement,
+    border: { sash: HTMLElement; rest: HTMLElement },
     private readonly deps: ExplorerPanelDeps
   ) {
     this.empty = panel.querySelector<HTMLElement>('[data-role="empty"]')!;
@@ -88,6 +97,13 @@ export class ExplorerPanel {
       delete panel.dataset.dropTarget;
     });
 
+    this.sash = new PaneSash({
+      ...border,
+      pane: panel,
+      storageKey: WIDTH_STORAGE_KEY,
+      isOpen: () => this.isOpen,
+      setOpen: (open) => this.setOpen(open),
+    });
     this.applyOpen(readStoredOpen());
     this.refresh();
   }
@@ -218,6 +234,7 @@ export class ExplorerPanel {
     this.panel.dataset.open = String(open);
     this.toggleButton.classList.toggle('active', open);
     this.toggleButton.setAttribute('aria-expanded', String(open));
+    this.sash.refresh();
   }
 }
 
