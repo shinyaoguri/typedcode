@@ -3,7 +3,7 @@ import { webcrypto } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { devices, expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { CLANG_BUNDLE_SIZE } from '../../code-runtime/src/origins.js';
 import { EditorApp, NEUTRAL_PATH, appendToStoredTabContent, listProofEntries, writeZipVariant } from './helpers/app.js';
 import {
@@ -81,6 +81,7 @@ import {
 } from './helpers/scenario.js';
 import { hideAutomationSigns } from './helpers/automationSigns.js';
 import { loseSavedExamPackage, sealExam, START_TOKEN } from './helpers/sealedExam.js';
+import { chooseSebExamFile, installSebWithConfigKey, SEB_TOKENS } from './helpers/seb.js';
 
 /**
  * 見た目・動きの証跡 (`@shots`, #391 / ADR-0036)。**何も assert しない**。人が見るための画像を吐くだけ。
@@ -755,6 +756,11 @@ const SHOTS = [
     file: '109-editor-terminal-commands.png',
     caption:
       'エディタ (自由利用): C のタブのターミナルに gcc と ./main を打ったところ。base ではコマンドを打てない (#1619)',
+  },
+  {
+    file: '110-exam-in-seb.png',
+    caption:
+      'エディタ: Safe Exam Browser を指定した試験を、その中で開いた画面。試験の赤の代わりに、下のバーが青、上端の線と左下の名前がオレンジになる (#1625)',
   },
 ] as const;
 
@@ -1491,6 +1497,25 @@ async function shootExamAssistOff(page: Page, files: { gate: ShotFile; editing: 
   await shoot(page, files.editing);
 }
 
+/** SEB を指定した試験を、SEB の中 (UA と JS API を足した Chromium) で開いた画面 (#1625) */
+async function shootExamInSeb(page: Page, file: ShotFile): Promise<void> {
+  const examId = 'shots-1625';
+  await hideAutomationSigns(page);
+  await installSebWithConfigKey(page, 'a'.repeat(64));
+  const exam = await sealExam(page, {
+    examId,
+    seb: { configKeys: ['a'.repeat(64)] },
+    input: null,
+    problems: [{ problemId: 'p1', statement: '# Problem 1\n\nPrint the largest of three integers.\n' }],
+  });
+  const app = await chooseSebExamFile(page, '/seb/exam', { examId, path: exam.path });
+  await app.waitExamGateStep('unlock');
+  await app.unlockExam(START_TOKEN);
+  await app.typeCode('int max(int a, int b) {\nreturn a > b ? a : b;');
+  await app.waitForSynced();
+  await shoot(page, file);
+}
+
 /**
  * /author の「別のフォルダへコピー」で、コピー先に同じ名前のファイルがあったときの結果のダイアログを撮る (#800)。
  * コピー先は OPFS の別のフォルダで、dev フックでピッカーの結果を差し替える
@@ -1933,6 +1958,14 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await typeTerminalLine(page, '2 3');
     await expect.poll(async () => (await terminalRows(page)).slice(-2)).toEqual(['5', '$']);
     await shoot(page, '109-editor-terminal-commands.png');
+  });
+
+  // 110 (#1625): SEB の中で開いた、SEB を指定した試験
+  test.describe(() => {
+    test.use({ userAgent: `${devices['Desktop Chrome'].userAgent}${SEB_TOKENS}` });
+    test('SEB の中で開いた試験を撮る @shots', async ({ page }) => {
+      await shootExamInSeb(page, '110-exam-in-seb.png');
+    });
   });
 
   // 58〜61 (#1311): タブを閉じたファイルの見え方。言語の違うファイルを 2 つ作り、1 つ目から順に閉じる

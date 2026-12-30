@@ -102,6 +102,12 @@
   opacity: 0.6;
 }
 
+/* 幅が足りないときは、ハッシュの文字だけを縮める。ほかの項目は折り返さず、右端の時計も切れない (#1625) */
+.statusbar-left,
+.statusbar .hash-status {
+  min-width: 0;
+}
+
 .statusbar .hash-status {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -117,6 +123,7 @@
 /* Sync status indicator */
 .statusbar .sync-status {
   font-size: 11px;
+  white-space: nowrap;
 }
 
 /* 文字はバーの文字色のままにし、状態の色はアイコンだけに付ける (小さい文字を 4.5:1 で読めるように。#737 / #971) */

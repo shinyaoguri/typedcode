@@ -13,7 +13,7 @@ const mode = editorLocation.mode;
 setStorageNamespace(editorLocation.namespace);
 const examMode = mode === 'exam';
 
-// 試験の赤 (上端の線とステータスバー) は <html> の data-mode で決まる (app-ui の _colors.css)。
+// 試験の赤 (上端の線とステータスバー) は <html> の data-mode で決まる。SEB の中の色は data-seb-mode も見る (app-ui の _colors.css)。
 document.documentElement.setAttribute('data-mode', mode);
 // 状態契約 (packages/editor/AGENTS.md「状態契約」): アプリの段階。boot / initializeApp が進める。
 setAppState('initializing');
@@ -249,7 +249,7 @@ setSebContract(sebMode, pageExitsAllowed);
 if (!pageExitsAllowed) blockPageExits();
 
 // 試験のときだけ、下のバーの左端に試験であることを出す (#1548 / #1554。ほかのモードの名前は出さない)。
-renderModeBadge(mode);
+renderModeBadge(mode, sebMode);
 // beta のビルドなら、その印と安定版へのリンクを画面の上端に出す (#1103)
 renderBetaNotice(pageExitsAllowed);
 // SEB で受ける指定の試験を SEB の外で開いた: 締め出さず、常時の警告を出す (ADR-0008 の「止めない」)
