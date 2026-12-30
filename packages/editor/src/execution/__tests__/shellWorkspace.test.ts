@@ -36,6 +36,39 @@ function workspace(
   return { shell, notifyUnavailable };
 }
 
+describe('the line of the run button (#1628)', () => {
+  const HEADER = tab('3', 'add.h', '');
+
+  it('compiles the entry with the chosen sources, and passes the arguments', () => {
+    const { shell } = workspace(MAIN, { runFiles: new RunFiles(), all: [MAIN, ADD, HEADER] });
+    expect(shell.runLine(MAIN, [], [])).toBe(`gcc -Wall main.c -o main && ./main`);
+    expect(shell.runLine(MAIN, [ADD, HEADER], ['a b'])).toBe(`gcc -Wall main.c add.c -o main && ./main 'a b'`);
+  });
+
+  it('gives no line when the same line would do something else', () => {
+    const line = (all: ProgramSourceTab[], selected: ProgramSourceTab[] = [], args: string[] = []) =>
+      workspace(MAIN, { runFiles: new RunFiles(), all }).shell.runLine(MAIN, selected, args);
+    const hidden = tab('4', 'add', 'int other(){}');
+    expect(line([MAIN, ADD, hidden], [ADD])).not.toBeNull();
+    expect(line([MAIN, ADD, hidden], [hidden])).toBeNull();
+    expect(line([MAIN], [], ['a\nb'])).toBeNull();
+    expect(workspace(tab('5', 'a/b', '')).shell.runLine(tab('5', 'a/b', ''), [], [])).toBeNull();
+
+    // 前の実行が main というファイルか、その名前のフォルダを作った
+    for (const path of ['main', 'main/out.txt']) {
+      const runFiles = new RunFiles();
+      runFiles.receiveOutput({ files: [written(path)], issues: [], removedInputs: [] }, { tabId: '1', tabName: null });
+      expect(workspace(MAIN, { runFiles }).shell.runLine(MAIN, [], [])).toBeNull();
+    }
+  });
+});
+
+it('opens the folder of the given tab, or of the shown one if that is gone', async () => {
+  const { shell } = workspace(ADD);
+  expect((await shell.open(MAIN.id))?.key).toBe(MAIN.id);
+  expect((await shell.open('deleted'))?.key).toBe(ADD.id);
+});
+
 describe('free use', () => {
   it('shows every tab, the input files and what the last run wrote', async () => {
     const runFiles = new RunFiles();

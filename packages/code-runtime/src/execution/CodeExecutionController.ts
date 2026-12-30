@@ -240,6 +240,8 @@ export interface ExecutionTarget {
 
 /** ターミナルのコマンド (#1619) の、`gcc` と `./main` に共通の部分 */
 interface CommandTarget {
+  /** 2 つ以上のソースを使うとき、start の記録に載せる一覧 (#713 と同じ形) */
+  programSources?: CodeExecutionSource[];
   filename: string;
   /** 記録とマーカーの既定のタブ。`ExecutionTarget.ownerTabId` と同じ扱い */
   ownerTabId?: string;
@@ -260,8 +262,6 @@ export interface ProgramCommand extends CommandTarget, BuiltProgram {
   args: readonly string[];
   /** 入口のソース (作ったときの中身) */
   code: string;
-  /** 2 つ以上のソースから作ったとき、start の記録に載せる一覧 (#713 と同じ形) */
-  programSources?: CodeExecutionSource[];
   /** `ExecutionTarget.inputFiles` と同じ */
   inputFiles?: readonly ExecutionFile[];
   /** `<` で渡す入力。渡すと、ターミナルにはつながない */
@@ -574,7 +574,7 @@ export class CodeExecutionController {
       },
       !isBuild
     );
-    record.start(this.translate('codeExecution', { filename }), isBuild ? undefined : command.programSources);
+    record.start(this.translate('codeExecution', { filename }), command.programSources);
     this.recordAbortedResult = () => record.finish('aborted', null);
 
     const options: ExecutionOptions = isBuild

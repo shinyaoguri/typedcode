@@ -21,11 +21,13 @@ Press ▶ at the top right, or Ctrl + Enter (Command + Enter on a Mac), to run t
 
 ### Compile and run with commands (C)
 
-In a C file, you can type commands after the \`$\` in the terminal (not in exams). \`gcc\` compiles your code, and \`./main\` runs the program it made. After you change the code, start again from \`gcc\`.
+In a C file, ▶ types \`gcc -Wall main.c -o main && ./main\` into the terminal. These are two commands: \`gcc\` compiles your code, and \`./main\` runs the program it made.
+
+You can also type the same commands yourself, after the \`$\` in the terminal. After you change the code, start again from \`gcc\`. Commands are not available in exams.
 
 | Command | What it does |
 |---|---|
-| \`gcc main.c -o main\` | Compiles \`main.c\` and makes \`main\` |
+| \`gcc main.c -o main\` | Compiles \`main.c\` and makes \`main\`. Add \`-Wall\` to see warnings |
 | \`./main\` | Runs \`main\`. \`./main < in.txt\` reads a file instead of the keyboard |
 | \`ls\` / \`cat name\` / \`rm name\` | Lists, shows and deletes files. The sources you open in the editor cannot be deleted |
 

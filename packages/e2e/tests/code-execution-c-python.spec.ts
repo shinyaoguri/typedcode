@@ -1,6 +1,15 @@
 import { test, expect, type Page } from '@playwright/test';
 import { CLANG_ASSETS_ORIGIN, CLANG_BUNDLE_URL } from '../../code-runtime/src/origins.js';
 import { EditorApp, readAllProofEvents, readProofEvents } from './helpers/app.js';
+import {
+  FIRST_RUN_TIMEOUT_MS,
+  replaceCode,
+  runAndWait,
+  startRun,
+  TERMINAL,
+  terminalText,
+  waitOutcome,
+} from './helpers/cExecution.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
 /**
@@ -31,52 +40,7 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * 含むので、終わりの待ちには明示の timeout を渡す。
  */
 
-const TERMINAL = '#xterm-container';
-
-/** 実行系の取得・初期化を含む 1 回目の実行の終わりを待つ上限 (CDN の遅い夜を見込む) */
-const FIRST_RUN_TIMEOUT_MS = 240_000;
-
 test.describe.configure({ timeout: 360_000 });
-
-/** アクティブなタブの中身を code に置き換える (Monaco の自動補完・自動インデントを通らない 1 回の編集で入れる) */
-async function replaceCode(app: EditorApp, code: string): Promise<void> {
-  await app.focusEditor();
-  await app.page.keyboard.press('Control+A');
-  await app.page.keyboard.press('Delete');
-  await app.injectCodeBlock(code);
-}
-
-async function execState(page: Page) {
-  return page.locator(TERMINAL).evaluate((el) => ({
-    state: el.getAttribute('data-exec-state'),
-    run: Number(el.getAttribute('data-exec-run') ?? '0'),
-    outcome: el.getAttribute('data-exec-outcome'),
-  }));
-}
-
-/** Run を押し、その run が終わる (data-exec-run が進み、data-exec-state=idle) まで待って outcome を返す */
-async function runAndWait(page: Page, timeout: number): Promise<string | null> {
-  const run = (await execState(page)).run + 1;
-  await page.locator('#run-code-btn').click();
-  await expect(page.locator(TERMINAL)).toHaveAttribute('data-exec-run', String(run), { timeout: 15_000 });
-  await expect
-    .poll(
-      async () => {
-        const s = await execState(page);
-        return s.run === run && s.state === 'idle';
-      },
-      { timeout, intervals: [500, 1_000, 2_000] }
-    )
-    .toBe(true);
-  return (await execState(page)).outcome;
-}
-
-/** ターミナルの見えている行の文字列 (xterm の DOM レンダラの行) */
-async function terminalText(page: Page): Promise<string> {
-  return page
-    .locator(`${TERMINAL} .xterm-rows`)
-    .evaluate((el) => Array.from(el.children, (row) => (row.textContent ?? '').replace(/ /g, ' ')).join('\n'));
-}
 
 /** export した ZIP の全 proof から、codeExecution の result イベントの (language, outcome, exitCode) を集める */
 async function resultEvents(zipPath: string) {
@@ -146,10 +110,10 @@ test('c: @nightly コンパイルエラーの行番号が利用者のコード�
 
   const outcome = await runAndWait(page, FIRST_RUN_TIMEOUT_MS);
   expect(outcome, `terminal:\n${await terminalText(page)}`).toBe('failure');
-  // clang のメッセージ自体が元の行を指す (`/workspace/main.c:5:12: error: use of undeclared identifier ...`)
+  // clang のメッセージ自体が元の行を指す (`Untitled-1.c:5:12: error: use of undeclared identifier ...`)
   await expect
     .poll(() => terminalText(page))
-    .toMatch(/main\.c:5:\d+: error: use of undeclared identifier 'undefined_var'/);
+    .toMatch(/Untitled-1\.c:5:\d+: error: use of undeclared identifier 'undefined_var'/);
 
   // マーカー (squiggly) が `return undefined_var;` の行に付く。C には Monaco 自身の診断が無いので、
   // squiggly は実行のマーカー (parseErrors → resolveMarkerRange) だけ
@@ -234,28 +198,6 @@ async function countPrompts(page: Page): Promise<() => Promise<{ prompts: number
     prompts: await page.evaluate(() => (window as unknown as { __tcPromptCalls: number }).__tcPromptCalls),
     dialogs,
   });
-}
-
-/** Run を押し、その run が始まった (data-exec-run が進んだ) ところで run の番号を返す */
-async function startRun(page: Page): Promise<number> {
-  const run = (await execState(page)).run + 1;
-  await page.locator('#run-code-btn').click();
-  await expect(page.locator(TERMINAL)).toHaveAttribute('data-exec-run', String(run), { timeout: 15_000 });
-  return run;
-}
-
-/** run が終わる (data-exec-run が run で data-exec-state=idle) まで待って outcome を返す */
-async function waitOutcome(page: Page, run: number, timeout: number): Promise<string | null> {
-  await expect
-    .poll(
-      async () => {
-        const s = await execState(page);
-        return s.run === run && s.state === 'idle';
-      },
-      { timeout, intervals: [500, 1_000, 2_000] }
-    )
-    .toBe(true);
-  return (await execState(page)).outcome;
 }
 
 /** ターミナルをクリックしてフォーカスし、1 行打って Enter を押す */
@@ -545,17 +487,17 @@ test('c: @nightly 選択があれば Ctrl+C はコピーして実行を続け、
   await waitStdinOpen(page);
   await expect.poll(() => terminalLines(page)).toEqual(expect.arrayContaining(['wait-input']));
 
-  // ターミナルの 1 行目 (実行の案内) をドラッグで選んで Ctrl+C: コピーになり、止めない
+  // 実行ボタンが打ったコマンドの行 (#1628) をドラッグで選んで Ctrl+C: コピーになり、止めない
   await page.evaluate(() => navigator.clipboard.writeText('clipboard-before'));
-  const firstRow = page.locator(`${TERMINAL} .xterm-rows > div`).first();
-  const box = await firstRow.boundingBox();
+  const commandRow = page.locator(`${TERMINAL} .xterm-rows > div`, { hasText: 'gcc -Wall' });
+  const box = await commandRow.boundingBox();
   if (!box) throw new Error('terminal row is not visible');
   await page.mouse.move(box.x + 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 5 });
   await page.mouse.up();
   await page.keyboard.press('Control+C');
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('Compiling');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('gcc -Wall');
   await expect(page.locator(TERMINAL)).toHaveAttribute('data-exec-state', 'running');
 
   // 選択はコピーで外れるので、次の Ctrl+C は入力待ちを止める

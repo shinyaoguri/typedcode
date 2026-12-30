@@ -41,7 +41,7 @@
 | `argc` / `argv` | `code-execution-c-args.spec.ts` |
 | `setvbuf`・`fflush` と stdout の順序 | `code-execution-c-stdout.spec.ts` |
 | `clock`・`nanosleep` | `code-execution-c-clock.spec.ts` |
-| 警告・エラーの診断と規格 (C17 の厳密モード) | `code-execution-c-flags.spec.ts`・`code-execution-c-diagnostics.spec.ts` |
+| 警告・エラーの診断と規格 (実行ボタンの `-Wall` と、試験の C17 の厳密モード) | `code-execution-c-flags.spec.ts`・`code-execution-c-diagnostics.spec.ts` |
 | 複数のソース | `code-execution-c-multi-source.spec.ts` |
 | 関数の中の 4 MB の配列・5,000 段の再帰と、スタックを使い切ったとき・0 での割り算・`abort` の説明 | `code-execution-c-limits.spec.ts` |
 

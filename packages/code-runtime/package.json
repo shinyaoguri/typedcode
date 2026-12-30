@@ -10,6 +10,7 @@
     "./execution": "./src/execution/CodeExecutionController.ts",
     "./terminal": "./src/terminal/CTerminal.ts",
     "./shell": "./src/shell/ShellSession.ts",
+    "./run-line": "./src/shell/runLine.ts",
     "./non-interactive": "./src/executors/nonInteractive/runNonInteractive.ts",
     "./executor-types": "./src/executors/interfaces/ILanguageExecutor.ts",
     "./files": "./src/executors/files/executionFiles.ts",
