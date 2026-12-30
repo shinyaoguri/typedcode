@@ -36,7 +36,7 @@ test.afterAll(async () => {
 
 const HEADERS = ['stdio', 'stdlib', 'string', 'errno', 'unistd', 'sys/stat'].map((h) => `#include <${h}.h>`).join('\n');
 
-/** main の中身だけを書いた C を走らせる。機能マクロは、`-std=c17` で隠れる POSIX の関数 (symlink など) を宣言させる */
+/** main の中身だけを書いた C を走らせる。機能マクロは、POSIX の関数 (symlink など) を、規格のモードによらず宣言させる */
 const runMain = (body: string, run: Omit<ClangRun, 'code'>): Promise<ClangRunResult> =>
   runClang(page, {
     ...run,

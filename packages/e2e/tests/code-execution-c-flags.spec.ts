@@ -16,9 +16,8 @@ import { saveRunArgs } from './helpers/runArgs.js';
  *
  * - 実行ボタンは `gcc -Wall …` を打つ (#1628)。`-Wall` の警告 (未使用の変数・printf の書式の不一致) は出て、`-Wextra` の
  *   警告 (未使用の引数) は出ない。規格は clang の既定 (GNU 拡張のある C17) で、最適化はしない
- * - コマンド行を使わない実行 (試験など) は、固定のフラグ `C_COMPILE_FLAGS` (`-std=c17 -Wall -Wextra -Wpedantic
- *   -Werror=implicit-function-declaration -O0`。#710) を使う。C17 の厳密モードになり、未使用の引数にも警告が出る。試験の
- *   画面を使わずに同じ経路を通すため、端末に見せられない文字 (タブ) の入った引数を渡す
+ * - コマンド行を使わない実行 (試験など) も、同じ `C_COMPILE_FLAGS` (#710) を使うので同じ結果になる (#1632)。試験の画面を
+ *   使わずに同じ経路を通すため、端末に見せられない文字 (タブ) の入った引数を渡す
  * - どちらでも、模範解答は警告を 1 つも出さず、宣言の無い関数の呼び出しはエラーになってプログラムを実行しない
  *
  * clang に渡す引数そのものは unit (`CExecutor.test.ts`・`runLine.test.ts`) が固定している。clang の bundle を外部
@@ -32,8 +31,8 @@ test.describe.configure({ timeout: 360_000 });
 test.use({ viewport: { width: 1280, height: 1400 } });
 
 for (const way of [
-  { name: '実行ボタンの gcc -Wall。#1628', args: null, strict: 0, warnsUnusedParameter: false },
-  { name: 'コマンド行を使わない固定のフラグ。#710', args: ['\t'], strict: 1, warnsUnusedParameter: true },
+  { name: '実行ボタンの gcc -Wall。#1628', args: null },
+  { name: 'コマンド行を使わない固定のフラグ。#710', args: ['\t'] },
 ]) {
   test(`c: @nightly 模範解答の hello は警告を 1 つも出さずに、決めた規格・最適化なしでコンパイル・実行される (${way.name})`, async ({
     page,
@@ -65,7 +64,7 @@ for (const way of [
     const outcome = await runAndWait(page, FIRST_RUN_TIMEOUT_MS);
     await enlargeTerminal(page);
     expect(outcome, `terminal:\n${await terminalText(page)}`).toBe('success');
-    await expect.poll(() => terminalText(page)).toContain(`hello-42 std=201710 strict=${way.strict} optimized=0`);
+    await expect.poll(() => terminalText(page)).toContain('hello-42 std=201710 strict=0 optimized=0');
     expect(await countInTerminal(page, /warning:|error:/), await terminalText(page)).toBe(0);
     expect(await squigglyLines(page, 'warning')).toEqual([]);
     expect(await squigglyLines(page, 'error')).toEqual([]);
@@ -99,16 +98,11 @@ for (const way of [
     for (const diagnostic of [unusedVariable, format]) {
       expect(await countInTerminal(page, diagnostic), `${diagnostic}\n${await terminalText(page)}`).toBe(1);
     }
-    const extra = way.warnsUnusedParameter ? 1 : 0;
-    expect(await countInTerminal(page, unusedParameter), await terminalText(page)).toBe(extra);
-    expect(await countInTerminal(page, /warning:/), await terminalText(page)).toBe(2 + extra);
+    expect(await countInTerminal(page, unusedParameter), await terminalText(page)).toBe(0);
+    expect(await countInTerminal(page, /warning:/), await terminalText(page)).toBe(2);
     await expect
       .poll(() => squigglyLines(page, 'warning'))
-      .toEqual([
-        ...(way.warnsUnusedParameter ? ['static int twice(int x, int unused_param) { return 2 * x; }'] : []),
-        '    int unused;',
-        '    printf("%d\\n", "oops");',
-      ]);
+      .toEqual(['    int unused;', '    printf("%d\\n", "oops");']);
     expect(await squigglyLines(page, 'error')).toEqual([]);
   });
 
@@ -130,8 +124,7 @@ for (const way of [
     const outcome = await runAndWait(page, FIRST_RUN_TIMEOUT_MS);
     await enlargeTerminal(page);
     expect(outcome, `terminal:\n${await terminalText(page)}`).toBe('failure');
-    // clang は (16 も 22 も) C99 以降でこの診断を既定でエラーにするので、`-Werror=` を足しても `[-Werror,...]` は付かない
-    // (既定のエラーは「警告からの格上げ」ではない)。フラグはコンパイラの既定が変わってもエラーのままにするためのもの。
+    // clang は (16 も 22 も) C99 以降でこの診断を既定でエラーにする。
     // 行の末尾 (`[-Wimplicit-function-declaration]`) はターミナルの幅で折り返すので、前半だけを読む
     const undeclared =
       /(?:main|Untitled-1)\.c:4:12: error: call to undeclared function 'square'; ISO C99 and later do not support/;

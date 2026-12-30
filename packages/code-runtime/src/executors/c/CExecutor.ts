@@ -27,6 +27,7 @@ import { BaseExecutor } from '../base/BaseExecutor.js';
 import { ClangFetchError, WasmerSdkCorruptedError } from './errors.js';
 import { fetchClangBundle } from './fetchClangBundle.js';
 import { parseClangBundle } from './clangBundle.js';
+import { C_COMPILE_FLAGS } from './compileFlags.js';
 import { parseDriverOutput, relocateTempPaths } from './clangDriver.js';
 import { type CollectInputs, collectOutputFiles } from '../files/collectOutputFiles.js';
 import { checkInputFiles, normalizeInputPath } from '../files/executionFiles.js';
@@ -87,27 +88,6 @@ export type ClangDriver = 'clang' | 'clang++';
  * argv[0] でツールが切り替わる)。cc1 の行のツール名はドライバの名前 (`clang` / `clang++`)、リンクは `wasm-ld`
  */
 const CLANG_TOOLS: ReadonlySet<string> = new Set(['clang', 'clang++', 'wasm-ld']);
-
-/**
- * C のコンパイルフラグ (#710)。授業に合わせて固定した値の正本で、学生は変えられない (設定の UI も配布物の欄も持たない)。
- *
- * - `-std=c17`: 規格を C17 に固定する (GNU 拡張のモードではない。`__STRICT_ANSI__` が立つので、wasi-libc (musl) は
- *   POSIX / BSD の拡張 (`<math.h>` の `M_PI`・`<time.h>` の `nanosleep` など) を、`_POSIX_C_SOURCE` などの機能マクロを書かないかぎり宣言しない)
- * - `-Wall -Wextra -Wpedantic`: 主な警告を出す (未使用の変数・printf の書式の不一致など)。警告はエラーにしない
- * - `-Werror=implicit-function-declaration`: 宣言の無い関数の呼び出し (ヘッダの書き忘れなど) だけはエラーにする
- * - `-O0`: 最適化しない (未定義動作を定義するものではない)
- *
- * C だけに付ける: `CppExecutor` は自分の `compileArgs` を渡し、これを使わない (C++ の設定は #710 の範囲外)。
- * 値を変えたら `packages/editor/README.md` の「ブラウザ内コード実行」の記述も直す
- */
-export const C_COMPILE_FLAGS: readonly string[] = [
-  '-std=c17',
-  '-Wall',
-  '-Wextra',
-  '-Wpedantic',
-  '-Werror=implicit-function-declaration',
-  '-O0',
-];
 
 /**
  * clang のドライバに渡す引数の全体 (#710)。入力 (利用者のソースと stdout の支援コード) → 出力 → target →

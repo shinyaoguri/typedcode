@@ -64,29 +64,24 @@ int main(void) {
 }
 ```
 
-TypedCode の試験と同じ設定 (C17。試験のほかでは、実行ボタンは `gcc -Wall` を打ちます。値の正本は [`CExecutor.ts`](../packages/code-runtime/src/executors/c/CExecutor.ts) の `C_COMPILE_FLAGS`) でビルドして、実行します。
+TypedCode と同じ設定 (値の正本は [`compileFlags.ts`](../packages/code-runtime/src/executors/c/compileFlags.ts) の `C_COMPILE_FLAGS`) でビルドして、実行します。
 
 ```bash
-clang -std=c17 -Wall -Wextra -Wpedantic -Werror=implicit-function-declaration -O0 hello.c -o hello
+clang -Wall hello.c -o hello
 ./hello
 echo $?
 ```
 
-`echo $?` は、直前のプログラムの終了コード (`main` が返した値) です。毎回打つのが長ければ、そのターミナルの中だけで使える短い名前を付けられます。
+`echo $?` は、直前のプログラムの終了コード (`main` が返した値) です。
 
-```bash
-alias cc17='clang -std=c17 -Wall -Wextra -Wpedantic -Werror=implicit-function-declaration -O0'
-cc17 hello.c -o hello
-```
-
-同じなのは言語の規格・警告・最適化の設定です。コンパイラの版 (TypedCode は Clang 22.1.6)、作るもの (TypedCode は 32 ビットの WebAssembly)、標準ライブラリは違います。
+同じなのは打つ指定です。言語の規格と最適化は、どちらもコンパイラの既定のままです (今の版では、GNU 拡張のある C17 と、最適化なし)。コンパイラの版 (TypedCode は Clang 22.1.6)、作るもの (TypedCode は 32 ビットの WebAssembly)、標準ライブラリは違います。
 
 ### 複数のファイルに分ける
 
 [例題の count-lines](examples/c-native/README.md#count-lines-ファイルの行数-分割コンパイル) の 3 つのファイル (`main.c`・`lines.c`・`lines.h`) を同じフォルダに置いて、`.c` を並べます。`.h` は並べません。
 
 ```bash
-cc17 main.c lines.c -o count-lines
+clang -Wall main.c lines.c -o count-lines
 ./count-lines main.c
 ```
 
@@ -115,7 +110,7 @@ hello.c:4:9: warning: unused variable 'unused' [-Wunused-variable]
 [wrong-off-by-one.c](examples/c-native/scores/wrong-off-by-one.c) を `scores.c` として保存して使います。点数を 5 個入れたときだけ、配列の外を読む誤答です。デバッガで見るには `-g` を付けます。
 
 ```bash
-cc17 -g scores.c -o scores
+clang -Wall -g scores.c -o scores
 echo '10 20 30 40 50' > input.txt
 lldb ./scores
 ```
@@ -153,7 +148,7 @@ quit
 AddressSanitizer (ASan) はメモリの使い方の誤りを、UndefinedBehaviorSanitizer (UBSan) は符号付き整数のオーバーフローなどの未定義動作を、**実行した範囲で**見つけます。TypedCode のコンパイルの設定は変えられないので、ネイティブ環境で使います。
 
 ```bash
-cc17 -g -fsanitize=address,undefined -fno-omit-frame-pointer scores.c -o scores-san
+clang -Wall -g -fsanitize=address,undefined -fno-omit-frame-pointer scores.c -o scores-san
 echo '80 90' | ./scores-san
 echo '10 20 30 40 50' | ./scores-san
 ```
@@ -198,7 +193,7 @@ int main(void) {
 ```
 
 ```bash
-cc17 -g leak.c -o leak
+clang -Wall -g leak.c -o leak
 leaks --atExit -- ./leak
 ```
 
@@ -353,9 +348,8 @@ TypedCode は `4 4 4 4`、確かめた Mac は `4 8 8 8` です。
 | `mmap` | `<sys/mman.h>` がエラーになる (`WASI lacks a true mmap`) | 動いた | 実 |
 | `<threads.h>` (C11 の任意の機能) | 取り込めるが、`thrd_create` などがリンクエラー | **ヘッダが無い** | 実 |
 | `clock()` で測る時間 | 実際に過ぎた時間 (眠っている間も進む。#714) | CPU を使った時間 | 実、E2E (`code-execution-c-clock.spec.ts`) |
-| `-std=c17` での `M_PI` | 宣言されない。`#include` の前に `#define _XOPEN_SOURCE 700` を書けば使える | そのまま使えた | 実 |
 
-- **標準**: `signal` と `raise`、`clock`、`system` があること (TypedCode には `signal`・`raise`・`system` が無い)。`M_PI` は標準 C に無い
+- **標準**: `signal` と `raise`、`clock`、`system` があること (TypedCode には `signal`・`raise`・`system` が無い)
 - **実装依存**: `system` に渡した文字列の扱い、`clock()` の始点と刻み
 - **未定義動作**: 2 つのスレッドが同じ変数を、ロックや atomic なしで同時に読み書きする (データ競合)
 - **採点の基準にしないもの**: `rand()` の列、アドレス、プロセス ID、`errno` の数値、実行時間。環境が違えば変わります
