@@ -113,6 +113,11 @@ textarea {
   color: var(--text-primary);
 }
 
+/* その画面でいちばん使う操作。隣の、閉じているパネルの開閉などより目立たせる */
+.icon-btn-primary {
+  color: var(--text-primary);
+}
+
 /* 開いている・入になっている */
 .icon-btn:is(.active, [aria-pressed="true"], [aria-expanded="true"]) {
   color: var(--text-primary);

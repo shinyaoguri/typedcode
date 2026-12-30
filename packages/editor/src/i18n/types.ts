@@ -87,7 +87,6 @@ export interface TranslationKeys {
     download: string;
     settings: string;
     newTab: string;
-    copyCode: string;
     loadProblem: string;
     /** ファイルの一覧を開閉するボタン (#1394) */
     toggleExplorer: string;
@@ -392,8 +391,6 @@ export interface TranslationKeys {
     authFailed: string;
     authFailedReload: string;
     newTabCreated: string;
-    codeCopied: string;
-    copyFailed: string;
     pasteDetected: string;
     internalPasteDetected: string;
     dropDetected: string;

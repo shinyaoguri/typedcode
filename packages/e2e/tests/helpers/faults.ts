@@ -35,7 +35,10 @@ export type ApiFault = '503' | 'abort' | 'hang';
 export interface InjectedFault {
   /** route ハンドラが受けた本体のリクエスト数 (CORS の preflight `OPTIONS` は数えない)。 */
   calls(): number;
-  /** 注入を外す (以降のリクエストは本物の Workers に届く)。 */
+  /**
+   * 注入を外す (以降のリクエストは本物の Workers に届く)。`hang` で止めたリクエストも、ページに `page.route` がほかに
+   * 残っていなければ、外したときに届く。届かせたくなければ、ページを読み込み直した後に外す
+   */
   remove(): Promise<void>;
 }
 

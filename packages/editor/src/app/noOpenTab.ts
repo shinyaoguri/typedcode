@@ -29,8 +29,6 @@ export function setupNoOpenTab(ctx: Pick<AppContext, 'explorer'>): void {
 function setShown(shown: boolean): void {
   const element = panel();
   if (element) element.hidden = !shown;
-  for (const id of ['editor', 'copy-code-btn']) {
-    const covered = document.getElementById(id);
-    if (covered) covered.style.display = shown ? 'none' : '';
-  }
+  const editor = document.getElementById('editor');
+  if (editor) editor.style.display = shown ? 'none' : '';
 }
