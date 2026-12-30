@@ -56,6 +56,11 @@ export const en: TranslationKeys = {
     resetAll: 'Reset This Mode',
   },
 
+  quickOpen: {
+    label: 'Go to file',
+    placeholder: 'Type part of a file name',
+    empty: 'No matching files.',
+  },
   activityBar: {
     toggleTerminal: 'Toggle Terminal',
     toggleLogPanel: 'Toggle Log Panel',

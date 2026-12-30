@@ -1,7 +1,7 @@
 /** ファイル名で開くの絞り込みと並び (`fileFilter.ts`。#1512) */
 
 import { expect, it } from 'vitest';
-import { filterFiles } from '../fileFilter.js';
+import { filterFiles, RecentFiles } from '../fileFilter.js';
 
 const CHOICES = [
   { path: '探索/readme.md' },
@@ -30,4 +30,15 @@ it('puts a match in one piece before scattered letters', () => {
 
 it('needs every word to match', () => {
   expect(find('util 1回')).toEqual(['1回/util.h']);
+});
+
+it('lists the files in the order they were opened, the current one after them, then the rest', () => {
+  const recent = new RecentFiles();
+  for (const path of ['old', 'gone', 'mid', 'now']) recent.touch(path);
+  recent.touch('old');
+  recent.rename('mid', 'renamed');
+  const files = ['a', 'now', 'old', 'b', 'renamed'];
+  expect(recent.sort(files, String, 'now')).toEqual(['old', 'renamed', 'now', 'a', 'b']);
+  recent.clear();
+  expect(recent.sort(files, String, null)).toEqual(files);
 });

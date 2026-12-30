@@ -80,6 +80,26 @@
     </div>
     <p class="visually-hidden" id="notification-announce" role="status" aria-live="polite"></p>
 
+    <!-- タイトルバー (#1636)。中央にファイルを探す欄、右端にサイドバーとパネルの開閉。3 つのアプリで同じ並び。
+         コードへのドロップを拾う範囲 (.workbench) の外なので、ここへの入力は記録に入らない -->
+    <header class="titlebar">
+      <button type="button" class="command-center" id="quick-open-btn">
+        <i class="codicon codicon-search" aria-hidden="true"></i> <span data-i18n="quickOpen.label">Go to file</span>
+      </button>
+      <!-- 開いているかは JS が aria-pressed で示す -->
+      <div class="titlebar-actions">
+        <button type="button" class="icon-btn layout-toggle" id="toggle-sidebar-btn" aria-pressed="false" data-i18n-title="activityBar.toggleExplorer" title="Toggle Explorer">
+          <i class="codicon codicon-layout-sidebar-left-off" aria-hidden="true"></i><i class="codicon codicon-layout-sidebar-left" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="icon-btn layout-toggle" id="toggle-terminal-btn" aria-pressed="false" data-i18n-title="activityBar.toggleTerminal" title="Toggle Terminal">
+          <i class="codicon codicon-layout-panel-off" aria-hidden="true"></i><i class="codicon codicon-layout-panel" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="icon-btn layout-toggle" id="toggle-log-btn" aria-pressed="false" data-i18n-title="activityBar.toggleLogPanel" title="Toggle Log Panel">
+          <i class="codicon codicon-layout-sidebar-right-off" aria-hidden="true"></i><i class="codicon codicon-layout-sidebar-right" aria-hidden="true"></i>
+        </button>
+      </div>
+    </header>
+
     <!-- Main Layout: Activity Bar + Workbench -->
     <div class="main-layout">
       <!-- Activity Bar (Left Icon Column) -->
@@ -202,15 +222,6 @@
       <main class="workbench">
         <!-- ページの見出し (読み上げ専用。#1554) -->
         <h1 class="visually-hidden">TypedCode</h1>
-        <!-- パネルの開閉 (#1554 / #1613)。画面の右上の角から動かさない。開いているかは JS が aria-pressed で示す -->
-        <div class="layout-controls">
-          <button type="button" class="icon-btn layout-toggle" id="toggle-terminal-btn" aria-pressed="false" data-i18n-title="activityBar.toggleTerminal" title="Toggle Terminal">
-            <i class="codicon codicon-layout-panel-off" aria-hidden="true"></i><i class="codicon codicon-layout-panel" aria-hidden="true"></i>
-          </button>
-          <button type="button" class="icon-btn layout-toggle" id="toggle-log-btn" aria-pressed="false" data-i18n-title="activityBar.toggleLogPanel" title="Toggle Log Panel">
-            <i class="codicon codicon-layout-sidebar-right-off" aria-hidden="true"></i><i class="codicon codicon-layout-sidebar-right" aria-hidden="true"></i>
-          </button>
-        </div>
         <!-- Upper Area: Editor + Log Viewer -->
         <div class="workbench-upper">
           <!-- Problem Panel (Exam Mode, 左) — ?exam=1 のときのみ表示 -->

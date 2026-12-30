@@ -89,8 +89,8 @@ describe('opening and closing the areas around the code', () => {
   it('tells assistive technology whether each area is open', () => {
     open();
     byId('result-panel-toggle').click();
-    expect(byId('result-panel-toggle').getAttribute('aria-expanded')).toBe('false');
-    expect(byId('result-side-toggle').getAttribute('aria-expanded')).toBe('true');
+    expect(byId('result-panel-toggle').getAttribute('aria-pressed')).toBe('false');
+    expect(byId('result-side-toggle').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('returns the focus to the button when the area with the focus is closed', () => {
@@ -137,7 +137,10 @@ describe('the keyboard shortcuts', () => {
     layout.setResultShown(false);
     expect(press('j', { ctrlKey: true }).defaultPrevented).toBe(false);
     expect(panelOpen()).toBe(true);
-    expect(byId('tabbar-actions').hidden).toBe(true);
+    // ボタンは残して押せなくする (並びの位置を変えない。#1636)
+    for (const id of ['result-panel-toggle', 'result-side-toggle']) {
+      expect((byId(id) as HTMLButtonElement).disabled).toBe(true);
+    }
   });
 
   it('does not move the areas behind an open dialog', () => {

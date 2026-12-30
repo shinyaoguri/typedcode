@@ -56,6 +56,11 @@ export const ja: TranslationKeys = {
     resetAll: 'このモードをリセット',
   },
 
+  quickOpen: {
+    label: 'ファイル名で開く',
+    placeholder: 'ファイル名の一部を入力',
+    empty: '一致するファイルはありません。',
+  },
   activityBar: {
     toggleTerminal: 'ターミナルの表示切替',
     toggleLogPanel: 'ログパネルの表示切替',

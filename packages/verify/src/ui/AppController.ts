@@ -20,7 +20,8 @@ import { VerificationController } from './controllers/VerificationController';
 import { ChartController } from './controllers/ChartController';
 import { SubmissionListController } from './controllers/SubmissionListController';
 import { FolderController } from './controllers/FolderController';
-import { getI18n } from '../i18n/index';
+import { QuickOpen, RecentFiles, wireQuickOpen } from '@typedcode/app-ui/quick-open';
+import { getI18n, t } from '../i18n/index';
 import { showAboutDialog } from './AboutDialog';
 import { bindFileInput, importFilesInOrder } from './fileInput';
 import { resolveInitialVerifyMode } from '../services/verifyModeQuery';
@@ -105,7 +106,9 @@ export class AppController {
     // Initialize state management
     this.uiState = new UIStateManager();
     this.tabManager = new VerifyTabManager();
+    const recentFiles = this.setupQuickOpen();
     this.tabManager.setOnChange((tab) => {
+      recentFiles.touch(tab.id);
       this.showTabContent(tab.id);
     });
 
@@ -311,6 +314,20 @@ export class AppController {
       }
       return undefined;
     });
+  }
+
+  /** ファイル名で開く (#1636)。入口はタイトルバーの欄と Ctrl/Cmd+P。候補はサイドバーの全ファイル */
+  private setupQuickOpen(): RecentFiles {
+    const recent = new RecentFiles();
+    const label = t('quickOpen.label');
+    const quickOpen = new QuickOpen({
+      labels: { label, placeholder: t('quickOpen.placeholder'), empty: t('quickOpen.empty') },
+      choices: () => recent.sort(this.sidebar.getFilePaths(), (file) => file.id, this.tabController.getActiveTabId()),
+      // 提出物の一覧から開いたときと同じく、フォーカスを中身へ移す
+      open: ({ id }) => this.submissionList.openFile(id),
+    });
+    wireQuickOpen(quickOpen, document.getElementById('quick-open-btn')!, label);
+    return recent;
   }
 
   private openFileDialog(): void {

@@ -8,7 +8,7 @@
 
 | 要素 | 属性 | 取りうる値 | 意味 |
 |---|---|---|---|
-| `/author` の `.titlebar > .beta-notice` | `data-release-channel` | `beta` | beta のビルドの「BETA」の印・注意書き・安定版へのリンク (#1103。`ui/betaNotice.ts`)。beta でないビルドでは要素が無い |
+| `/author` の `.titlebar + .beta-notice` | `data-release-channel` | `beta` | beta のビルドの「BETA」の印・注意書き・安定版へのリンク (#1103。`ui/betaNotice.ts`)。beta でないビルドでは要素が無い |
 | 〃 のリンク (`a`) | `data-action` | `open-stable` | 安定版の作問画面を新しいタブで開く |
 | `/author` の `#author-root` | `data-workspace-state` | `welcome` / `opening` / `open` | 作問画面の段階 (#796)。`welcome` = 起動画面、`opening` = フォルダを読み込み中 (ページを開いた直後の前回のフォルダの再開確認を含む)、`open` = 作業画面 |
 | 〃 | `data-folder-name` | フォルダ名 | 開いている教材フォルダ。最初に開くまでは属性なし |
@@ -25,7 +25,7 @@
 | `/author` の `#author-workspace` | `data-side-view` | `explorer` / `search` / `checks` / `export` / 空文字 | サイドバーに出しているビュー。空文字 = 閉じている (#1444) |
 | `/author` のタイトルバーのボタン | `data-action` / `aria-pressed` | `quick-open` (`#author-quick-open-btn`) / `toggle-sidebar` (`#author-toggle-sidebar`) / `toggle-panel` (`#author-toggle-panel`) ・ `true` `false` (開閉の 2 つだけ) | ファイル名で開く / サイドバーの開閉 / 下のパネルの開閉 (#1512)。教材フォルダを開くまで `hidden` |
 | キーを割り当てたボタン | `aria-keyshortcuts` | `Control+P`・`Control+Shift+F` など (Mac は `Meta+…`) | 同じキーが `title` の末尾にも出る。割り当ての正本は `ui/shortcuts.ts` (#1512) |
-| `/author` のファイル名で開く (`#author-quick-open`) | `hidden` / `data-count` | ・ 整数 | 出ている候補の数 (#1512。`ui/QuickOpen.ts`)。候補は `[data-quick-path]` = パスで、選んでいるものが `aria-selected="true"` |
+| `/author` のファイル名で開く (`#quick-open`) | `hidden` / `data-count` | ・ 整数 | 出ている候補の数 (#1512。app-ui の `src/quickOpen.ts`)。候補は `[data-quick-path]` = パスで、選んでいるものが `aria-selected="true"` |
 | `/author` の検索のビュー (`#author-search`) | `data-search-state` / `data-match-count` / `data-file-count` | `idle` / `running` / `done` / `invalid` ・ 整数 ・ 整数 | 教材フォルダ全体の検索 (#1512。`ui/SearchView.ts`)。`idle` = 何も打っていない、`invalid` = 正しくない正規表現 (理由は `role="status"` に出る)。件数は、最後に終わった検索のもの。入力欄は `[data-field="query"]`、大文字と小文字の区別は `data-action="match-case"` (`aria-pressed`)。ほかの条件は `whole-word` / `regex` の `aria-pressed`。置き換え (#1577) は、欄の開閉が `toggle-replace` の `aria-expanded`、入力欄が `[data-field="replacement"]`、実行が `replace-all` と、結果の行の `replace-file` / `replace` |
 | 検索の結果の行 (`#author-search [data-search-path]`) | `data-search-path` / `data-line` | パス ・ 1 始まりの整数 (一致した行だけ) | ファイル → 一致した行の木 (#1512)。一致した行を選ぶと、その場所が選ばれた状態で開く |
 | `/author` の確認のビュー (`#author-checks`) | `data-run-state` / `data-run-done` / `data-run-total` / `data-run-reason` | `idle` / `running` / `done` / `aborted` / `blocked` ・ 整数 ・ 整数 ・ `terminal-busy` / `runtime-load-failed` | 確かめる進み (#1444)。1 問だけでも、すべてでも同じ。`data-run-done` は終わった問題の数 (確かめられなかった問題を含む)。`data-run-reason` は `blocked` のときだけ。操作は `data-action` = `check-all` (実行中と問題の無いときは `disabled`) / `check-stop` (実行中だけ押せる)、問題の行の `check-problem` (その問題だけ。実行中は無い) |

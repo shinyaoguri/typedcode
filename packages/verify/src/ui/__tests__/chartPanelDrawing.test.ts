@@ -217,8 +217,9 @@ describe('chart panels drawn on demand (#1073 / #1077)', () => {
   });
 
   it('draws nothing while the panel is closed, and the selected chart once with the answer on screen when it is opened', async () => {
-    document.getElementById('result-panel-toggle')!.click();
     await showAnswer('a', SHORT);
+    document.getElementById('result-panel-toggle')!.click();
+    draws.length = 0;
     await showAnswer('b', LONG);
     expect(draws).toEqual([]);
 

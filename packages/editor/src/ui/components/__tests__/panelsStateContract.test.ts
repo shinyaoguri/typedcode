@@ -214,17 +214,17 @@ describe('mode badge', () => {
 
 describe('terms notice', () => {
   beforeEach(() => {
-    document.body.innerHTML = '<div id="app"><div class="main-layout"></div></div>';
+    document.body.innerHTML = '<div id="app"><header class="titlebar"></header><div class="main-layout"></div></div>';
   });
 
   function notice(): HTMLElement | null {
     return document.querySelector<HTMLElement>('[data-banner="terms"]');
   }
 
-  it('is inserted at the top of #app and calls onAccepted exactly once when OK is pressed, then leaves the DOM', () => {
+  it('is inserted below the title bar and calls onAccepted exactly once when OK is pressed, then leaves the DOM', () => {
     const onAccepted = vi.fn();
     showTermsNotice({ openTerms: () => new Promise(() => {}), onAccepted });
-    expect(document.getElementById('app')!.firstElementChild).toBe(notice());
+    expect(document.querySelector('.titlebar')!.nextElementSibling).toBe(notice());
 
     const ok = notice()!.querySelector<HTMLButtonElement>('[data-action="ok"]')!;
     ok.click();

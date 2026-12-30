@@ -22,8 +22,14 @@ export const ja: VerifyTranslationKeys = {
     verifyMode: '検証モード',
   },
 
+  quickOpen: {
+    label: 'ファイル名で開く',
+    placeholder: 'ファイル名の一部を入力',
+    empty: '一致するファイルはありません。',
+  },
   activityBar: {
     explorer: 'エクスプローラー',
+    toggleSidebar: 'エクスプローラーの表示切替',
     settings: '設定',
     themeToggle: 'テーマを切り替え',
     openEditor: 'エディタを開く',

@@ -1,29 +1,4 @@
-/* 検証 1 件の画面の下のパネル (#1442) と、タブの列の右端の開閉のボタン */
-
-.tabbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 8px;
-  flex-shrink: 0;
-  box-shadow: inset 0 -1px var(--border-color); /* タブの列の下端の線の続き */
-}
-
-/* 枠の形のアイコン。開いている枠だけを塗る */
-.layout-icon {
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-}
-
-.layout-icon-area {
-  stroke: none;
-}
-
-.icon-btn[aria-expanded="true"] .layout-icon-area {
-  fill: currentColor;
-}
+/* 検証 1 件の画面の下のパネル (#1442) */
 
 .result-panel {
   display: flex;

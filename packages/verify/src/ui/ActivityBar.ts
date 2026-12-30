@@ -1,5 +1,5 @@
 /**
- * Activity Bar - Left icon bar with the settings menu
+ * Activity Bar - Left icon bar with the settings menu (エクスプローラーの開閉は、タイトルバーのボタンとも兼ねる。#1636)
  */
 
 import { DropdownMenu } from '@typedcode/app-ui/dropdown-menu';
@@ -14,6 +14,7 @@ export class ActivityBar {
   private languageToggleBtn: HTMLElement | null;
   private aboutBtn: HTMLElement | null;
   private explorerToggleBtn: HTMLElement;
+  private titlebarToggleBtn: HTMLElement;
   private verifyModeBtn: HTMLElement | null;
   private verifyModeLabel: HTMLElement | null;
 
@@ -45,6 +46,7 @@ export class ActivityBar {
     this.languageToggleBtn = document.getElementById('language-toggle-btn');
     this.aboutBtn = document.getElementById('about-btn');
     this.explorerToggleBtn = document.getElementById('explorer-toggle-btn')!;
+    this.titlebarToggleBtn = document.getElementById('sidebar-toggle')!;
     this.verifyModeBtn = document.getElementById('verify-mode-btn');
     this.verifyModeLabel = document.getElementById('current-verify-mode-label');
     this.updateVerifyModeLabel();
@@ -81,8 +83,10 @@ export class ActivityBar {
       });
     }
 
-    // Explorer toggle button
-    this.explorerToggleBtn.addEventListener('click', () => this.toggleExplorer());
+    // Explorer toggle buttons
+    for (const button of [this.explorerToggleBtn, this.titlebarToggleBtn]) {
+      button.addEventListener('click', () => this.toggleExplorer());
+    }
 
     // Verify mode toggle (rotate fast → audit → full → fast)
     if (this.verifyModeBtn) {
@@ -111,6 +115,7 @@ export class ActivityBar {
   private updateExplorerState(): void {
     this.explorerToggleBtn.classList.toggle('active', this.explorerVisible);
     this.explorerToggleBtn.setAttribute('aria-expanded', String(this.explorerVisible));
+    this.titlebarToggleBtn.setAttribute('aria-pressed', String(this.explorerVisible));
   }
 
   /**

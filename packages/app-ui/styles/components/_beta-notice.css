@@ -1,17 +1,5 @@
-/* beta のビルドの印・注意書き・安定版へのリンク (#1103)。要素は beta のビルドにしか無いので、下の :has の規則も
-   beta のときだけ効く。作るのは app-ui の betaNotice.ts。 */
-
-/* 作問画面では上端のバーの中に置く。エディタ (#1554) と検証 Web には上端のバーが無いので、帯 (_strip.css) にする */
-.titlebar > .beta-notice {
-  display: flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  margin: 0 auto 0 12px;
-  font-size: 12px;
-  line-height: 1.4;
-}
+/* beta のビルドの印・注意書き・安定版へのリンク (#1103)。帯 (_strip.css) として、タイトルバーのすぐ下に置く (#1636)。
+   作るのは app-ui の betaNotice.ts */
 
 /* 色はどちらのテーマでも同じ (文字 11:1) */
 .beta-notice-badge {
@@ -36,26 +24,4 @@
   color: inherit;
   text-decoration: underline;
   white-space: nowrap;
-}
-
-/* 注意書きが折り返しても titlebar からはみ出さないように、高さを中身に合わせる */
-.titlebar:has(> .beta-notice) {
-  height: auto;
-  min-height: 35px;
-}
-
-/* 1 行に入らない幅では、注意書きを titlebar の 2 行目に送る */
-@media (max-width: 1000px) {
-  .titlebar:has(> .beta-notice) {
-    flex-wrap: wrap;
-  }
-  .titlebar:has(> .beta-notice) > .titlebar-left {
-    min-height: 34px;
-  }
-  .titlebar > .beta-notice {
-    flex-basis: 100%;
-    order: 1;
-    margin: 0;
-    padding: 0 0 5px;
-  }
 }

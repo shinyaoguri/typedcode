@@ -793,6 +793,14 @@ const SHOTS = [
     caption:
       'エディタ (自由利用): C のタブで実行ボタンを押したところ。ボタンの打ったコマンドがターミナルに出る。base では独自の案内の行が出る (#1628)',
   },
+  {
+    file: '116-editor-quick-open.png',
+    caption: 'エディタ: 上端のバーの欄から、ファイル名で開くところ。閉じたファイルも候補に出る。base には無い (#1636)',
+  },
+  {
+    file: '117-verify-quick-open.png',
+    caption: '検証 Web: 上端のバーの欄から、ファイル名で開くところ。base には無い (#1636)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -1137,7 +1145,7 @@ async function shootAuthorKeyboard(page: Page, quickFile: ShotFile, searchFile: 
   });
   await explorerItem(page, '第1回/最大値.md').click();
   await expect(editorGroup(page)).toHaveAttribute('data-active-path', '第1回/最大値.md');
-  if ((await page.locator('#author-quick-open').count()) === 0) return;
+  if ((await page.locator('#quick-open, #author-quick-open').count()) === 0) return;
   await page.keyboard.press('Control+p');
   await page.keyboard.type('最大');
   await shoot(page, quickFile);
@@ -2012,6 +2020,42 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await page.addStyleTag({ content: '#log-entries { visibility: hidden !important; }' });
     await page.mouse.move(400, 300);
     await shoot(page, '106-editor-panels-open.png');
+  });
+
+  // 116 (#1636): 上端のバーと、ファイル名で開く一覧。base には無いので、その回は撮らない
+  test('エディタのファイル名で開く一覧を撮る @shots', async ({ page }) => {
+    const app = new EditorApp(page);
+    await app.openCasualFresh();
+    if ((await page.locator('#quick-open').count()) === 0) return;
+    for (const name of ['sort', 'search']) {
+      await app.addTab();
+      const id = (await app.snapshot()).activeTabId!;
+      await app.renameTab(id, name);
+      if (name === 'sort') await app.closeTab(id);
+    }
+    await page.locator('#toggle-sidebar-btn').click();
+    await app.waitForSynced();
+    await page.locator('#quick-open-btn').click();
+    await page.keyboard.type('s');
+    await page.locator('#block-notification').waitFor({ state: 'hidden' });
+    await shoot(page, '116-editor-quick-open.png');
+  });
+
+  // 117 (#1636)
+  test('検証 Web のファイル名で開く一覧を撮る @shots', async ({ page }) => {
+    const web = new VerifyWebApp(page);
+    await web.open('fast');
+    if ((await page.locator('#quick-open').count()) === 0) return;
+    await web.addFiles(
+      await writeSubmissionZips(test.info().outputPath('submissions'), {
+        K24001: { max: 'practice' },
+        K24002: { max: 'practice' },
+      })
+    );
+    await web.waitSettled();
+    await page.locator('#quick-open-btn').click();
+    await page.keyboard.type('max');
+    await shoot(page, '117-verify-quick-open.png');
   });
 
   // 107 (#1621): 入力ファイルのあるエクスプローラーと設定メニュー

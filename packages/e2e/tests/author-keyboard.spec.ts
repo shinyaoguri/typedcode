@@ -15,7 +15,7 @@ import {
  * タブとキーボードの操作 (#1512): 中クリックで閉じる、ファイル名で開く (Ctrl+P)、教材フォルダ全体の検索 (Ctrl+Shift+F)、
  * サイドバーとパネルの開閉 (Ctrl+B・Ctrl+J)、右に分割 (Ctrl+\)、割り当てたキーがボタンの説明に出ること。
  *
- * 絞り込みの並び・検索の規則・Mac での割り当ては packages/author の fileFilter.test.ts・textSearch.test.ts・shortcuts.test.ts
+ * 絞り込みの並び・検索の規則・Mac での割り当ては packages/app-ui の fileFilter.test.ts と packages/author の textSearch.test.ts・shortcuts.test.ts
  * が持つ。
  */
 
@@ -27,7 +27,7 @@ const FILES: Record<string, string> = {
   '図.png': '\0PNG marker',
 };
 
-const quick = (page: Page) => page.locator('#author-quick-open');
+const quick = (page: Page) => page.locator('#quick-open');
 const quickItems = (page: Page) => quick(page).locator('[data-quick-path]');
 const quickPaths = (page: Page) => quickItems(page).evaluateAll((rows) => rows.map((row) => row.dataset.quickPath));
 const search = (page: Page) => page.locator('#author-search');

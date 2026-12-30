@@ -26,6 +26,7 @@
 import * as monaco from 'monaco-editor';
 import { DropdownMenu } from '@typedcode/app-ui/dropdown-menu';
 import { DARK_MONACO_THEME } from '@typedcode/app-ui/monaco-themes';
+import { type FileChoice, QuickOpen, RecentFiles } from '@typedcode/app-ui/quick-open';
 import { THIRD_PARTY_LICENSES_URL } from '@typedcode/app-ui/third-party-licenses-path';
 import { escapeHtml } from '@typedcode/shared';
 import { t, getI18n } from './i18n/index.js';
@@ -68,7 +69,6 @@ import { CheckCenter } from './ui/CheckCenter.js';
 import { describeCopyResult } from './ui/copyResult.js';
 import { EditorArea } from './ui/EditorArea.js';
 import type { GroupIndex } from './ui/editorLayout.js';
-import type { FileChoice } from './ui/fileFilter.js';
 import { focusExamSection } from './ui/ExamFormView.js';
 import { ExplorerView } from './ui/ExplorerView.js';
 import { ExportCenter } from './ui/ExportCenter.js';
@@ -82,7 +82,6 @@ import {
   opMessage,
 } from './ui/messages.js';
 import { defaultPartName } from './ui/partNames.js';
-import { QuickOpen } from './ui/QuickOpen.js';
 import { SearchView } from './ui/SearchView.js';
 import { TabCommands } from './ui/TabCommands.js';
 import { ariaShortcut, commandFor, type CommandId, withShortcut } from './ui/shortcuts.js';
@@ -128,8 +127,8 @@ export class AuthorPage {
   private sideBar!: SideBar;
   private search!: SearchView;
   private quickOpen!: QuickOpen;
-  /** 開いたことのある文書 (最近の順。ファイル名で開くの並びに使う) */
-  private recentPaths: string[] = [];
+  /** 開いたことのある文書 (ファイル名で開くの並びに使う) */
+  private readonly recentFiles = new RecentFiles();
   /** 開いている教材フォルダのハンドル (コピー先が同じフォルダかを調べる。#800) */
   private folderHandle: FileSystemDirectoryHandle | null = null;
   /** 次にフォルダのピッカーを開いたときの結果の差し替え (dev フックだけが入れる。1 回使ったら戻る) */
@@ -221,8 +220,13 @@ export class AuthorPage {
       replace: (paths, edit) => files.replaceText(paths, edit),
     });
     this.quickOpen = new QuickOpen({
+      labels: {
+        label: t('author.quickOpen.label'),
+        placeholder: t('author.quickOpen.placeholder'),
+        empty: t('author.quickOpen.empty'),
+      },
       choices: () => this.fileChoices(),
-      open: (path) => void this.openFile(path).then(() => this.area?.focusActive()),
+      open: ({ path }) => void this.openFile(path).then(() => this.area?.focusActive()),
     });
     const tabs = new TabCommands({
       area: () => this.area,
@@ -252,7 +256,7 @@ export class AuthorPage {
     this.el('author-explorer-slot').replaceWith(this.explorer.element);
     this.el('author-groups-slot').replaceWith(this.area.element);
     this.el('author-search-slot').replaceWith(this.search.element);
-    this.el('author-shell').append(this.quickOpen.element);
+    this.el('author-quick-open-btn').after(this.quickOpen.element);
     this.el('author-checks-slot').replaceWith(this.checks.view.element);
     this.el('author-export-slot').replaceWith(this.exports.view.element);
     const terminalWrap = document.createElement('div');
@@ -491,7 +495,7 @@ export class AuthorPage {
     this.unsubscribeWorkspace = workspace.onChange((change) => {
       if (change.kind === 'index') this.renderExplorer();
       if (change.kind === 'moved') {
-        this.recentPaths = this.recentPaths.map((path) => (path === change.from ? change.to : path));
+        this.recentFiles.rename(change.from, change.to);
       }
       this.onEditorStateChange();
       this.search.refresh();
@@ -499,7 +503,7 @@ export class AuthorPage {
     this.area?.setWorkspace(workspace);
     this.checks.setWorkspace(workspace);
     this.exports.setWorkspace(workspace);
-    this.recentPaths = [];
+    this.recentFiles.clear();
     this.search.reset();
     this.root.dataset.folderName = workspace.folderName;
     this.welcome.showMessage(null);
@@ -559,7 +563,7 @@ export class AuthorPage {
     const active = this.area.activePath;
     if (active !== this.lastActivePath) {
       this.lastActivePath = active;
-      if (active) this.recentPaths = [active, ...this.recentPaths.filter((path) => path !== active)];
+      if (active) this.recentFiles.touch(active);
       // 開いている試験定義が書き出しの既定の対象
       if (active && this.workspace?.exam(active)) this.exports.select(active);
     }
@@ -586,13 +590,10 @@ export class AuthorPage {
   /** ファイル名で開くの候補: 最近開いた順 (今のファイルは最近のうちの最後)、続けて残りのファイル */
   private fileChoices(): FileChoice[] {
     const { files = [], problems = [] } = this.workspace?.index ?? {};
-    const active = this.area?.activePath;
-    const recent = this.recentPaths.filter((path) => path !== active && files.includes(path));
-    if (active && files.includes(active)) recent.push(active);
     const titles = new Map(
       problems.map((problem) => [problem.path, problem.status === 'ok' ? problemName(problem) : ''])
     );
-    return [...new Set([...recent, ...files])].map((path) => {
+    return this.recentFiles.sort(files, String, this.area?.activePath ?? null).map((path) => {
       const title = titles.get(path);
       return title ? { path, title } : { path };
     });
@@ -1112,10 +1113,9 @@ export class AuthorPage {
     return `
       <div class="author-shell" id="author-shell">
         <header class="titlebar">
-          <div class="titlebar-left">
-            <h1 class="titlebar-title"><i class="codicon codicon-edit" aria-hidden="true"></i> ${escapeHtml(t('author.title'))}</h1>
-          </div>
-          <button type="button" class="author-command-center" id="author-quick-open-btn" data-action="quick-open" ${tip(t('author.quickOpen.label'), 'quick-open')}><i class="codicon codicon-search" aria-hidden="true"></i> <span class="visually-hidden">${escapeHtml(t('author.quickOpen.label'))}: </span><span id="author-quick-open-name"></span></button>
+          <!-- ページの見出し (読み上げ専用)。どのアプリかは、ステータスバーの左端が示す (#1636) -->
+          <h1 class="visually-hidden">${escapeHtml(t('author.title'))}</h1>
+          <button type="button" class="command-center" id="author-quick-open-btn" data-action="quick-open" ${tip(t('author.quickOpen.label'), 'quick-open')}><i class="codicon codicon-search" aria-hidden="true"></i> <span class="visually-hidden">${escapeHtml(t('author.quickOpen.label'))}: </span><span id="author-quick-open-name"></span></button>
           <div class="titlebar-actions">
             ${layoutButton('author-toggle-sidebar', 'toggle-sidebar', 'codicon codicon-layout-sidebar-left-off', 'codicon codicon-layout-sidebar-left', t('author.layout.sidebar'))}
             ${layoutButton('author-toggle-panel', 'toggle-panel', 'codicon codicon-layout-panel-off', 'codicon codicon-layout-panel', t('author.layout.panel'))}

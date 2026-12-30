@@ -8,7 +8,7 @@ E2E (`packages/e2e`) は判定を翻訳テキストや色クラスではなく�
 
 | 要素 | 属性 | 取りうる値 | 意味 |
 |---|---|---|---|
-| `#app > .beta-notice` | `data-release-channel` | `beta` | beta のビルドの「BETA」の印・注意書き・安定版へのリンクの帯 (#1103。`ui/BetaNotice.ts`)。beta でないビルドでは要素が無い |
+| `.titlebar + .beta-notice` | `data-release-channel` | `beta` | beta のビルドの「BETA」の印・注意書き・安定版へのリンクの帯 (#1103。`ui/BetaNotice.ts`)。beta でないビルドでは要素が無い |
 | 〃 のリンク (`a`) | `data-action` | `open-stable` | 安定版の検証 Web を新しいタブで開く |
 | `#assurance-strip` | `data-integrity` | `proven` / `partial` / `failed` / `not-evaluated` | 三層保証の整合性 (shared `IntegrityLevel`)。`partial` = fast モードで PoSW 未再計算 (#214)。`not-evaluated` = 対応していない版・構造不正で検査していない (#995。`failed` = 改ざんの検出とは別) |
 | `#assurance-strip` | `data-temporal` | `anchored` / `partial` / `unanchored` / `exam-t0` | 時刻アンカー (shared `TemporalLevel`) |
@@ -81,7 +81,9 @@ E2E (`packages/e2e`) は判定を翻訳テキストや色クラスではなく�
 | `#result-status-card` | `data-filename` | 表示名 | 結果パネルが判定を描画しているファイル (判定を表示していない間は属性なし。#281) |
 | `#result-panel` | `data-open` / `data-view` | `true` / `false` と、`process` / `operations` / `evidence` / `screens` | 下のパネルを開いているかと、選んでいるタブ (#1442。`ui/WorkbenchLayout.ts`)。結果を表示していない間も値は残る (パネルを含む `#result-content` ごと隠れる) |
 | `#result-side` | `data-open` | `true` / `false` | 右のサイドバーを開いているか (#1442) |
-| `#result-panel-toggle` / `#result-side-toggle` | `aria-expanded` | `true` / `false` | 開閉のボタン。値は上の `data-open` と同じ。結果を表示していない間は `#tabbar-actions` ごと隠れる |
+| `#result-panel-toggle` / `#result-side-toggle` | `aria-pressed` / `disabled` | `true` / `false` ・ | タイトルバーの右端の開閉のボタン (#1636)。値は上の `data-open` と同じ。結果を表示していない間は `disabled` |
+| `#sidebar-toggle` | `aria-pressed` | `true` / `false` | 左のサイドバーの開閉 (#1636。`ui/ActivityBar.ts`)。左のバーの `#explorer-toggle-btn` の `aria-expanded` と同じ値 |
+| ファイル名で開く (`#quick-open`) | `hidden` / `data-count` | ・ 整数 | タイトルバーの欄 (`#quick-open-btn`) か Ctrl/Cmd+P で出る一覧 (#1636。app-ui の `src/quickOpen.ts`)。候補は `[data-quick-path]` = フォルダと提出物の行の名前を付けたファイル名で、選んでいるものが `aria-selected="true"` |
 | `#result-panel .panel-tab` | `data-view` / `aria-selected` | 上の `data-view` と同じ値 / `true` / `false` | パネルのタブ。中身は `aria-controls` の指す `role="tabpanel"` |
 | `#timeline .timeline-item` | `data-kind` / `data-event-index` | shared `ProcessKeyMoment` の `kind` か `unverified-internal-paste` / イベントの番号 | 左のサイドバーの「タイムライン」の節目 1 つ (時刻の順。#1442)。選ぶと再生がその番号のイベントを適用した後へ移る。結果を表示していない間と、読めるイベントの無い答案では `#timeline` ごと隠す |
 | `#screen-records .screen-record` | `data-state` | `verified` / `missing` (提出物に無い) / `mismatch` (記録と合わない) / `unverified` (理由は分からないが確かめられていない。検査していない答案では、`missing` のほかはどれもこれ) | 「画面の記録」の画像 1 枚 (撮影の順。#1442)。画像が無ければ 1 つも無い |

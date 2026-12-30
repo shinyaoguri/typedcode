@@ -42,8 +42,16 @@ export interface VerifyTranslationKeys {
   };
 
   // Activity bar
+  /** タイトルバーの欄と Ctrl/Cmd+P (#1636) */
+  quickOpen: {
+    label: string;
+    placeholder: string;
+    empty: string;
+  };
   activityBar: {
     explorer: string;
+    /** タイトルバーの、エクスプローラーの開閉 (#1636) */
+    toggleSidebar: string;
     settings: string;
     themeToggle: string;
     openEditor: string;

@@ -3,14 +3,14 @@
  *
  * 練習は「すぐ書ける」入口なので規約のモーダルを強制しない (ADR-0015)。以前は入口のランディングに
  * 「利用を開始すると利用規約に同意したものとみなします」とあったが、`/` が直接エディタを開くようになったので、
- * その通知をエディタの上端に出す。
+ * その通知をタイトルバーのすぐ下に出す。
  *
  * - 「利用規約」: 既存の規約モーダル (`#terms-modal`) を開く。そこで同意したら同意済みとして閉じる
  * - 「OK」: 同意したものとして閉じる
  * - 返すハンドルの `accept()`: 同意したものとして外から閉じる (練習で、通知を押さずに書き始めたとき = #908)
  *
  * どの経路でも `onAccepted` はちょうど 1 回だけ呼ぶ (同意の記録は呼び出し側 = main.ts が持つ)。
- * #app の先頭に置き、続いている知らせの帯 (`NoticeBar.ts`) はその下に出る (重ならない)。
+ * 続いている知らせの帯 (`NoticeBar.ts`) はその下に出る (重ならない)。
  *
  * 文の後ろに、どのモードでも証明しないことの注記 (`scopeNote.text`。#240 の D3) を添える。
  *
@@ -29,8 +29,6 @@ export interface TermsNoticeOptions {
   openTerms: () => Promise<void>;
   /** 同意したものとして閉じたときに 1 回だけ呼ぶ */
   onAccepted: () => void;
-  /** 差し込む先。既定は #app (無ければ body) */
-  container?: HTMLElement | null;
 }
 
 /** 出した通知を外から操作するハンドル */
@@ -80,8 +78,6 @@ export function showTermsNotice(options: TermsNoticeOptions): TermsNoticeHandle 
     });
   });
 
-  const container = options.container !== undefined ? options.container : document.getElementById('app');
-  const parent = container ?? document.body;
-  parent.insertBefore(banner, parent.firstChild);
+  document.querySelector('.titlebar')?.after(banner);
   return { accept };
 }

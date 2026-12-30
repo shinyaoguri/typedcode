@@ -1,17 +1,14 @@
 /**
  * beta のビルドの画面に出す印 (#1103): 「BETA」・短い注意書き・安定版へのリンク。
  *
- * editor と `/author` は titlebar の中に、検証 Web は `#app` の先頭に置く。学生が beta のタブで課題を書いて提出する取り違えを防ぐので、いつも見えて
- * いて、閉じるボタンは持たない。beta のビルドかの判定 (shared の `isBetaVersion`) と置き場所は呼び出し側が持ち、
- * beta でないビルドでは作らない (隠した要素も DOM に置かない)。見た目は `styles/components/_beta-notice.css`
- * (検証 Web は帯の形が違うので、自分の `_beta-notice.css` を持つ)。
+ * 3 つのアプリとも、タイトルバーのすぐ下の帯にする (#1636)。学生が beta のタブで課題を書いて提出する取り違えを防ぐので、いつも見えて
+ * いて、閉じるボタンは持たない。beta のビルドかの判定 (shared の `isBetaVersion`) は呼び出し側が持ち、
+ * beta でないビルドでは作らない (隠した要素も DOM に置かない)。見た目は `styles/components/_strip.css` と `_beta-notice.css`。
  *
  * 状態契約: 要素に `data-release-channel="beta"`、リンクに `data-action="open-stable"`。
  */
 
 export interface BetaNoticeContent {
-  /** 印の要素。titlebar の中なら `div` (既定)、ページの先頭に単独で置くなら `header` */
-  tagName?: 'div' | 'header';
   /** 印の文字 (「BETA」) */
   badge: string;
   /** 注意書き */
@@ -20,11 +17,12 @@ export interface BetaNoticeContent {
   stableLink: { href: string; label: string } | null;
 }
 
-/** 印の要素を作って返す (DOM には足さない)。 */
-export function createBetaNotice({ tagName = 'div', badge, message, stableLink }: BetaNoticeContent): HTMLElement {
-  const notice = document.createElement(tagName);
-  // titlebar の外では、画面の上端の帯になる (`_strip.css`)
-  notice.className = tagName === 'header' ? 'strip beta-notice' : 'beta-notice';
+/** 印の帯を作り、`root` のタイトルバーのすぐ下に足して返す */
+export function addBetaNotice(root: ParentNode, { badge, message, stableLink }: BetaNoticeContent): HTMLElement {
+  // ページの上端のランドマーク (header) はタイトルバーが持つので、帯は名前の付いた section にする
+  const notice = document.createElement('section');
+  notice.className = 'strip beta-notice';
+  notice.setAttribute('aria-label', badge);
   notice.dataset.releaseChannel = 'beta';
 
   const badgeEl = document.createElement('strong');
@@ -46,5 +44,6 @@ export function createBetaNotice({ tagName = 'div', badge, message, stableLink }
     link.textContent = stableLink.label;
     notice.append(link);
   }
+  root.querySelector('.titlebar')?.after(notice);
   return notice;
 }
