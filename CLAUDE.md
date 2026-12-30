@@ -18,10 +18,6 @@
 - 目安: **2 ファイル以上 or 数十行超**の編集は委譲する (数行の単発修正は往復のオーバーヘッドが上回る)
 - 設計判断・コードレビュー・ADR / AGENTS.md / CLAUDE.md の更新はメインループが担う (委譲しない)
 
-## セッションへのリンク
-
-コミットメッセージと PR 本文に、Claude のセッションへのリンク (`Claude-Session:` 行・`claude.ai/code/session_…`・「project thread」の `claude.ai/code/project/…`) を入れません。署名は共通の核の 11 に従います。`.claude/settings.json` の `attribution.sessionUrl` でも止めていますが、Project のスレッドなど、この設定の一部しか読まれないセッションがあるので、ここにも書いています。
-
 ## 権限設定 (`.claude/settings.json`) の保証範囲
 
 リポジトリが配る `.claude/settings.json` は、確認なしで通す読み取りコマンド (allow) と、常に拒否する操作 (deny) の一覧です (#688)。個人の設定 (`settings.local.json` や `~/.claude/`) は書き換えません。ほかに、クラウドのセッションでだけ依存・ブラウザ・ロケールを整える SessionStart フックを置いています (#1119。[docs/agent-environment.md](docs/agent-environment.md)「クラウドのセッションで自動で整うもの」)。`attribution` は、Claude Code が自動で足す行を止める設定です。`commit` と `pr` を空にして `Co-Authored-By: Claude` などを、`sessionUrl` でセッションへのリンクを止めています (共通の核の 11 と 13)。
