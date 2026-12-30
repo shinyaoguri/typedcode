@@ -6,12 +6,12 @@
 
 ## 責務と境界
 
-- **持つ**: 言語別の実行器 (`src/executors/`。C / C++ = Wasmer、JavaScript / TypeScript = sandbox iframe の Worker、Python = Pyodide の runner)、実行コントローラ (`src/execution/CodeExecutionController.ts`)、ターミナル (`src/terminal/`。xterm と stdin の行規律)、非対話の実行 (`executors/nonInteractive/`)、実行系が外へ取りに行く配信元とヘッダ (`src/origins.ts`。runner のページの CSP を含む)、配信物に置くファイルの場所 (`src/deliveryPaths.ts`。runner のページ・Wasmer の worker。#897)、その場所の配信ヘッダの規則 (`src/deliveryHeaders.ts`。editor と author の `_headers` が共有する。#858)、アプリの Vite 設定の補助 (`vite.ts`)
+- **持つ**: 言語別の実行器 (`src/executors/`。C / C++ = Wasmer、JavaScript / TypeScript = sandbox iframe の Worker、Python = Pyodide の runner)、実行コントローラ (`src/execution/CodeExecutionController.ts`)、ターミナル (`src/terminal/`。xterm と stdin の行規律)、ターミナルのコマンド行 (`src/shell/`。`gcc`・`./main`・`ls` など。#1619)、非対話の実行 (`executors/nonInteractive/`)、実行系が外へ取りに行く配信元とヘッダ (`src/origins.ts`。runner のページの CSP を含む)、配信物に置くファイルの場所 (`src/deliveryPaths.ts`。runner のページ・Wasmer の worker。#897)、その場所の配信ヘッダの規則 (`src/deliveryHeaders.ts`。editor と author の `_headers` が共有する。#858)、アプリの Vite 設定の補助 (`vite.ts`)
 - **持たない**: 実行の記録 (proof のイベント・所有タブ・`RuntimeManager`・コンパイラ診断のマーカー。editor の `execution/`)、文言 (翻訳は editor / author が持ち、`CodeExecutionController` に `translate` を渡す)、画面の組み立て。`@typedcode/editor` / `@typedcode/author` は import しない
 
 ## 入口 (package.json の `exports`)
 
-barrel (`index.ts`) は置かない。入口を 1 つにまとめると、C / C++ の実行系 (`@wasmer/sdk`) が JS だけの利用にも付いてくる (#617)。サブパスは `./execution`・`./terminal`・`./non-interactive`・`./executor-types`・`./files`・`./program-sources`・`./error-marker-range`・`./origins`・`./delivery-paths`・`./delivery-headers`・`./c/lazy` (最初の実行まで読まない入口)・`./c/executor`・`./c/worker-executor`・`./cpp`・`./javascript`・`./typescript`・`./python`・`./python/protocol`・`./vite`。新しい入口は `exports` へ 1 行ずつ足す。
+barrel (`index.ts`) は置かない。入口を 1 つにまとめると、C / C++ の実行系 (`@wasmer/sdk`) が JS だけの利用にも付いてくる (#617)。サブパスは `./execution`・`./terminal`・`./shell`・`./non-interactive`・`./executor-types`・`./files`・`./program-sources`・`./error-marker-range`・`./origins`・`./delivery-paths`・`./delivery-headers`・`./c/lazy` (最初の実行まで読まない入口)・`./c/executor`・`./c/worker-executor`・`./cpp`・`./javascript`・`./typescript`・`./python`・`./python/protocol`・`./vite`。新しい入口は `exports` へ 1 行ずつ足す。
 
 ## 重要な不変条件
 
@@ -43,6 +43,7 @@ barrel (`index.ts`) は置かない。入口を 1 つにまとめると、C / C+
 - clang の bundle の取得の進み具合は展開後の量で数え、取得の失敗だけを `ClangFetchError` で返す (#1069)
 - 入力ファイルと生成物 (C / C++) は、渡さない実行の形を変えず、回収の失敗を終了コードに混ぜない (#992)
 - C の複数ソースの run (#713) は、渡さない run の形を変えず、入口と選んだファイルを自分の名前で置く
+- コマンド行の `gcc` は clang の引数を読み替えるだけで、タブのソースを書き換えない (#1619 / ADR-1619)
 - 非対話の実行 (一括検証の基盤) は対話の実行の挙動を変えない (#802 / ADR-0051)
 - p5.js のスケッチは専用の runner のページで動かし、止めるときは iframe を捨てたうえで固まったプロセスも手放す (#1295 / ADR-0706)
 

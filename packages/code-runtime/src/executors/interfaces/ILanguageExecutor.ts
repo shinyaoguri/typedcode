@@ -119,6 +119,36 @@ export interface ExecutionOptions {
    * (C++ を含む) は無視する。省略すると従来の単一ファイルの実行 (`main.c`)
    */
   program?: ProgramSources;
+  /**
+   * コンパイルだけをする (#1619)。run の `code` は使わず、打った引数のまま clang を動かして、できたファイルを
+   * `ExecutionResult.builtFiles` で返す。プログラムは動かさない。対応するのは C だけ
+   */
+  build?: BuildRequest;
+  /** 前の `build` が作った実行ファイルを動かす (#1619)。コンパイルしない。対応するのは C だけ */
+  binary?: BuiltProgram;
+}
+
+/** ターミナルで打った `gcc` 1 回分 (#1619) */
+export interface BuildRequest {
+  /** 打った引数 (コマンド名を除く) */
+  args: readonly string[];
+  /** 作業フォルダに置くファイル (ソース・ヘッダ・オブジェクトファイル) */
+  files: readonly ExecutionFile[];
+}
+
+/** 動かす実行ファイル (#1619) */
+export interface BuiltProgram {
+  /** `argv[0]` にする名前 */
+  name: string;
+  bytes: Uint8Array;
+  /** 作業フォルダに見せるソース。プログラムが書き換えても、生成物として返さない */
+  sources: readonly ExecutionFile[];
+}
+
+/** `build` が作ったファイル (#1619) */
+export interface BuiltFile extends ExecutionFile {
+  /** リンクまで終わった実行ファイルか */
+  executable: boolean;
 }
 
 /**
@@ -162,6 +192,8 @@ export interface ExecutionResult {
    * 断らなければ (program を渡さない run も) 無い
    */
   programIssues?: readonly ProgramSourceIssue[];
+  /** `build` が作ったファイル (#1619)。途中で失敗しても、それまでにできた分は入る */
+  builtFiles?: readonly BuiltFile[];
 }
 
 /**

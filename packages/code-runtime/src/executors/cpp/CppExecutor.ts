@@ -31,7 +31,7 @@ export class CppExecutor extends CExecutor {
   };
 
   /**
-   * C++ の実行。複数のソース (`execution.program`。#713) は C だけが対象で、C++ では外して渡す
+   * C++ の実行。複数のソース (`execution.program`。#713) と、ターミナルの `gcc` (#1619) は C だけが対象で、C++ では外して渡す
    * (受け取っても無視し、従来どおり `main.cpp` 1 つをコンパイルする)
    */
   override async run(
@@ -39,7 +39,7 @@ export class CppExecutor extends CExecutor {
     callbacks: ExecutionCallbacks,
     execution: ExecutionOptions = {}
   ): Promise<ExecutionResult> {
-    const { program: _program, ...cppExecution } = execution;
+    const { program: _program, build: _build, binary: _binary, ...cppExecution } = execution;
     return this.runWithOptions(
       code,
       callbacks,

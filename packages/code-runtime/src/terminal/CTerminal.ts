@@ -7,6 +7,7 @@ import type { CodeExecutionOutcome } from '@typedcode/shared';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import type { InteractiveStdin } from '../executors/interfaces/ILanguageExecutor.js';
+import type { ShellInput, ShellState } from '../shell/ShellSession.js';
 import { StdinLineDiscipline } from './stdinLineDiscipline.js';
 import { currentTerminalTheme, watchTerminalTheme } from './terminalThemes.js';
 
@@ -42,6 +43,9 @@ export class CTerminal {
   // (terminalInput の記録) の両方に同じ文字列で渡す (Python と共有の line discipline)
   private lineDiscipline = new StdinLineDiscipline();
 
+  /** プログラムにつながっていない間の入力の受け手 (コマンド行。#1619)。無ければ入力を捨てる */
+  private shellInput: ShellInput | null = null;
+
   // Callback for input events (called when user presses Enter)
   private inputCallback: TerminalInputCallback | null = null;
 
@@ -75,6 +79,8 @@ export class CTerminal {
 
     // Ctrl+C は選択があればコピーを優先し、xterm に `\x03` を送らせない (選択が無ければ onData の停止へ。#707)
     this.terminal.attachCustomKeyEventHandler((event) => {
+      // Ctrl+Enter は画面全体の「実行」のキー。端末の Enter として、書きかけのコマンドまで動かさない (#1619)
+      if (event.ctrlKey && event.key === 'Enter') return false;
       if (!isCopyShortcut(event) || !this.terminal.hasSelection()) return true;
       if (event.type === 'keydown') {
         const selection = this.terminal.getSelection();
@@ -88,8 +94,8 @@ export class CTerminal {
 
     // Handle user input
     this.terminal.onData((data) => {
-      // stdin につながっていない間の入力は捨てる
       if (this.stdin) this.handleStdinData(data);
+      else this.shellInput?.onData(data);
     });
 
     // Handle resize
@@ -179,6 +185,40 @@ export class CTerminal {
     this.terminal.options.disableStdin = false; // Enable input
     this.setStdinState('open');
     this.terminal.focus();
+    // プログラムの入力を待つ前に打った・貼った分を渡す (`gcc … && ./main` に続けて値も貼ったとき。#1619)
+    const typeahead = this.shellInput?.takeTypeahead();
+    if (typeahead) this.handleStdinData(typeahead);
+  }
+
+  /** ターミナルの桁数 */
+  get columns(): number {
+    return this.terminal.cols;
+  }
+
+  /**
+   * 書いた文字を処理し終えてから、カーソルが行の途中なら改行する (#1619)。次のプロンプトを行の先頭から出すため。
+   * xterm は `write` を後でまとめて処理するので、終わりを待たないと位置が分からない
+   */
+  ensureNewLine(): Promise<void> {
+    if (this.disposed) return Promise.resolve();
+    return new Promise((resolve) => {
+      this.terminal.write('', () => {
+        if (!this.disposed && this.terminal.buffer.active.cursorX > 0) this.terminal.write('\n', resolve);
+        else resolve();
+      });
+    });
+  }
+
+  /** プログラムにつながっていない間の入力の受け手を決める (コマンド行。#1619)。null なら捨てる */
+  setShellInput(input: ShellInput | null): void {
+    this.shellInput = input;
+    if (!this.stdin) this.terminal.options.disableStdin = input === null;
+  }
+
+  /** コマンド行の状態を `data-shell-state` に出す (状態契約。null のときは属性なし。#1619) */
+  setShellState(state: ShellState): void {
+    if (state) this.container.dataset.shellState = state;
+    else delete this.container.dataset.shellState;
   }
 
   /**
@@ -189,7 +229,7 @@ export class CTerminal {
     this.stdinClosed = false;
     this.onInterrupt = null;
     this.lineDiscipline = new StdinLineDiscipline(); // Clear line buffer
-    this.terminal.options.disableStdin = true; // Disable input after program ends
+    this.terminal.options.disableStdin = this.shellInput === null; // Disable input after program ends
     this.setStdinState(null);
   }
 

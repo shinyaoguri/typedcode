@@ -228,6 +228,9 @@ vi.mock('@wasmer/sdk', () => {
         sdk.fsLog.push(`mkdir ${path}`);
         sdk.timeline.push(`mkdir ${path}`);
       },
+      remove: async (path: string) => {
+        sdk.timeline.push(`remove ${path}`);
+      },
       stat: async (path: string) => {
         sdk.fsLog.push(`stat ${path}`);
         if (path !== '/workspace/output') {
@@ -254,7 +257,7 @@ vi.mock('@wasmer/sdk', () => {
     async installPackage() {
       sdk.entered.push('install');
       await sdk.arrive('install');
-      return { id: 'program' };
+      return { id: 'program', command: (name: string) => ({ id: 'program', name }) };
     }
     command(...params: [CommandRef | { id: string }, (readonly string[])?, object?]) {
       const [selector, args] = params;
@@ -1913,3 +1916,145 @@ describe('a C program of several sources (#713)', () => {
 function isInternal(guestPath: string): boolean {
   return checkInputFiles([{ path: guestPath.slice('/workspace/'.length), size: 0 }])[0]?.code === 'reserved-name';
 }
+
+describe('compiling and running in separate steps, for the terminal commands (#1619)', () => {
+  const file = (path: string, text: string) => ({ path, bytes: encode(text) });
+  /** ドライバ (`-###`) に渡した引数を、起こした順に返す */
+  const drivers = () => sdk.commands.filter(({ args }) => args?.[0] === '-###').map(({ args }) => args?.slice(1) ?? []);
+
+  it('compiles the typed arguments with the support code linked in, and returns the program without running it', async () => {
+    const executor = await readyExecutor();
+    const { callbacks } = collectCallbacks();
+
+    const result = await executor.run('', callbacks, {
+      build: { args: ['-g', 'main.c', '-o', 'main'], files: [file('main.c', 'int main(){}'), file('add.h', '')] },
+    });
+
+    expect(result).toMatchObject({ success: true, exitCode: 0 });
+    expect(result.builtFiles).toEqual([{ path: 'main.wasm', bytes: expect.any(Uint8Array), executable: true }]);
+    expect(sdk.programSpawns).toBe(0);
+    expect(Object.keys(sdk.sandboxFiles[0]!)).toEqual([
+      '/workspace/main.c',
+      '/workspace/add.h',
+      '/workspace/__typedcode_stdout.c',
+    ]);
+    const [support, typed] = drivers();
+    expect(support).toEqual([
+      '/workspace/__typedcode_stdout.c',
+      '-c',
+      '-o',
+      '/workspace/__typedcode_stdout.o',
+      '-target',
+      'wasm32-wasip1',
+      '-D_WASI_EMULATED_PROCESS_CLOCKS',
+    ]);
+    // 打ったものを先頭に、打っていない警告や最適化の指定は足さない
+    expect(typed?.slice(0, 5)).toEqual(['-g', '/workspace/main.c', '-o', '/workspace/main', support![3]]);
+    for (const flag of C_COMPILE_FLAGS) expect(typed).not.toContain(flag);
+    expect(typed).toContain(MEMORY_LINK_ARG);
+  });
+
+  it('links nothing for gcc -c, and returns the object file with the typed names in the messages', async () => {
+    const executor = await readyExecutor();
+    const { out, callbacks } = collectCallbacks();
+    sdk.driver.stderr = ' "" "clang" "-cc1" "-o" "main.o" "-x" "c" "/workspace/main.c"\n';
+    sdk.jobs['main.c'] = { stderr: '/workspace/main.c:1:1: warning: w\n' };
+
+    const result = await executor.run('', callbacks, {
+      build: { args: ['-c', 'main.c'], files: [file('main.c', '')] },
+    });
+
+    expect(result.builtFiles).toEqual([{ path: 'main.o', bytes: expect.any(Uint8Array), executable: false }]);
+    expect(drivers()).toHaveLength(1);
+    expect(drivers()[0]).not.toContain(MEMORY_LINK_ARG);
+    expect(out.stderr).toBe('main.c:1:1: warning: w\n');
+  });
+
+  it('fails with the messages of the compiler and no program', async () => {
+    const executor = await readyExecutor();
+    const { out, callbacks } = collectCallbacks();
+    sdk.driver.stderr = ' "" "clang" "-cc1" "-o" "/tmp/main-1.o" "-x" "c" "/workspace/main.c"\n';
+    sdk.jobs['main.c'] = { exitCode: 1, stderr: '/workspace/main.c:2:3: error: e\n' };
+
+    const result = await executor.run('', callbacks, {
+      build: { args: ['-S', 'main.c'], files: [file('main.c', '')] },
+    });
+
+    expect(result).toMatchObject({ success: false, exitCode: 1, builtFiles: [] });
+    expect(out.stderr).toBe('main.c:2:3: error: e\n');
+  });
+
+  it('reports a missing main as a link error, as gcc does, instead of leaving it to the run', async () => {
+    const executor = await readyExecutor();
+    const { out, callbacks } = collectCallbacks();
+    sdk.outputs = { 'main.wasm': '\0asm undefined_weak:main' };
+
+    const result = await executor.run('', callbacks, { build: { args: ['add.c'], files: [file('add.c', '')] } });
+
+    expect(result).toMatchObject({ success: false, exitCode: 1, builtFiles: [] });
+    expect(out.stderr).toBe('wasm-ld: error: undefined symbol: main\n');
+  });
+
+  it('answers gcc without files, and lets clang answer --version itself', async () => {
+    const executor = await readyExecutor();
+    const { out, callbacks } = collectCallbacks();
+    expect(await executor.run('', callbacks, { build: { args: ['-Wall'], files: [] } })).toMatchObject({ exitCode: 1 });
+    expect(out.stderr).toBe('clang: error: no input files\n');
+    expect(sdk.commands).toEqual([]);
+
+    sdk.jobs['wasm32-wasip1'] = { stdout: 'clang version\n' };
+    expect(await executor.run('', callbacks, { build: { args: ['--version'], files: [] } })).toMatchObject({
+      success: true,
+    });
+    expect(out.stdout).toBe('clang version\n');
+    expect(drivers()).toEqual([]);
+  });
+
+  it('returns no files from a compile that was stopped', async () => {
+    const executor = await readyExecutor();
+    const { callbacks } = collectCallbacks();
+    sdk.holds.add('cc1');
+    const running = executor.run('', callbacks, { build: { args: ['main.c'], files: [file('main.c', '')] } });
+    await sdk.reached('cc1');
+    executor.abort();
+    const result = await running;
+    expect(result).toMatchObject({ success: false, outcome: 'aborted' });
+    expect(result.builtFiles).toBeUndefined();
+  });
+
+  it('runs a program that was already compiled, under its own name, without compiling', async () => {
+    const executor = await readyExecutor();
+    const { callbacks } = collectCallbacks();
+    sdk.runExitCode = 3;
+    sdk.outputs = { 'main.c': 'overwritten', 'log.txt': 'log' };
+    const bytes = encode('\0asm');
+
+    const result = await executor.run('', callbacks, {
+      binary: { name: 'a.out', bytes, sources: [file('main.c', 'int main(){}')] },
+      args: ['x'],
+      inputFiles: [file('in.txt', '1')],
+    });
+
+    expect(result.exitCode).toBe(3);
+    expect(sdk.entered).not.toContain('driver');
+    expect(sdk.created.at(-1)).toEqual({
+      modules: { program: bytes },
+      commands: { 'a.out': { module: 'program' } },
+      entrypoint: 'a.out',
+    });
+    expect(sdk.commands).toEqual([{ selector: { id: 'program', name: 'a.out' }, args: ['x'] }]);
+    expect(Object.keys(sdk.sandboxFiles[0]!)).toEqual(['/workspace/in.txt', '/workspace/main.c']);
+    // プログラムがソースを書き換えても、生成物として返さない
+    expect(result.outputFiles?.map(({ path }) => path)).toEqual(['log.txt']);
+  });
+
+  it.each(['課題1', '..'])('runs a program named %s, which cannot be a command name, as main', async (name) => {
+    const executor = await readyExecutor();
+    const { callbacks } = collectCallbacks();
+    const packages = sdk.created.length;
+    expect(await executor.run('', callbacks, { binary: { name, bytes: encode('x'), sources: [] } })).toMatchObject({
+      success: true,
+    });
+    expect(sdk.created).toHaveLength(packages);
+  });
+});

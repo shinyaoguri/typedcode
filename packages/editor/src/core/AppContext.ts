@@ -12,6 +12,7 @@ import type { TabUIController } from '../ui/tabs/TabUIController.js';
 import type { LogViewer } from '../ui/components/LogViewer.js';
 import type { ThemeManager } from '../editor/ThemeManager.js';
 import type { TypingAssist } from '../editor/typingAssist.js';
+import type { ShellSession } from '@typedcode/code-runtime/shell';
 import type { CTerminal } from '@typedcode/code-runtime/terminal';
 import type { EventRecorder } from './EventRecorder.js';
 import type { InputConditions } from './inputConditions.js';
@@ -94,6 +95,8 @@ export interface AppContext {
 
   // Terminal & Execution
   terminal: CTerminal | null;
+  /** ターミナルのコマンド行 (#1619)。`capabilities.shell` のモードだけ */
+  shell?: ShellSession;
   codeExecution: CodeExecutionController;
   runtime: RuntimeManager;
 

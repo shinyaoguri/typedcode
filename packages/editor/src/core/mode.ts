@@ -77,6 +77,11 @@ export interface ModeCapabilities {
    * 提出が決まっていないので出さない。SEB の中でも出さない (`capabilitiesWithSeb`)
    */
   sketch: boolean;
+  /**
+   * C のタブのターミナルで `gcc`・`./main`・`ls` などを打てるか (#1619 / ADR-1619)。試験では出さない (受験者が使える手段を
+   * 増やすので、別に決める)。授業・課題では、表示中のタブと、その問題の教材だけを見せる
+   */
+  shell: boolean;
 }
 
 /**
@@ -98,6 +103,7 @@ const CASUAL: ModeCapabilities = {
   runFiles: true,
   programSources: true,
   sketch: true,
+  shell: true,
 };
 
 const EXAM: ModeCapabilities = {
@@ -114,6 +120,7 @@ const EXAM: ModeCapabilities = {
   runFiles: false,
   programSources: false,
   sketch: false,
+  shell: false,
 };
 
 /**
@@ -137,6 +144,7 @@ const CLASS: ModeCapabilities = {
   runFiles: false,
   programSources: false,
   sketch: false,
+  shell: true,
 };
 
 /**

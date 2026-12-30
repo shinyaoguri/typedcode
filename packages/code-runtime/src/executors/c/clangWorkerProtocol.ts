@@ -97,10 +97,13 @@ function isValidArgs(value: unknown): boolean {
 
 /** 入力ファイル・生成物 (#992) の形。省略か、パスとバイト列の配列 (パスの中身は executor の検査が見る) */
 function isValidFiles(value: unknown): boolean {
+  return value === undefined || isFiles(value);
+}
+
+function isFiles(value: unknown): boolean {
   return (
-    value === undefined ||
-    (Array.isArray(value) &&
-      value.every((file) => isRecord(file) && typeof file.path === 'string' && file.bytes instanceof Uint8Array))
+    Array.isArray(value) &&
+    value.every((file) => isRecord(file) && typeof file.path === 'string' && file.bytes instanceof Uint8Array)
   );
 }
 
@@ -115,6 +118,30 @@ function isValidProgram(value: unknown): boolean {
       typeof value.entryPath === 'string' &&
       Array.isArray(value.files) &&
       value.files.every((file) => isRecord(file) && typeof file.path === 'string' && typeof file.code === 'string'))
+  );
+}
+
+/** コンパイルだけの指定 (#1619) の形。省略か、文字列の引数とファイルの組 */
+function isValidBuild(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (isRecord(value) && Array.isArray(value.args) && isValidArgs(value.args) && isFiles(value.files))
+  );
+}
+
+/** 動かす実行ファイル (#1619) の形。省略か、名前・バイト列・見せるソースの組 */
+function isValidBinary(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (isRecord(value) && typeof value.name === 'string' && value.bytes instanceof Uint8Array && isFiles(value.sources))
+  );
+}
+
+/** コンパイルでできたファイル (#1619) の形。省略か、パス・バイト列・実行ファイルかどうかの組の配列 */
+function isValidBuiltFiles(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (isFiles(value) && (value as Record<string, unknown>[]).every((file) => typeof file.executable === 'boolean'))
   );
 }
 
@@ -192,7 +219,8 @@ export function parseClangWorkerEvent(data: unknown): ClangWorkerEvent | null {
         isValidIssues(data.result.inputIssues, INPUT_FILE_ISSUE_CODES) &&
         isValidIssues(data.result.outputIssues, OUTPUT_FILE_ISSUE_CODES) &&
         isValidArgs(data.result.removedInputs) &&
-        isValidIssues(data.result.programIssues, PROGRAM_SOURCE_ISSUE_CODES)
+        isValidIssues(data.result.programIssues, PROGRAM_SOURCE_ISSUE_CODES) &&
+        isValidBuiltFiles(data.result.builtFiles)
         ? (data as ClangWorkerEvent)
         : null;
     default:
@@ -215,7 +243,9 @@ export function parseClangWorkerRequest(data: unknown): ClangWorkerRequest | nul
         isRecord(data.options) &&
         isValidArgs(data.options.args) &&
         isValidFiles(data.options.inputFiles) &&
-        isValidProgram(data.options.program)
+        isValidProgram(data.options.program) &&
+        isValidBuild(data.options.build) &&
+        isValidBinary(data.options.binary)
         ? (data as ClangWorkerRequest)
         : null;
     case 'stdin-line':

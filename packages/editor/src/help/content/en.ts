@@ -18,6 +18,18 @@ Press ▶ at the top right, or Ctrl + Enter (Command + Enter on a Mac), to run t
 
 - The first run of C or C++ downloads the compiler, so it takes a moment
 - Set the arguments (\`argv\`) of a C or C++ program with "Args" in the terminal
+
+### Compile and run with commands (C)
+
+In a C file, you can type commands after the \`$\` in the terminal (not in exams). \`gcc\` compiles your code, and \`./main\` runs the program it made. After you change the code, start again from \`gcc\`.
+
+| Command | What it does |
+|---|---|
+| \`gcc main.c -o main\` | Compiles \`main.c\` and makes \`main\` |
+| \`./main\` | Runs \`main\`. \`./main < in.txt\` reads a file instead of the keyboard |
+| \`ls\` / \`cat name\` / \`rm name\` | Lists, shows and deletes files. The sources you open in the editor cannot be deleted |
+
+Type \`help\` to see the other commands.
 `,
     },
     files: {
