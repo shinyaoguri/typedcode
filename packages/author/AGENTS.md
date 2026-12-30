@@ -6,7 +6,7 @@
 
 ## 責務と境界
 
-- **持つ**: 教材フォルダ (File System Access API) の読み書き・競合検出 (`workspace/`)、問題・試験定義・ケースの編集 UI (`ui/`・`AuthorPage.ts`)、問題の一括検証 (`verification/`。進行とターミナルの実行との排他は `verificationRun.ts`、問題ごとの結果と指摘は `workspaceChecks.ts`・`problemFindings.ts`)、配布物の組み立て (`distribution.ts`・`examPackageAuthoring.ts`・`classPackageAuthoring.ts`)、書き出す試験パッケージの形式の選択 (`config/packageSpec.ts`)、`.seb` の読み取りと Config Key の計算 (`seb/`)、`/author` 用の翻訳 (`i18n/`)
+- **持つ**: 教材フォルダ (File System Access API) の読み書き・競合検出 (`workspace/`)、問題・試験定義・ケースの編集 UI (`ui/`・`AuthorPage.ts`)、問題の一括検証 (`verification/`。進行とターミナルの実行との排他は `verificationRun.ts`、問題ごとの結果と指摘は `workspaceChecks.ts`・`problemFindings.ts`)、配布物の組み立て (`distribution.ts`・`examPackageAuthoring.ts`・`classPackageAuthoring.ts`)、書き出す試験パッケージの形式の選択 (`config/packageSpec.ts`)、`.seb` の読み取り・Config Key の計算・設定の警告 (`seb/`)、`/author` 用の翻訳 (`i18n/`)
 - **持たない**: 暗号・配布物の形式 (`@typedcode/shared`)、コード実行 (`@typedcode/code-runtime`)、共有 UI 部品 (`@typedcode/app-ui`)、記録・proof (editor。作問画面は proof を記録しない)
 - **`@typedcode/editor` / `@typedcode/verify` の `src` は import しない** (相対パスでも)。`grep -rnE "(\.\./)+(editor|author|verify)/src" packages/{editor,author,verify}/src` が 0 件のまま保つ (ADR-0052)。editor 側からも author を import しない
 
@@ -48,6 +48,7 @@ E2E (`packages/e2e`) は `/author` の状態を、翻訳テキストや CSS ク�
 - 検索が読んだ内容を「読み込んだ」と数えない (#1512)
 - ファイルの種類ごとの表示は `ui/documentViews.ts` に登録する (#797)
 - 試験の条件は試験定義のファイルが持ち、書き出せない理由は書き出しと同じ判定から作る (#1445 / ADR-1445)
+- SEB の指定は `.seb` への参照だけを持ち、Config Key を試験定義に書かない (#1605 / ADR-1605)
 - 問題のコピーは保存済みの内容から作り、コピー先を覚えない (#800 / ADR-0051)
 - ケースファイルのフォームは、利用者が触った欄だけを文書に書く (#798)
 - 本番は自分の Pages プロジェクト・自分の origin で配り、配信ヘッダは `config/deliveryHeaders.ts` から作る (#858)

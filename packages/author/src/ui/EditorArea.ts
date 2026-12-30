@@ -44,6 +44,8 @@ export interface EditorAreaHandlers {
   onRequestCloseGroup(group: GroupIndex): void;
   /** 試験の設定の「配布物を書き出す」 */
   onOpenExport(path: string): void;
+  /** 表示からのファイルの取り込み (`ViewContext.importFile`) */
+  onImportFile(file: File, folder: string): Promise<string | null>;
 }
 
 interface GroupSlot {
@@ -558,6 +560,7 @@ export class EditorArea {
         workspace: this.workspace!,
         setView: (next) => this.setView(path, index, next),
         openExport: () => this.handlers.onOpenExport(path),
+        importFile: (file, folder) => this.handlers.onImportFile(file, folder),
       });
       slot.mounted = { path, view, instance };
     }

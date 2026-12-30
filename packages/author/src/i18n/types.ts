@@ -60,6 +60,7 @@ export interface TranslationKeys {
         basic: string;
         problems: string;
         policy: string;
+        seb: string;
         input: string;
         variant: string;
       };
@@ -90,6 +91,16 @@ export interface TranslationKeys {
       policyClassroomHint: string;
       policyTakeHome: string;
       policyTakeHomeHint: string;
+      seb: string;
+      sebHint: string;
+      sebNone: string;
+      sebImport: string;
+      sebMissing: string;
+      sebMissingOption: string;
+      sebStartHost: string;
+      sebStartHostNone: string;
+      sebConfigKey: string;
+      sebWarnings: string;
       externalText: string;
       externalTextHint: string;
       externalTextUnspecified: string;
@@ -111,6 +122,25 @@ export interface TranslationKeys {
       fieldInvalid: string;
       newExamTitle: string;
       newExamLabel: string;
+    };
+    /** Safe Exam Browser の設定ファイル (#1605)。設定の画面と書き出しで共通 */
+    seb: {
+      errors: {
+        encrypted: string;
+        broken: string;
+        notSeb: string;
+        tooLarge: string;
+        unsupportedValue: string;
+      };
+      warnings: {
+        legacyWebview: string;
+        contentFilter: string;
+        downloads: string;
+        uploads: string;
+        screenCapture: string;
+        startUrl: string;
+        urlFilter: string;
+      };
     };
     /** ケースファイルのフォーム (#798) */
     cases: {
@@ -162,6 +192,7 @@ export interface TranslationKeys {
       blocked: string;
       reasons: string;
       reasonDirty: string;
+      sebWarnings: string;
       buttonExam: string;
       buttonClass: string;
       working: string;
@@ -440,6 +471,7 @@ export interface TranslationKeys {
       materialsInExam: string;
       materialsLanguage: string;
       invalidMaterial: string;
+      invalidSeb: string;
     };
     /** 教材ファイル (#1256) が配布物の規則に合わない理由 (書き出し・検証・実行で共通) */
     materials: {

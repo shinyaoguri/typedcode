@@ -5,6 +5,8 @@
 
 import { type ClassMaterialIssueCode, MAX_CLASS_MATERIALS_TOTAL_BYTES, MAX_INPUT_FILES } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
+import { MAX_SEB_BYTES, type SebFileError } from '../seb/sebFile.js';
+import type { SebWarning } from '../seb/sebWarnings.js';
 import type { ProblemPartRole, WorkspaceOpError } from '../workspace/authorWorkspace.js';
 import type { NameRejection } from '../workspace/paths.js';
 import type { WorkspaceIssue } from '../workspace/examBundle.js';
@@ -86,20 +88,21 @@ export function describeOpError(error: WorkspaceOpError): string {
 }
 
 /**
- * 書き出しを止めた理由 1 件を文にする。問題のパスが無い (試験定義そのものの) 理由は `-` を前に置く。`nameOf` は問題定義の
- * パスから、画面に出す問題の名前を引く (省略はパスのまま)
+ * 書き出しを止めた理由 1 件を文にする。問題のパスが無い (試験定義そのものの) 理由は `-` を前に置く (`.seb` の理由は試験の
+ * 設定の節の名前)。`nameOf` は問題定義のパスから、画面に出す問題の名前を引く (省略はパスのまま)
  */
 export function describeWorkspaceIssue(
   issue: WorkspaceIssue,
   nameOf: (path: string) => string = (path) => path
 ): string {
-  const named = (path: string | null): string => (path === null ? '-' : nameOf(path));
+  const setting = 'setting' in issue && issue.setting ? t(`author.exam.sections.${issue.setting}`) : '-';
+  const named = (path: string | null): string => (path === null ? setting : nameOf(path));
   switch (issue.kind) {
     case 'missing-file':
       return t('author.issues.missingFile', { problem: named(issue.problem), path: issue.path });
     case 'invalid-reference':
       return t('author.issues.invalidReference', {
-        problem: named(issue.problem ?? issue.source),
+        problem: named(issue.setting ? null : (issue.problem ?? issue.source)),
         reference: issue.reference,
         reason: issue.reason,
       });
@@ -113,6 +116,12 @@ export function describeWorkspaceIssue(
       });
     case 'unreadable-file':
       return t('author.issues.unreadableFile', { problem: named(issue.problem), path: issue.path });
+    case 'invalid-seb':
+      return t('author.issues.invalidSeb', {
+        problem: named(issue.problem),
+        path: issue.path,
+        detail: describeSebError(issue.reason),
+      });
     case 'duplicate-problem-id':
       return t('author.issues.duplicateId', { id: issue.id, problems: issue.problems.map(nameOf).join(', ') });
     case 'duplicate-filename':
@@ -132,6 +141,42 @@ export function describeWorkspaceIssue(
         problem: named(issue.problem),
         detail: describeMaterialRule(issue.reason, issue.path),
       });
+  }
+}
+
+/** `.seb` (#1605) を読めない理由を文にする */
+export function describeSebError(error: SebFileError): string {
+  switch (error.kind) {
+    case 'encrypted':
+      return t('author.seb.errors.encrypted');
+    case 'broken':
+      return t('author.seb.errors.broken');
+    case 'not-seb':
+      return t('author.seb.errors.notSeb');
+    case 'too-large':
+      return t('author.seb.errors.tooLarge', { limit: `${MAX_SEB_BYTES / (1024 * 1024)} MiB` });
+    case 'unsupported-value':
+      return t('author.seb.errors.unsupportedValue', { path: error.path });
+  }
+}
+
+/** `.seb` の設定の警告を文にする */
+export function describeSebWarning(warning: SebWarning): string {
+  switch (warning.kind) {
+    case 'legacy-webview':
+      return t('author.seb.warnings.legacyWebview');
+    case 'content-filter':
+      return t('author.seb.warnings.contentFilter');
+    case 'downloads':
+      return t('author.seb.warnings.downloads');
+    case 'uploads':
+      return t('author.seb.warnings.uploads');
+    case 'screen-capture':
+      return t('author.seb.warnings.screenCapture');
+    case 'start-url':
+      return t('author.seb.warnings.startUrl');
+    case 'url-filter':
+      return t('author.seb.warnings.urlFilter', { hosts: warning.hosts.join(', ') });
   }
 }
 

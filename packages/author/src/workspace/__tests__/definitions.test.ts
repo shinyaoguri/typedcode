@@ -441,6 +441,51 @@ describe('exam definition conditions', () => {
   });
 });
 
+// Safe Exam Browser の設定ファイルへの参照 (ADR-1605)
+describe('exam definition .seb reference', () => {
+  const BASE = 'examId: m\nkind: exam\nlanguages: [c]\nproblems: []\n';
+  const REQUIRED = { examId: 'm', kind: 'exam', languages: ['c'], problems: [] } as const;
+  const definition = (version: 1 | 2 | 3, rest = '') => `format: tc-exam/${version}\n${BASE}${rest}`;
+
+  it.each([1, 2, 3] as const)('reads a reference written in tc-exam/%i', (version) => {
+    expect(parseExamDefinition(definition(version, 'seb: quiz.seb\n'))).toEqual({
+      ok: true,
+      value: { ...REQUIRED, seb: 'quiz.seb' },
+    });
+  });
+
+  it.each(['seb: ""', 'seb: 1'])('rejects %s', (line) => {
+    const parsed = parseExamDefinition(definition(3, `${line}\n`));
+    expect(parsed.ok ? [] : parsed.issues).toEqual([
+      { kind: 'invalid-type', key: 'seb', expected: 'non-empty-string' },
+    ]);
+  });
+
+  it.each([1, 2] as const)('turns tc-exam/%i into tc-exam/3 when a reference is written', (version) => {
+    expect(textOf(updateExamDefinitionText(definition(version), { seb: 'quiz.seb' }))).toBe(
+      definition(3, 'seb: quiz.seb\n')
+    );
+  });
+
+  it('creates a definition with a reference as tc-exam/3', () => {
+    const text = textOf(createExamDefinitionText({ ...REQUIRED, languages: ['c'], problems: [], seb: 'quiz.seb' }));
+    expect([text.split('\n')[0], parseExamDefinition(text)]).toEqual([
+      'format: tc-exam/3',
+      { ok: true, value: { ...REQUIRED, seb: 'quiz.seb' } },
+    ]);
+  });
+
+  it('removes the key and keeps tc-exam/3 when the reference is cleared', () => {
+    const text = definition(3, 'variant: B\nseb: quiz.seb\n');
+    expect(textOf(updateExamDefinitionText(text, { seb: undefined }))).toBe(definition(3, 'variant: B\n'));
+  });
+
+  it('changes only the reference and keeps comments and unknown keys', () => {
+    const text = definition(3, '# 期末\nseb: quiz.seb # 小テストから\nnote: x\n');
+    expect(textOf(updateExamDefinitionText(text, { seb: '設定/b.seb' }))).toBe(text.replace('quiz.seb', '設定/b.seb'));
+  });
+});
+
 // 教材ファイル (ADR-0715 / #1256)
 describe('problem definition materials', () => {
   const BASE = 'format: tc-problem/1\nid: 合計\nstatement: 合計.md\n';

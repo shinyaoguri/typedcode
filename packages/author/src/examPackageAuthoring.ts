@@ -252,6 +252,8 @@ export interface CreateExamBundleParams {
   variant?: string | null;
   /** 入力条件 (`exam-package@2` だけ。#1321 / ADR-1017)。省略は null (指定しない) */
   input?: typingProofV2.ExamPackageInputV2 | null;
+  /** 許す SEB の設定 (`exam-package@2` だけ。#1605 / ADR-1605)。省略は null (SEB を求めない) */
+  seb?: typingProofV2.ExamPackageSebV2 | null;
 }
 
 /**
@@ -338,8 +340,8 @@ function prepareBundleSeal(params: CreateExamBundleParams): {
 /**
  * N 問バンドルを封印して署名済みの `exam-package@2` を作る (#936 / #1144、親 #916)。封印・署名・packageHash は shared の
  * `buildExamPackageV2` / `typingProofV2.computeExamPackageHashV2` に委譲する。**公開鍵は同梱しない** (決定 6。
- * 信頼源は常に registry)。`signer.publicKeyJwk` があっても core にもファイルにも載せない。SEB の指定を選ぶ画面が
- * まだ無い (#1051) ので、`seb` は常に null (SEB を求めない) で書く。入力条件 (#1321) は渡されたとおりに書く。
+ * 信頼源は常に registry)。`signer.publicKeyJwk` があっても core にもファイルにも載せない。入力条件 (#1321) と
+ * SEB の指定 (#1605) は渡されたとおりに書く。
  *
  * @throws 入力の不備 (`prepareBundleSeal`)、および shared の core の検査
  */
@@ -348,7 +350,7 @@ export async function createExamBundlePackageV2(
   { keyId, privateKey }: ExamPackageSigner
 ): Promise<CreatedExamPackageV2> {
   const { input, bundle, proctorToken } = prepareBundleSeal(params);
-  const conditions = { seb: null, input: params.input ?? null };
+  const conditions = { seb: params.seb ?? null, input: params.input ?? null };
   const manifest = await buildExamPackageV2({ ...input, ...conditions }, bundle, proctorToken, { keyId, privateKey });
   const packageHash = typingProofV2.computeExamPackageHashV2(examPackageCoreOfV2(manifest));
   return { manifest, packageHash, proctorToken };

@@ -48,6 +48,7 @@ export const en: TranslationKeys = {
         basic: 'General',
         problems: 'Problems',
         policy: 'How it is run',
+        seb: 'Safe Exam Browser',
         input: 'Input conditions',
         variant: 'Variant',
       },
@@ -79,6 +80,16 @@ export const en: TranslationKeys = {
         'Asks students to share their screen when they open it and records whether the window is full screen. Submissions can be downloaded even if the verification server is unreachable.',
       policyTakeHome: 'Take-home',
       policyTakeHomeHint: 'Does not ask for screen sharing and does not record full screen.',
+      seb: 'Settings file (.seb)',
+      sebHint: 'Choose the file examinees open. For a Moodle quiz, choose the one downloaded from the quiz page.',
+      sebNone: 'Not specified',
+      sebImport: 'Import settings file…',
+      sebMissing: 'This file is not in the folder. Choose another one or import it.',
+      sebMissingOption: '${path} (not found)',
+      sebStartHost: 'Start URL host',
+      sebStartHostNone: 'None',
+      sebConfigKey: 'Config Key',
+      sebWarnings: 'Problems with these settings (you can still export)',
       externalText: 'Pasting and dropping from outside',
       externalTextHint: 'Whether text from outside the answer can be pasted or dropped in.',
       externalTextUnspecified: 'Not specified',
@@ -106,6 +117,29 @@ export const en: TranslationKeys = {
       fieldInvalid: 'This value cannot be used (it cannot be empty).',
       newExamTitle: 'New exam',
       newExamLabel: 'Name (used for the file name and the exam ID; may include folders such as "past/midterm")',
+    },
+    seb: {
+      errors: {
+        encrypted: 'It is encrypted and cannot be read. Use one saved without encryption.',
+        broken: 'It is broken and cannot be read.',
+        notSeb: 'It is not a Safe Exam Browser settings file.',
+        tooLarge: 'It is too large to read (up to ${limit}).',
+        unsupportedValue: 'The value of the setting "${path}" has an unsupported form.',
+      },
+      warnings: {
+        legacyWebview:
+          'It uses the legacy WebView (browserWindowWebView is not 3). C / C++ and Python do not run, and taking the exam in Safe Exam Browser is not recorded.',
+        contentFilter:
+          'It filters page content (URLFilterEnableContentFilter). This falls back to the legacy WebView, so C / C++ and Python do not run.',
+        downloads: 'It does not allow downloads (allowDownloads or allowDownUploads). The answer ZIP cannot be saved.',
+        uploads:
+          'It does not allow uploads (allowUploads). Examinees can neither attach the answer nor choose the exam file.',
+        screenCapture:
+          'It allows screen capture (allowScreenCapture or browserMediaCaptureScreen). The macOS assessment mode is not used, which changes how the device is locked down.',
+        startUrl: 'The path of the start URL does not begin with /seb (startURL). C / C++ and Python do not run.',
+        urlFilter:
+          'The URL filter does not allow some hosts: ${hosts}. Running code or human verification will stop. The host of the TypedCode API must be allowed too. The guide (docs/seb-macos-guide.md) lists the hosts.',
+      },
     },
     cases: {
       heading: 'Test cases',
@@ -155,6 +189,7 @@ export const en: TranslationKeys = {
       blocked: 'Cannot export',
       reasons: 'Why it cannot be exported',
       reasonDirty: '${path}: has unsaved changes',
+      sebWarnings: 'Safe Exam Browser settings to check: ${n}',
       buttonExam: 'Export exam package',
       buttonClass: 'Export class package',
       working: 'Exporting…',
@@ -438,6 +473,7 @@ export const en: TranslationKeys = {
       materialsLanguage:
         '${problem}: only C / C++ problems can have materials (this problem is ${language}). Remove the materials, or make the starter code or the allowed language C / C++',
       invalidMaterial: '${problem}: ${detail}',
+      invalidSeb: '${problem}: "${path}" cannot be used. ${detail}',
     },
     materials: {
       tooLarge: 'The materials add up to more than ${limit} (the largest is "${path}"). Make them smaller or use fewer',

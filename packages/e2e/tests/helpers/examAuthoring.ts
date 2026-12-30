@@ -1,5 +1,6 @@
 import { webcrypto } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { openAuthorFolder, openExamSettings, openExportView, saveAllDocuments } from './author.js';
 import { refetch } from './refetch.js';
@@ -7,6 +8,15 @@ import { refetch } from './refetch.js';
 /**
  * 作問画面で試験を書き出して受験につなぐ e2e の手順 (#936 / #1144)。鍵はテストごとの使い捨てで、秘密鍵はディスクに置かない。
  */
+
+/**
+ * Safe Exam Browser の設定ファイル (author のユニットテストと同じもの)。`configKey` は実機の SEB が使った値で、画面の取得を
+ * 許しているので警告が 1 件出る
+ */
+export const SEB_FILE = {
+  path: fileURLToPath(new URL('../../../author/src/seb/__tests__/fixtures/local-exam-capture.seb', import.meta.url)),
+  configKey: 'ca3ea64236ffac923f664f6fd971c0d4680ca5571a152072d6b8e296d8fed97f',
+} as const;
 
 /** このテストだけの出題者鍵を作り、editor のゲート (このページから開いた別のウィンドウも) と verify-cli がその公開鍵を信頼するようにする */
 export async function trustFreshAuthorityKey(page: Page, keyId: string) {

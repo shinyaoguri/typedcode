@@ -105,9 +105,10 @@ export function uniqueFindings(findings: readonly Finding[]): Finding[] {
   });
 }
 
-/** 選んだときに開くファイル。理由のファイルが在ればそれ、無ければ理由を見つけた定義 */
+/** 選んだときに開くファイル。理由のファイルが在ればそれ、無ければ理由を見つけた定義。`.seb` は試験定義で選び直す */
 export function findingFile(finding: Finding, exists: (path: string) => boolean): string {
   const { issue } = finding;
+  if ('setting' in issue && issue.setting) return finding.source;
   const path = 'path' in issue ? issue.path : undefined;
   if (path !== undefined && exists(path)) return path;
   return finding.problem !== null && exists(finding.problem) ? finding.problem : finding.source;

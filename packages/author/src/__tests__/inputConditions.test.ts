@@ -53,16 +53,17 @@ describe('inputConditionNotes', () => {
     ['brackets are off', { externalText: null, assist: { ...ALL_ON, brackets: false } }, true],
     ['indent is off', { externalText: null, assist: { ...ALL_ON, indent: false } }, true],
   ])('decides the accommodation note when %s', (_name, input, shown) => {
-    expect(inputConditionNotes(input).accommodation).toBe(shown);
+    expect(inputConditionNotes(input, false).accommodation).toBe(shown);
   });
 
   it.each([
-    ['nothing is specified', null, true],
-    ['only the typing aids are specified', { externalText: null, assist: ALL_ON }, true],
-    ['pasting is allowed', { externalText: 'allow', assist: null } as const, false],
-    ['pasting is denied', { externalText: 'deny', assist: null } as const, false],
-  ])('decides the Safe Exam Browser note when %s', (_name, input, shown) => {
-    expect(inputConditionNotes(input).sebSeparate).toBe(shown);
+    ['SEB and no condition are specified', null, true, true],
+    ['SEB and only the typing aids are specified', { externalText: null, assist: ALL_ON }, true, true],
+    ['SEB is specified and pasting is allowed', { externalText: 'allow', assist: null } as const, true, false],
+    ['SEB is specified and pasting is denied', { externalText: 'deny', assist: null } as const, true, false],
+    ['SEB is not specified', null, false, false],
+  ])('decides the Safe Exam Browser note when %s', (_name, input, seb, shown) => {
+    expect(inputConditionNotes(input, seb).sebSeparate).toBe(shown);
   });
 });
 

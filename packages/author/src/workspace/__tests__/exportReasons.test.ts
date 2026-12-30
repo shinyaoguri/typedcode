@@ -71,4 +71,19 @@ describe('exportReasons', () => {
     };
     expect(summary(exam(), { findings: [duplicate] })).toEqual([['finding', { path: PATH, section: 'problems' }]]);
   });
+
+  it('points a .seb file that cannot be used at its section of the settings, not at the file', () => {
+    const encrypted: Finding = {
+      problem: null,
+      source: PATH,
+      issue: {
+        kind: 'invalid-seb',
+        problem: null,
+        setting: 'seb',
+        path: 'quiz.seb',
+        reason: { kind: 'encrypted', scheme: 'password' },
+      },
+    };
+    expect(summary(exam(), { findings: [encrypted] })).toEqual([['finding', { path: PATH, section: 'seb' }]]);
+  });
 });

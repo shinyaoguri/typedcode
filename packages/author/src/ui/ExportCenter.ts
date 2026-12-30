@@ -7,12 +7,13 @@
  * - 試験定義は、エディタで開いたものを選ぶ。選んだものが無ければ最初のもの
  */
 
-import { resolvePackageFormat } from '../config/packageSpec.js';
+import { CAN_SET_INPUT_CONDITIONS, type ExamPackageFormat, resolvePackageFormat } from '../config/packageSpec.js';
 import { createDistribution, exportConditions } from '../distribution.js';
 import { createExamLinks } from '../examLinks.js';
 import { t } from '../i18n/index.js';
 import type { Finding } from '../verification/problemFindings.js';
 import { type AuthorWorkspace, type IndexedExam, problemName } from '../workspace/authorWorkspace.js';
+import { examSeb } from '../workspace/examSeb.js';
 import { exportReasons, type FixTarget } from '../workspace/exportReasons.js';
 import { workspaceBasename } from '../workspace/paths.js';
 import { downloadFile } from './download.js';
@@ -30,6 +31,13 @@ export interface ExportCenterHost {
   newExam(): void;
   /** 選んでいる試験定義か、その内容が変わった */
   onTargetChange(exam: IndexedExam | undefined): void;
+}
+
+/** 選んだ `.seb` の警告の数。SEB を持てない形式では、指定を使わないので 0 */
+function sebWarningCount(exam: IndexedExam, workspace: AuthorWorkspace, format: ExamPackageFormat): number {
+  if (exam.status !== 'ok' || !CAN_SET_INPUT_CONDITIONS[format]) return 0;
+  const seb = examSeb(exam.path, exam.definition, workspace.index, import.meta.env.VITE_EDITOR_URL);
+  return seb.state === 'ok' ? seb.warnings.length : 0;
 }
 
 export class ExportCenter {
@@ -89,7 +97,11 @@ export class ExportCenter {
     };
     const entries = workspace.index.examDefinitions.map(({ path }) => {
       const exam = workspace.currentExam(path)!;
-      return { exam, reasons: exportReasons(exam, { ...inputs, findings: this.host.examFindings(path) }) };
+      return {
+        exam,
+        reasons: exportReasons(exam, { ...inputs, findings: this.host.examFindings(path) }),
+        sebWarnings: sebWarningCount(exam, workspace, format),
+      };
     });
     const { target } = this;
     this.view.render({
@@ -156,6 +168,7 @@ export class ExportCenter {
       ...conditions.options,
       secrets,
       materials: result.materials,
+      sebConfigKey: result.sebConfigKey,
       now: new Date(),
       format,
     });

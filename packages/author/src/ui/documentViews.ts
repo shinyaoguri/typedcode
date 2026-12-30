@@ -35,6 +35,11 @@ export interface ViewContext {
   setView(view: string): void;
   /** 配布のビューを開き、この文書 (試験定義) を選ぶ */
   openExport(): void;
+  /**
+   * 教材フォルダの外のファイルを `folder` (根は空文字) に取り込み、そのパスを返す。同じ名前のファイルがあれば聞く。
+   * 取り込まなかった・失敗した (知らせは出す) なら null
+   */
+  importFile(file: File, folder: string): Promise<string | null>;
 }
 
 /** 描いた表示。`update` は文書・索引が変わるたびに呼ぶ (重い表示は自分で間引く) */

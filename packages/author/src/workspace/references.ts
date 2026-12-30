@@ -60,15 +60,20 @@ export function relocateProblemReferences(
   return patch;
 }
 
-/** 試験定義の採用問題の差分。変わらなければ空の差分 */
+/** 試験定義の採用問題と `.seb` の参照の差分。変わらなければ空の差分 */
 export function relocateExamReferences(
   from: string,
   to: string,
   definition: ExamDefinition,
   relocate: Relocate
 ): ExamDefinitionPatch {
-  const problems = changedList(definition.problems, (reference) => moveReference(from, to, reference, relocate));
-  return problems ? { problems } : {};
+  const move = (reference: string): string => moveReference(from, to, reference, relocate);
+  const problems = changedList(definition.problems, move);
+  const seb = definition.seb === undefined ? undefined : move(definition.seb);
+  return {
+    ...(problems ? { problems } : {}),
+    ...(seb !== definition.seb ? { seb } : {}),
+  };
 }
 
 /** そのファイルを参照している、読める問題定義と試験定義 (パス順。問題が先) */
@@ -82,7 +87,8 @@ export function usersOf(index: WorkspaceIndex, path: string): FileUser[] {
   }
   for (const exam of index.examDefinitions) {
     if (exam.status !== 'ok') continue;
-    const uses = exam.definition.problems.some((reference) => {
+    const { problems, seb } = exam.definition;
+    const uses = [...problems, ...(seb === undefined ? [] : [seb])].some((reference) => {
       const resolved = resolveWorkspaceReference(exam.path, reference);
       return resolved.ok && samePath(resolved.path, path);
     });

@@ -2,7 +2,8 @@
  * 教材フォルダの定義ファイル (ADR-0051 / system-spec §4.10) の読み書き。
  *
  * - 問題 `*.problem.yaml` (`format: tc-problem/1`)・ケース `*.cases.yaml` (`tc-cases/1`)・
- *   試験 `*.exam.yaml` (`tc-exam/1`、条件を持つものは `tc-exam/2`。ADR-1445) の 3 種
+ *   試験 `*.exam.yaml` (`tc-exam/1`、条件を持つものは `tc-exam/2`、`.seb` を指すものは `tc-exam/3`。ADR-1445 /
+ *   ADR-1605) の 3 種
  * - 失敗は例外ではなく `{ ok: false, issues }` で返す。理由は機械可読な種別 + キーで持ち、
  *   人に見せる文言は画面側 (i18n) が作る
  * - `format` が知らない値のファイルは読まず、書き戻しもしない
@@ -36,7 +37,10 @@ export const EXAM_FORMAT = 'tc-exam/1';
  * ように分ける。読むときは `tc-exam/1` に書かれた条件も同じに扱う
  */
 export const EXAM_FORMAT_WITH_CONDITIONS = 'tc-exam/2';
-const EXAM_FORMATS: readonly string[] = [EXAM_FORMAT, EXAM_FORMAT_WITH_CONDITIONS];
+/** Safe Exam Browser の設定ファイル (`seb`) を指す試験定義の版 (ADR-1605)。分ける理由と、読むときの扱いは条件の版と同じ */
+export const EXAM_FORMAT_WITH_SEB = 'tc-exam/3';
+/** 古い順 */
+const EXAM_FORMATS: readonly string[] = [EXAM_FORMAT, EXAM_FORMAT_WITH_CONDITIONS, EXAM_FORMAT_WITH_SEB];
 
 /** 問題定義。参照はどれも定義ファイルからの相対パス (解決は `paths.ts`)。 */
 export interface ProblemDefinition {
@@ -101,6 +105,8 @@ export interface ExamDefinition {
   classPolicy?: ClassPolicyPreset;
   /** 試験の配布物の区分 (書かれたまま)。使える文字は `parseVariant` (`inputConditions.ts`) が決める */
   variant?: string;
+  /** Safe Exam Browser の設定ファイル (`.seb`) への参照 (ADR-1605)。指定していなければ持たない。試験でだけ効く */
+  seb?: string;
 }
 
 /** 型の期待 (`invalid-type` の `expected`)。 */
@@ -213,6 +219,7 @@ export function parseExamDefinition(text: string): ParseResult<ExamDefinition> {
   const input = readInput(fields);
   const classPolicy = fields.optionalEnum('classPolicy', CLASS_POLICIES);
   const variant = fields.optionalString('variant', false);
+  const seb = fields.optionalString('seb', true);
   if (fields.issues.length > 0) return { ok: false, issues: fields.issues };
   return {
     ok: true,
@@ -224,6 +231,7 @@ export function parseExamDefinition(text: string): ParseResult<ExamDefinition> {
       input,
       classPolicy,
       variant,
+      seb,
     }),
   };
 }
@@ -246,7 +254,8 @@ function readInput(fields: FieldReader): InputConditionChoice | undefined {
 }
 
 /** 任意のキーのうち、何も指定していないもの (空の `input`・空の `variant`) を持たない形にする。キーの順もそろえる */
-function examValue({ examId, kind, languages, problems, input, classPolicy, variant }: ExamDefinition): ExamDefinition {
+function examValue(definition: ExamDefinition): ExamDefinition {
+  const { examId, kind, languages, problems, input, classPolicy, variant, seb } = definition;
   return {
     examId,
     kind,
@@ -269,6 +278,7 @@ function examValue({ examId, kind, languages, problems, input, classPolicy, vari
       : {}),
     ...(classPolicy ? { classPolicy } : {}),
     ...(variant ? { variant } : {}),
+    ...(seb ? { seb } : {}),
   };
 }
 
@@ -314,7 +324,7 @@ export function createExamDefinitionText(definition: ExamDefinition): SerializeR
 
 /** 問題定義の差分。値が `undefined` のキーは消す (`hints` / `solutions` / `materials` は空配列でも消す)。 */
 export type ProblemDefinitionPatch = Partial<ProblemDefinition>;
-/** 試験定義の差分。値が `undefined` の任意のキー (`input`・`classPolicy`・`variant`) は消す。 */
+/** 試験定義の差分。値が `undefined` の任意のキー (`input`・`classPolicy`・`variant`・`seb`) は消す。 */
 export type ExamDefinitionPatch = Partial<ExamDefinition>;
 
 /**
@@ -343,8 +353,8 @@ export function updateProblemDefinitionText(text: string, patch: ProblemDefiniti
 }
 
 /**
- * 元の試験定義のテキストに差分を当てた新しいテキストを返す (規則は問題定義と同じ)。書き戻した結果が条件 (ADR-1445) を持てば
- * `format` を `tc-exam/2` にする。条件が無くなっても `tc-exam/1` へは戻さない。
+ * 元の試験定義のテキストに差分を当てた新しいテキストを返す (規則は問題定義と同じ)。書き戻した結果が要る版まで `format` を
+ * 上げる (条件 (ADR-1445) は `tc-exam/2`、`seb` (ADR-1605) は `tc-exam/3`)。キーが無くなっても下げない。
  */
 export function updateExamDefinitionText(text: string, patch: ExamDefinitionPatch): SerializeResult {
   const current = parseExamDefinition(text);
@@ -367,7 +377,7 @@ export function updateExamDefinitionText(text: string, patch: ExamDefinitionPatc
     setKey(doc, map, key, value);
     changed = true;
   }
-  for (const key of ['input', 'classPolicy', 'variant'] as const) {
+  for (const key of ['input', 'classPolicy', 'variant', 'seb'] as const) {
     if (Object.hasOwn(patch, key)) (next as unknown as Record<string, unknown>)[key] = patch[key];
   }
   const expected = examValue(next);
@@ -377,7 +387,7 @@ export function updateExamDefinitionText(text: string, patch: ExamDefinitionPatc
 }
 
 /**
- * 条件のキーを、変わった所だけ `next` に合わせ、条件を持てば `format` を上げる。変えたら true (`format` だけの違いは、
+ * 条件と `seb` のキーを、変わった所だけ `next` に合わせ、要る版まで `format` を上げる。変えたら true (`format` だけの違いは、
  * 変えたことに数えない)。`current` は今のファイルの値 (新しく作るときは null)
  */
 function writeExamConditions(
@@ -391,13 +401,21 @@ function writeExamConditions(
     writeInput(doc, map, current?.input, next.input);
     changed = true;
   }
-  for (const key of ['classPolicy', 'variant'] as const) {
+  for (const key of ['classPolicy', 'variant', 'seb'] as const) {
     if (current?.[key] === next[key]) continue;
     setKey(doc, map, key, next[key]);
     changed = true;
   }
-  if (next.input || next.classPolicy || next.variant) setKey(doc, map, 'format', EXAM_FORMAT_WITH_CONDITIONS);
+  const format = requiredExamFormat(next);
+  if (EXAM_FORMATS.indexOf(format) > EXAM_FORMATS.indexOf(String(map.get('format'))))
+    setKey(doc, map, 'format', format);
   return changed;
+}
+
+/** 試験定義を書くのに要る、いちばん古い版 */
+function requiredExamFormat({ input, classPolicy, variant, seb }: ExamDefinition): string {
+  if (seb) return EXAM_FORMAT_WITH_SEB;
+  return input || classPolicy || variant ? EXAM_FORMAT_WITH_CONDITIONS : EXAM_FORMAT;
 }
 
 /** `input` を書く。変わった項目だけを差し替え、省かれた補助のキーを勝手に足さない (コメントも残す) */

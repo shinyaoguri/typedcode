@@ -9,6 +9,7 @@
  * - 教材 (`materials`。ADR-0715 / #1256) は授業 (`kind: class`) の C / C++ の問題だけが持てる。中身をバイト列のまま
  *   読み、配布物の `path` は参照先の basename (NFC)。規則は配布物の読み手と同じ `checkClassMaterials` (shared) で
  *   確かめる。試験 (`kind: exam`) の問題・言語が C / C++ でない問題に教材があれば、中身を読まずに理由を返す
+ * - Safe Exam Browser の設定ファイル (`seb`。ADR-1605) は試験だけで読み、Config Key を返す。授業では見ない
  *
  * 配布物の生成器 (`createExamBundlePackage` / `buildClassPackage`) はこの結果をそのまま受ける。
  */
@@ -20,6 +21,7 @@ import {
   type ExamBundleProblem,
   type ProblemExample,
 } from '@typedcode/shared';
+import { readSebFile, type SebFileError } from '../seb/sebFile.js';
 import { extensionToLanguage } from '../starterLanguage.js';
 import {
   type DefinitionIssue,
@@ -32,19 +34,32 @@ import {
 import { type ReferenceRejection, resolveWorkspaceReference, workspaceBasename } from './paths.js';
 import type { WorkspaceReader } from './reader.js';
 
+/** 理由が試験定義の `seb` の参照から来た印 (ADR-1605)。直す場所は、参照先のファイルでなく試験の設定 */
+interface SebSetting {
+  setting?: 'seb';
+}
+
 /**
  * 変換できない理由。`problem` はその理由が属する問題定義のパス (試験定義そのものの理由なら null)。
  * パスはどれも教材フォルダの根からの相対パス。
  */
 export type WorkspaceIssue =
   /** 参照先のファイルが無い */
-  | { kind: 'missing-file'; problem: string | null; path: string }
+  | ({ kind: 'missing-file'; problem: string | null; path: string } & SebSetting)
   /** 参照が絶対パス・フォルダの外などで解決できない。`source` は参照を書いた定義ファイル */
-  | { kind: 'invalid-reference'; problem: string | null; source: string; reference: string; reason: ReferenceRejection }
+  | ({
+      kind: 'invalid-reference';
+      problem: string | null;
+      source: string;
+      reference: string;
+      reason: ReferenceRejection;
+    } & SebSetting)
   /** 定義ファイル (試験・問題・ケース) の中身が読めない形 */
   | { kind: 'invalid-definition'; problem: string | null; path: string; issues: DefinitionIssue[] }
   /** あるはずのファイルを読み出せない */
-  | { kind: 'unreadable-file'; problem: string | null; path: string; message: string }
+  | ({ kind: 'unreadable-file'; problem: string | null; path: string; message: string } & SebSetting)
+  /** `.seb` から Config Key を計算できない (暗号化されている・壊れている・`.seb` でない) */
+  | { kind: 'invalid-seb'; problem: null; setting: 'seb'; path: string; reason: SebFileError }
   /** 試験内で問題の `id` が重なる (`problems` は重なった問題定義のパス、出題順) */
   | { kind: 'duplicate-problem-id'; id: string; problems: string[] }
   /** 試験内で配布ファイル名 (starter の basename) が重なる */
@@ -63,7 +78,14 @@ export type WorkspaceIssue =
 export const MATERIAL_LANGUAGES: readonly string[] = ['c', 'cpp'];
 
 export type ExamBundleBuildResult =
-  | { ok: true; exam: ExamDefinition; problems: ExamBundleProblem[]; materials: ClassMaterialInput[] }
+  | {
+      ok: true;
+      exam: ExamDefinition;
+      problems: ExamBundleProblem[];
+      materials: ClassMaterialInput[];
+      /** 試験の `seb` が指す `.seb` の Config Key。指定していなければ null */
+      sebConfigKey: string | null;
+    }
   | { ok: false; issues: WorkspaceIssue[] };
 
 /** 読める試験定義に足りないもの。`empty` = 採用した問題が無い、`no-languages` = 許可言語が無い */
@@ -96,7 +118,39 @@ export async function buildExamBundleProblems(
   }
 
   const { problems, materials } = await collectProblems(paths, exam, reader, issues);
-  return issues.length > 0 ? { ok: false, issues } : { ok: true, exam, problems, materials };
+  const sebConfigKey = await readSebConfigKey(examPath, exam, reader, issues);
+  return issues.length > 0 ? { ok: false, issues } : { ok: true, exam, problems, materials, sebConfigKey };
+}
+
+/** 試験の `seb` が指す `.seb` の Config Key。指定が無い・読めないなら null (読めない理由は `issues` に足す) */
+async function readSebConfigKey(
+  examPath: string,
+  { kind, seb: reference }: ExamDefinition,
+  reader: WorkspaceReader,
+  issues: WorkspaceIssue[]
+): Promise<string | null> {
+  if (kind !== 'exam' || reference === undefined) return null;
+  const setting = 'seb';
+  const resolved = resolveWorkspaceReference(examPath, reference);
+  if (!resolved.ok) {
+    const { reason } = resolved;
+    issues.push({ kind: 'invalid-reference', problem: null, setting, source: examPath, reference, reason });
+    return null;
+  }
+  const { path } = resolved;
+  if (!(await reader.exists(path))) {
+    issues.push({ kind: 'missing-file', problem: null, setting, path });
+    return null;
+  }
+  try {
+    const read = await readSebFile(await reader.readBytes(path));
+    if (read.ok) return read.configKey;
+    issues.push({ kind: 'invalid-seb', problem: null, setting, path, reason: read.error });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    issues.push({ kind: 'unreadable-file', problem: null, setting, path, message });
+  }
+  return null;
 }
 
 /** 問題を順に組み立て、重なりと教材の規則まで調べる。理由は `issues` に足す。 */

@@ -3,7 +3,8 @@
  *
  * 開いた教材フォルダについて、次の 3 つを持つ:
  * - **索引**: ファイル一覧、問題定義 (`*.problem.yaml`) の parse 結果と参照先の解決、試験定義 (`*.exam.yaml`) の一覧と
- *   parse 結果。読めない定義は理由つきで残す (一覧から黙って消さない)。`refresh()` で読み直す
+ *   parse 結果、Safe Exam Browser の設定ファイル (`.seb`。ADR-1605) の値と Config Key。読めないものは理由つきで残す
+ *   (一覧から黙って消さない)。`refresh()` で読み直す
  * - **試験の変換** (#797): 学生プレビュー (`previewExam`。開いている文書の未保存の内容を重ねる) と書き出し
  *   (`buildExamBundle`。保存済みの内容だけ。未保存の文書があれば作らない)。どちらもフォルダに書かない
  * - **文書**: 開いているファイルごとの「保存済みのテキスト・今のテキスト・未保存か」。保存は `MaterialFolder` の結果
@@ -26,6 +27,8 @@
  */
 
 import type { ClassMaterialInput, ExamBundleProblem } from '@typedcode/shared';
+import type { SebDict } from '../seb/plist.js';
+import { readSebFile, type SebFileError } from '../seb/sebFile.js';
 import {
   createCasesDefinitionText,
   createExamDefinitionText,
@@ -93,6 +96,12 @@ export interface WorkspaceFolder extends WorkspaceReader {
 
 export const PROBLEM_DEFINITION_SUFFIX = '.problem.yaml';
 export const EXAM_DEFINITION_SUFFIX = '.exam.yaml';
+/** Safe Exam Browser の設定ファイル。教員が持ち込むので、大文字の拡張子も受ける */
+export const SEB_FILE_SUFFIX = '.seb';
+
+export function isSebPath(path: string): boolean {
+  return path.toLowerCase().endsWith(SEB_FILE_SUFFIX);
+}
 
 /** 問題定義が参照するファイルの役割。`material` は教材ファイル (ADR-0715 / #1256) */
 export type ProblemPartRole = 'statement' | 'starter' | 'hint' | 'solution' | 'cases' | 'material';
@@ -136,6 +145,12 @@ export type IndexedExam =
   | { readonly status: 'invalid'; readonly path: string; readonly issues: readonly DefinitionIssue[] }
   | { readonly status: 'unreadable'; readonly path: string; readonly message: string };
 
+/** Safe Exam Browser の設定ファイル 1 つ (索引)。読めないものは理由つきで残す */
+export type IndexedSeb =
+  | { readonly status: 'ok'; readonly path: string; readonly settings: SebDict; readonly configKey: string }
+  | { readonly status: 'invalid'; readonly path: string; readonly error: SebFileError }
+  | { readonly status: 'unreadable'; readonly path: string; readonly message: string };
+
 function examFromText(path: string, text: string): IndexedExam {
   const parsed = parseExamDefinition(text);
   return parsed.ok
@@ -154,6 +169,8 @@ export interface WorkspaceIndex {
   readonly exams: readonly string[];
   /** 試験定義の parse 結果 (`exams` と同じ順。開いている文書は保存済みのテキストで読む) */
   readonly examDefinitions: readonly IndexedExam[];
+  /** `.seb` と、試験定義が `seb` で指しているファイル (パス順。ADR-1605) */
+  readonly sebFiles: readonly IndexedSeb[];
 }
 
 export interface WorkspaceDocument {
@@ -240,6 +257,8 @@ export type ExamExportResult =
       readonly problems: ExamBundleProblem[];
       /** 教材 (授業の配布物だけ。#1256)。無ければ空 */
       readonly materials: ClassMaterialInput[];
+      /** 試験の `seb` が指す `.seb` の Config Key。指定していなければ null */
+      readonly sebConfigKey: string | null;
     };
 
 export type WorkspaceChange =
@@ -258,7 +277,7 @@ interface DocumentRecord {
   missing: boolean;
 }
 
-/** 索引の中身を決めるもの (一覧・定義のテキスト・読めなかった理由) が同じか */
+/** 索引の中身を決めるもの (一覧・定義のテキスト・`.seb` の Config Key・読めなかった理由) が同じか */
 function sameIndexSource(
   a: { index: WorkspaceIndex; texts: ReadonlyMap<string, string> },
   b: { index: WorkspaceIndex; texts: ReadonlyMap<string, string> }
@@ -269,6 +288,8 @@ function sameIndexSource(
         entry.status === 'unreadable' ? [[entry.path, entry.message]] : []
       )
     );
+  const seb = ({ sebFiles }: WorkspaceIndex): string =>
+    JSON.stringify(sebFiles.map(({ path, ...file }) => [path, file.status === 'ok' ? file.configKey : file]));
   const same = (x: readonly string[], y: readonly string[]): boolean =>
     x.length === y.length && x.every((path, i) => path === y[i]);
   return (
@@ -276,7 +297,8 @@ function sameIndexSource(
     same(a.index.folders, b.index.folders) &&
     a.texts.size === b.texts.size &&
     [...a.texts].every(([path, text]) => b.texts.get(path) === text) &&
-    unreadable(a.index) === unreadable(b.index)
+    unreadable(a.index) === unreadable(b.index) &&
+    seb(a.index) === seb(b.index)
   );
 }
 
@@ -311,8 +333,9 @@ function without(name: string, ...suffixes: readonly string[]): string {
 type NamedPath =
   { readonly ok: true; readonly path: string } | { readonly ok: false; readonly error: WorkspaceOpError };
 
-function isDefinitionPath(path: string): boolean {
-  return path.endsWith(PROBLEM_DEFINITION_SUFFIX) || path.endsWith(EXAM_DEFINITION_SUFFIX);
+/** 中身が索引に載るファイルか */
+function isIndexedPath(path: string): boolean {
+  return path.endsWith(PROBLEM_DEFINITION_SUFFIX) || path.endsWith(EXAM_DEFINITION_SUFFIX) || isSebPath(path);
 }
 
 function fail(error: WorkspaceOpError): WorkspaceOpResult {
@@ -348,10 +371,31 @@ function newPartContent(role: ProblemPartRole): string {
   return cases?.ok ? cases.text : '';
 }
 
+/** 索引で読む `.seb` (パス順) */
+function sebPaths(
+  files: readonly string[],
+  exams: readonly IndexedExam[],
+  listed: ReadonlyMap<string, string>
+): string[] {
+  const referenced = exams.flatMap((exam) => {
+    if (exam.status !== 'ok' || exam.definition.seb === undefined) return [];
+    const resolved = resolveWorkspaceReference(exam.path, exam.definition.seb);
+    return resolved.ok ? [listed.get(nfc(resolved.path))] : [];
+  });
+  return files.filter((path) => isSebPath(path) || referenced.includes(path));
+}
+
 export class AuthorWorkspace {
   /** NFC にそろえたパス → 一覧の綴り */
   private listed = new Map<string, string>();
-  private currentIndex: WorkspaceIndex = { files: [], folders: [], problems: [], exams: [], examDefinitions: [] };
+  private currentIndex: WorkspaceIndex = {
+    files: [],
+    folders: [],
+    problems: [],
+    exams: [],
+    examDefinitions: [],
+    sebFiles: [],
+  };
   private refreshGeneration = 0;
   /** 一覧の綴り → 今の索引を作るときに読んだ問題定義・試験定義のテキスト */
   private definitionTexts = new Map<string, string>();
@@ -428,9 +472,11 @@ export class AuthorWorkspace {
     const exams = files.filter((path) => path.endsWith(EXAM_DEFINITION_SUFFIX));
     const examDefinitions: IndexedExam[] = [];
     for (const path of exams) examDefinitions.push(await this.indexExam(path, texts));
+    const sebFiles: IndexedSeb[] = [];
+    for (const path of sebPaths(files, examDefinitions, listed)) sebFiles.push(await this.indexSeb(path));
     // 後から始まった読み直しが先に終わっていれば、古い結果で上書きしない
     if (generation === this.refreshGeneration) {
-      const index: WorkspaceIndex = { files, folders, problems, exams, examDefinitions };
+      const index: WorkspaceIndex = { files, folders, problems, exams, examDefinitions, sebFiles };
       const same = sameIndexSource({ index: this.currentIndex, texts: this.definitionTexts }, { index, texts });
       this.listed = listed;
       this.definitionTexts = texts;
@@ -499,6 +545,16 @@ export class AuthorWorkspace {
       return { status: 'unreadable', path, message: error instanceof Error ? error.message : String(error) };
     }
     return examFromText(path, text);
+  }
+
+  private async indexSeb(path: string): Promise<IndexedSeb> {
+    try {
+      const read = await readSebFile(await this.folder.readBytes(path));
+      if (!read.ok) return { status: 'invalid', path, error: read.error };
+      return { status: 'ok', path, settings: read.settings, configKey: read.configKey };
+    } catch (error) {
+      return { status: 'unreadable', path, message: error instanceof Error ? error.message : String(error) };
+    }
   }
 
   private async indexProblem(
@@ -611,7 +667,8 @@ export class AuthorWorkspace {
     if (!result.ok) return { status: 'invalid', issues: result.issues };
     const gap = examGaps(result.exam)[0];
     if (gap) return { status: gap };
-    return { status: 'ok', exam: result.exam, problems: result.problems, materials: result.materials };
+    const { exam, problems, materials, sebConfigKey } = result;
+    return { status: 'ok', exam, problems, materials, sebConfigKey };
   }
 
   // ==========================================================================
@@ -688,7 +745,7 @@ export class AuthorWorkspace {
       const restored = record.missing;
       record.missing = false;
       this.emit({ kind: 'document', path: record.path });
-      if (restored || isDefinitionPath(record.path)) await this.refresh();
+      if (restored || isIndexedPath(record.path)) await this.refresh();
     }
     return result;
   }
@@ -714,7 +771,7 @@ export class AuthorWorkspace {
     record.text = text;
     record.missing = false;
     this.emit({ kind: 'document', path: record.path });
-    if (isDefinitionPath(record.path)) await this.refresh();
+    if (isIndexedPath(record.path)) await this.refresh();
     return { ok: true, document: snapshot(record) };
   }
 

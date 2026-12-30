@@ -720,6 +720,15 @@ const SHOTS = [
     caption: '作問画面: 102 と同じ画面を英語で (#1603)',
   },
   {
+    file: '103-author-exam-seb.png',
+    caption:
+      '作問画面: 試験の設定の「Safe Exam Browser」。教材フォルダの .seb を選び、開始 URL・Config Key と警告が出たところ。左の書き出しのビューに警告の件数。base にはこの節が無い (#1605)',
+  },
+  {
+    file: '103-author-exam-seb-en.png',
+    caption: '作問画面: 103 と同じ画面を英語で (#1605)',
+  },
+  {
     file: '105-terms-proof-and-storage.png',
     caption:
       'エディタ (授業モード): 利用規約の「ハッシュチェーンと証明」と「データ保存」を開いた状態 (SEB の記録とサーバへ送るもの。#1602)',
@@ -1143,6 +1152,37 @@ async function shootAuthorExamInput(page: Page, file: ShotFile): Promise<void> {
   await setExamInput(page, 'A');
   await page.mouse.move(5, 5);
   await shoot(examForm(page), file);
+}
+
+/** 警告が 3 件 (アップロード・画面の取得・URL フィルタ) 出る Safe Exam Browser の設定ファイル */
+const SEB_WITH_WARNINGS = `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>startURL</key><string>https://moodle.example.ac.jp/mod/quiz/view.php?id=1</string>
+<key>browserWindowWebView</key><integer>3</integer>
+<key>allowScreenCapture</key><true/>
+<key>URLFilterEnable</key><true/>
+<key>URLFilterRules</key><array/>
+</dict></plist>
+`;
+
+/** /author の試験の設定で、Safe Exam Browser の設定ファイルを選んだ状態を撮る (#1605)。節の無い版 (base) でもそのまま撮る */
+async function shootAuthorExamSeb(page: Page, file: ShotFile): Promise<void> {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await openAuthorFolder(page, 'shots-material-1605', {
+    ...TWO_PROBLEMS,
+    '期末試験.seb': SEB_WITH_WARNINGS,
+    '期末試験.exam.yaml':
+      'format: tc-exam/1\nexamId: final\nkind: exam\nlanguages: [c]\nproblems: [p1.problem.yaml]\nseb: 期末試験.seb\n',
+  });
+  await openExamSettings(page, '期末試験.exam.yaml');
+  await showAuthorExport(page, 'exam');
+  const toc = page.locator('[data-exam-toc="seb"]');
+  if (await toc.isVisible()) {
+    await toc.click();
+    await expect(page.locator('[data-seb-warning]')).toHaveCount(3);
+  }
+  await page.mouse.move(640, 5);
+  await shoot(page, file);
 }
 
 /** /author で試験を書き出した後の画面を撮る (#1603)。監督コードと packageHash は撮るたびに変わるので、値を隠す */
@@ -1952,6 +1992,11 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await shootAuthorExportResult(page, '102-author-export-result.png');
   });
 
+  // 103 (#1605): /author の試験の設定の Safe Exam Browser
+  test('/author の Safe Exam Browser の設定を撮る @shots', async ({ page }) => {
+    await shootAuthorExamSeb(page, '103-author-exam-seb.png');
+  });
+
   // 57〜59 (#1322): 外からの貼り付けを禁止した試験
   test('貼り付けを禁止した試験を撮る @shots', async ({ page }) => {
     await shootExamPasteDenied(page, {
@@ -2088,6 +2133,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
     test('/author の書き出した後の画面を英語で撮る @shots', async ({ page }) => {
       await shootAuthorExportResult(page, '102-author-export-result-en.png');
+    });
+
+    test('/author の Safe Exam Browser の設定を英語で撮る @shots', async ({ page }) => {
+      await shootAuthorExamSeb(page, '103-author-exam-seb-en.png');
     });
 
     test('貼り付けを禁止した試験を英語で撮る @shots', async ({ page }) => {

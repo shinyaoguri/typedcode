@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 /**
  * 試験の設定のフォーム (ADR-1445): 操作が文書のテキストに書かれること、種類と形式に合わない節と欄を出さないこと、
- * 打っている欄を書き換えないこと。教材フォルダは fake のフォルダを包んだ本物の `AuthorWorkspace`。
+ * 打っている欄を書き換えないこと、`.seb` の選び方と警告 (#1605)。教材フォルダは fake のフォルダを包んだ本物の `AuthorWorkspace`。
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEV_PROOF_SPEC_STORAGE_KEY } from '../../config/packageSpec.js';
+import { MOODLE_SETTINGS, sebText } from '../../seb/__tests__/sebText.js';
 import { FakeFileSystem } from '../../workspace/__tests__/fakeDirectoryHandle.js';
 import { AuthorWorkspace } from '../../workspace/authorWorkspace.js';
 import { parseExamDefinition } from '../../workspace/definitions.js';
@@ -16,21 +17,24 @@ const PATH = '中間.exam.yaml';
 const text = (kind: 'exam' | 'class', rest = '') =>
   `format: tc-exam/1\nexamId: midterm\nkind: ${kind}\nlanguages: [c]\nproblems: []\n${rest}`;
 
-async function mount(content = text('exam')) {
-  const workspace = new AuthorWorkspace(new MaterialFolder(new FakeFileSystem('教材', { [PATH]: content }).root()));
+async function mount(content = text('exam'), files: Record<string, string> = {}) {
+  const workspace = new AuthorWorkspace(
+    new MaterialFolder(new FakeFileSystem('教材', { [PATH]: content, ...files }).root())
+  );
   await workspace.refresh();
   await workspace.open(PATH);
   const host = document.createElement('div');
   document.body.append(host);
   const openExport = vi.fn();
-  const view = mountExamForm({ path: PATH, host, workspace, setView: () => undefined, openExport });
+  const importFile = vi.fn(async (_file: File, _folder: string): Promise<string | null> => null);
+  const view = mountExamForm({ path: PATH, host, workspace, setView: () => undefined, openExport, importFile });
   workspace.onChange(() => view.update());
   const definition = () => {
     const parsed = parseExamDefinition(workspace.document(PATH)!.text);
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
     return parsed.value;
   };
-  return { workspace, host, openExport, definition };
+  return { workspace, host, openExport, importFile, definition };
 }
 
 const q = <T extends HTMLElement = HTMLElement>(selector: string): T => document.querySelector<T>(selector)!;
@@ -59,16 +63,18 @@ const notes = () =>
 beforeEach(() => {
   document.body.replaceChildren();
   localStorage.clear();
+  vi.stubEnv('VITE_EDITOR_URL', 'https://typedcode.example');
 });
+afterEach(() => vi.unstubAllEnvs());
 
 describe('exam settings sections', () => {
-  it('shows an exam the input conditions and the variant but not how a class is run', async () => {
+  it('shows an exam Safe Exam Browser, the input conditions and the variant but not how a class is run', async () => {
     await mount();
-    const sections = ['basic', 'problems', 'input', 'variant'];
+    const sections = ['basic', 'problems', 'seb', 'input', 'variant'];
     expect([shown('examSection'), shown('examToc')]).toEqual([sections, sections]);
   });
 
-  it('shows a class how it is run and the typing aids but not the pasting condition or the variant', async () => {
+  it('shows a class how it is run and the typing aids but not Safe Exam Browser, the pasting condition or the variant', async () => {
     await mount(text('class'));
     const sections = ['basic', 'problems', 'policy', 'input'];
     expect([shown('examSection'), shown('examToc'), field('external-text').closest('[hidden]') !== null]).toEqual([
@@ -160,10 +166,11 @@ describe('exam settings fields', () => {
 
 describe('exam settings notes', () => {
   it.each([
-    ['', ['seb-separate']],
-    ['input: { externalText: allow }\n', []],
+    ['', []],
+    ['seb: quiz.seb\n', ['seb-separate']],
+    ['seb: quiz.seb\ninput: { externalText: allow }\n', []],
     ['input: { externalText: deny }\n', ['accommodation']],
-    ['input: { assist: { indent: false } }\n', ['seb-separate', 'accommodation']],
+    ['input: { assist: { indent: false } }\n', ['accommodation']],
   ])('shows an exam with %j the notes %j', async (conditions, expected) => {
     await mount(text('exam', conditions));
     expect(notes()).toEqual(expected);
@@ -172,6 +179,86 @@ describe('exam settings notes', () => {
   it('shows a class with an aid turned off only the note for a class', async () => {
     await mount(text('class', 'input: { externalText: deny, assist: { indent: false } }\n'));
     expect(notes()).toEqual(['accommodation-class']);
+  });
+});
+
+describe('exam settings Safe Exam Browser', () => {
+  const FILES = {
+    'quiz.seb': sebText(MOODLE_SETTINGS),
+    '設定/手動.seb': sebText({ ...MOODLE_SETTINGS, allowUploads: false }),
+    '暗号.seb': 'pswd…',
+  };
+  const seb = () => q<HTMLSelectElement>('[data-field="seb"]');
+  const summary = () => q('[data-seb-summary]');
+  const warnings = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-seb-warning]')].map((node) => node.dataset.sebWarning);
+  const invalid = () => seb().getAttribute('aria-invalid');
+
+  it('offers every .seb file in the folder and not choosing one', async () => {
+    await mount(text('exam'), FILES);
+    expect([[...seb().options].map(({ value }) => value), seb().value]).toEqual([
+      ['', 'quiz.seb', '暗号.seb', '設定/手動.seb'],
+      '',
+    ]);
+  });
+
+  it('writes the chosen file and removes it when none is chosen', async () => {
+    const { definition } = await mount(text('exam'), FILES);
+    choose('seb', '設定/手動.seb');
+    const chosen = definition().seb;
+    choose('seb', '');
+    expect([chosen, definition().seb]).toEqual(['設定/手動.seb', undefined]);
+  });
+
+  it('shows the start URL host and the first digits of the Config Key, and no warning for a Moodle file', async () => {
+    const { workspace } = await mount(text('exam', 'seb: quiz.seb\n'), FILES);
+    const file = workspace.index.sebFiles.find(({ path }) => path === 'quiz.seb');
+    const key = file?.status === 'ok' ? file.configKey.slice(0, 8) : 'unreadable';
+    expect([
+      summary().dataset.configKey,
+      summary().dataset.startHost,
+      summary().textContent?.includes(key),
+      warnings(),
+      invalid(),
+    ]).toEqual([key, 'moodle.example.ac.jp', true, [], null]);
+  });
+
+  it('follows the choice with the warnings of the file', async () => {
+    await mount(text('exam', 'seb: quiz.seb\n'), FILES);
+    choose('seb', '設定/手動.seb');
+    expect(warnings()).toEqual(['uploads']);
+  });
+
+  it('marks an encrypted file and shows neither a key nor warnings', async () => {
+    await mount(text('exam', 'seb: 暗号.seb\n'), FILES);
+    expect([invalid(), summary().hidden, warnings()]).toEqual(['true', true, []]);
+  });
+
+  it('keeps a reference to a missing file chosen and marks it', async () => {
+    const { definition } = await mount(text('exam', 'seb: 無い.seb\n'), FILES);
+    expect([seb().value, invalid(), definition().seb]).toEqual(['missing:無い.seb', 'true', '無い.seb']);
+  });
+
+  const pick = (file: File): void => {
+    const input = q<HTMLInputElement>('[data-exam-section="seb"] input[type="file"]');
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+
+  it('imports a file next to the exam and chooses it', async () => {
+    const { importFile, definition } = await mount(text('exam'), FILES);
+    importFile.mockResolvedValue('quiz.seb');
+    const file = new File(['x'], 'quiz.seb');
+    pick(file);
+    await vi.waitFor(() => expect(definition().seb).toBe('quiz.seb'));
+    expect(importFile.mock.calls).toEqual([[file, '']]);
+  });
+
+  it('keeps the choice when the import is cancelled', async () => {
+    const { importFile, definition } = await mount(text('exam', 'seb: quiz.seb\n'), FILES);
+    pick(new File(['x'], '暗号.seb'));
+    await importFile.mock.results[0]!.value;
+    expect(definition().seb).toBe('quiz.seb');
   });
 });
 
