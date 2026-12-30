@@ -5,6 +5,9 @@
 
 import type { ExecutionFile, OutputFileIssue } from '../executors/files/executionFiles.js';
 import type {
+  BuildRequest,
+  BuiltFile,
+  BuiltProgram,
   ExecutionCallbacks,
   ExecutionOptions,
   ExecutionResult,
@@ -14,7 +17,7 @@ import type {
   ParsedError,
 } from '../executors/interfaces/ILanguageExecutor.js';
 import type { CTerminal } from '../terminal/CTerminal.js';
-import type { CodeExecutionEventData, CodeExecutionOutcome, EventType } from '@typedcode/shared';
+import type { CodeExecutionEventData, CodeExecutionOutcome, CodeExecutionSource, EventType } from '@typedcode/shared';
 // C / C++ は最初の実行まで Wasmer を読まない入口を通す (#617。CExecutor / CppExecutor を静的に import しない)
 import { getLazyCExecutor, getLazyCppExecutor } from '../executors/c/LazyClangExecutor.js';
 import { ClangFetchError, type ClangFetchFailure, WasmerSdkCorruptedError } from '../executors/c/errors.js';
@@ -55,6 +58,9 @@ export interface CodeExecutionControllerOptions {
   /** 必須。実行系が出す通知と、記録される description の文言を作る */
   translate: ExecutionTranslate;
 }
+
+/** ターミナルの `gcc` と `./main` (#1619) が使う実行器。C だけ */
+const COMMAND_LANGUAGE = 'c';
 
 /** 実行可能な言語 */
 export const EXECUTABLE_LANGUAGES = ['c', 'cpp', 'javascript', 'typescript', 'python', 'p5js'];
@@ -141,6 +147,14 @@ export interface ExecutionOutput {
   removedInputs: readonly string[];
 }
 
+/** 始まった run の中身 */
+export interface RunStart {
+  /** `button` = 実行ボタンからの run、`build` = ターミナルの `gcc`、`program` = ターミナルの `./main` (#1619) */
+  kind: 'button' | 'build' | 'program';
+  /** 動かすプログラムのソース (`program` では、作ったときのソース) */
+  code: string;
+}
+
 /** ランタイム状態 */
 export type RuntimeState = 'not-ready' | 'loading' | 'ready';
 
@@ -149,7 +163,7 @@ export interface CodeExecutionCallbacks {
    * run を始めた (断らずに走り出した)。`ownerTabId` は onRecordEvent と同じ run の所有タブ (授業の教材の生成物を
    * タブごとに持つ editor が、そのタブの前の生成物を捨てるのに使う。ADR-0715)
    */
-  onRunStart?: (ownerTabId: string | undefined) => void;
+  onRunStart?: (ownerTabId: string | undefined, start: RunStart) => void;
   onRunEnd?: () => void;
   /** `notice` は `#block-notification[data-notice]` に出す通知の id (無ければ空) */
   onNotification?: (message: string, notice?: string) => void;
@@ -224,6 +238,49 @@ export interface ExecutionTarget {
   program?: ExecutionProgram;
 }
 
+/** ターミナルのコマンド (#1619) の、`gcc` と `./main` に共通の部分 */
+interface CommandTarget {
+  filename: string;
+  /** 記録とマーカーの既定のタブ。`ExecutionTarget.ownerTabId` と同じ扱い */
+  ownerTabId?: string;
+  /** ターミナルに出す代わりに stdout を受け取る (`>`) */
+  onStdout?: (text: string) => void;
+}
+
+/** ターミナルの `gcc` 1 回 (#1619) */
+export interface BuildCommand extends CommandTarget, BuildRequest {
+  kind: 'build';
+  /** ファイル名 → 診断のマーカーを付けるタブ */
+  tabs: ReadonlyMap<string, string>;
+}
+
+/** ターミナルの `./main` 1 回 (#1619) */
+export interface ProgramCommand extends CommandTarget, BuiltProgram {
+  kind: 'program';
+  args: readonly string[];
+  /** 入口のソース (作ったときの中身) */
+  code: string;
+  /** 2 つ以上のソースから作ったとき、start の記録に載せる一覧 (#713 と同じ形) */
+  programSources?: CodeExecutionSource[];
+  /** `ExecutionTarget.inputFiles` と同じ */
+  inputFiles?: readonly ExecutionFile[];
+  /** `<` で渡す入力。渡すと、ターミナルにはつながない */
+  stdin?: string;
+  /** 終わったときに、生成物に足すファイル (`>` の書き先)。`onOutputFiles` に一緒に渡す */
+  redirectedOutput?: () => ExecutionFile;
+}
+
+/** コマンドの終わり方 */
+export interface CommandResult {
+  exitCode: number;
+  builtFiles: readonly BuiltFile[];
+  /** 停止された (停止ボタン・Ctrl+C) */
+  aborted: boolean;
+}
+
+/** 停止したコマンドの終了コード (シェルと同じ、SIGINT の 130) */
+const INTERRUPTED_EXIT_CODE = 130;
+
 /** 始まった run 1 つ。`isCurrent` は、停止・終了・再実行の後の古い run では false になる */
 interface ActiveRun {
   readonly language: string;
@@ -235,6 +292,8 @@ interface ActiveRun {
   readonly options: ExecutionOptions | undefined;
   readonly markerTabOf: MarkerTabOf;
   readonly record: RunRecord;
+  /** ターミナルのコマンド (#1619) なら、その指定。段階や終わり方の行をターミナルに書かない */
+  readonly command: BuildCommand | ProgramCommand | null;
   isCurrent(): boolean;
 }
 
@@ -249,6 +308,10 @@ export class CodeExecutionController {
   /** 今の run の番号。停止・終了で null。古い run はこれと比べて自分が今の run かを知る */
   private activeRunId: number | null = null;
   private callbacks: CodeExecutionCallbacks = {};
+  /** 今のコマンドが停止されたことを、`runCommand` に伝える (#1619) */
+  private onCommandAborted: (() => void) | null = null;
+  /** 今の run がターミナルのコマンド (#1619) か */
+  private activeIsCommand = false;
   /** 今の run の言語と所有タブ */
   private activeTarget: { language: string; ownerTabId: string | undefined } | null = null;
   /** p5.js のスケッチの実行器 (#1295)。描画の場所を持つアプリだけが渡す */
@@ -345,19 +408,42 @@ export class CodeExecutionController {
     const executor = this.acquireExecutor(target.language);
     if (!executor) return;
 
-    const run = this.startRun(target, executor, inputs);
+    await this.drive(this.startRun(target, executor, inputs), target.code);
+  }
+
+  /**
+   * ターミナルのコマンド (`gcc` / `./main`。#1619) を 1 つ動かす。排他・停止・記録・マーカーは `run` と同じ仕組みに載せるが、
+   * ターミナルは消さず、段階や終わり方の行も書かない (コマンドの出力だけが出る)。始められなければ null
+   */
+  async runCommand(command: BuildCommand | ProgramCommand): Promise<CommandResult | null> {
+    const executor = this.acquireExecutor(COMMAND_LANGUAGE);
+    if (!executor) return null;
+    const run = this.startCommand(command, executor);
+    // 停止したら、実行系の片付けや読み込みの終わりを待たずに返す (次のコマンドを打てるようにする)
+    const aborted = new Promise<null>((resolve) => {
+      this.onCommandAborted = () => resolve(null);
+    });
+    const result = await Promise.race([this.drive(run, ''), aborted]);
+    return result
+      ? { exitCode: result.exitCode, builtFiles: result.builtFiles ?? [], aborted: false }
+      : { exitCode: INTERRUPTED_EXIT_CODE, builtFiles: [], aborted: true };
+  }
+
+  /** 始めた run を、初期化から後始末まで進める。停止された run は null、例外で終わった run は失敗の結果を返す */
+  private async drive(run: ActiveRun, code: string): Promise<ExecutionResult | null> {
+    const { executor, language } = run;
     // 今の run の取得の失敗を受け手に渡すか (#1069。渡すなら読み込みの表示は外さない)
     let fetchFailure: ClangFetchFailure | null = null;
     try {
       // 初回は初期化 (C / C++ はここで初めて実行系を読み込む = #617。並行する初期化は executor が 1 つにまとめる)
       if (!executor.isInitialized) {
         if (run.isCompiled) this.callbacks.onShowClangLoading?.();
-        this.callbacks.onRuntimeStatusChange?.(target.language, 'loading');
+        this.callbacks.onRuntimeStatusChange?.(language, 'loading');
         try {
           await executor.initialize(this.initializationReporter(run));
         } catch (error) {
           // 失敗した初期化は残らない (次の実行で取り直す)。表示を loading のまま残さない
-          this.callbacks.onRuntimeStatusChange?.(target.language, 'not-ready');
+          this.callbacks.onRuntimeStatusChange?.(language, 'not-ready');
           fetchFailure = this.fetchFailureToHandOver(run, error);
           throw error;
         } finally {
@@ -365,22 +451,26 @@ export class CodeExecutionController {
           // ただし今の run の取得の失敗は、受け手が表示を失敗の案内に切り替えるので外さない (#1069)
           if (run.isCompiled && !fetchFailure) this.callbacks.onHideClangLoading?.();
         }
-        this.callbacks.onRuntimeStatusChange?.(target.language, 'ready');
+        this.callbacks.onRuntimeStatusChange?.(language, 'ready');
       }
 
       // 初期化を待つ間に停止された run は実行しない
-      if (!run.isCurrent()) return;
+      if (!run.isCurrent()) return null;
 
       const callbacks = this.executionCallbacks(run);
       const result = run.options
-        ? await executor.run(target.code, callbacks, run.options)
-        : await executor.run(target.code, callbacks);
+        ? await executor.run(code, callbacks, run.options)
+        : await executor.run(code, callbacks);
 
       // 停止済み (abort が aborted を記録済み) の run は、結果も表示も新しい run に任せる
-      if (result && run.isCurrent()) this.reportResult(run, result);
+      if (!result || !run.isCurrent()) return null;
+      this.reportResult(run, result);
+      return result;
     } catch (error) {
       console.error('[CodeExecutionController] Execution error:', error);
-      if (run.isCurrent()) this.reportFailure(run, error, fetchFailure);
+      if (!run.isCurrent()) return null;
+      this.reportFailure(run, error, fetchFailure);
+      return { success: false, exitCode: 1, stdout: '', stderr: '' };
     } finally {
       // 今の run のときだけ状態を戻す (停止 → 再実行の後の古い run は何も書かない)
       if (run.isCurrent()) this.finishRun(run);
@@ -424,7 +514,8 @@ export class CodeExecutionController {
     this.currentExecutor = executor;
     this.activeTarget = { language, ownerTabId };
     this.isRunning = true;
-    this.callbacks.onRunStart?.(ownerTabId);
+    this.activeIsCommand = false;
+    this.callbacks.onRunStart?.(ownerTabId, { kind: 'button', code: target.code });
     this.callbacks.onClearErrors?.(ownerTabId);
     // 選んだファイルのタブのマーカーも、この run の開始時に消す (所有タブは上で消した)
     for (const tabId of programFileTabs(selected.program, ownerTabId)) this.callbacks.onClearErrors?.(tabId);
@@ -456,6 +547,62 @@ export class CodeExecutionController {
       options: selected.options,
       markerTabOf: markerTabResolver(selected.program, ownerTabId),
       record,
+      command: null,
+      isCurrent: () => this.activeRunId === runId,
+    };
+  }
+
+  /** ターミナルのコマンド (#1619) を今の run にして、start を記録する */
+  private startCommand(command: BuildCommand | ProgramCommand, executor: ILanguageExecutor): ActiveRun {
+    const { ownerTabId, filename } = command;
+    const runId = ++this.runSeq;
+    this.activeRunId = runId;
+    this.currentExecutor = executor;
+    this.activeTarget = { language: COMMAND_LANGUAGE, ownerTabId };
+    this.isRunning = true;
+    this.activeIsCommand = true;
+    const isBuild = command.kind === 'build';
+    this.callbacks.onRunStart?.(ownerTabId, { kind: command.kind, code: isBuild ? '' : command.code });
+    if (isBuild) for (const tabId of new Set(command.tabs.values())) this.callbacks.onClearErrors?.(tabId);
+    this.terminal?.markRunStarted(runId);
+
+    const record = new RunRecord(
+      { filename, language: COMMAND_LANGUAGE },
+      {
+        record: (event) => this.callbacks.onRecordEvent?.(event, ownerTabId),
+        onFinish: (outcome) => this.terminal?.markRunFinished(outcome),
+      },
+      !isBuild
+    );
+    record.start(this.translate('codeExecution', { filename }), isBuild ? undefined : command.programSources);
+    this.recordAbortedResult = () => record.finish('aborted', null);
+
+    const options: ExecutionOptions = isBuild
+      ? {
+          build: {
+            args: [...command.args],
+            files: command.files.map(({ path, bytes }) => ({ path, bytes: bytes.slice() })),
+          },
+        }
+      : {
+          binary: { name: command.name, bytes: command.bytes, sources: command.sources },
+          ...(command.args.length > 0 ? { args: [...command.args] } : {}),
+          ...(command.stdin === undefined ? {} : { stdin: command.stdin }),
+          ...(command.inputFiles
+            ? { inputFiles: command.inputFiles.map(({ path, bytes }) => ({ path, bytes: bytes.slice() })) }
+            : {}),
+        };
+    return {
+      language: COMMAND_LANGUAGE,
+      ownerTabId,
+      executor,
+      langName: executor.config.name,
+      isCompiled: true,
+      options,
+      // `gcc` の診断は、そのファイルのタブに付ける。プログラムの stderr は診断として読まない
+      markerTabOf: ({ file }) => (isBuild && file !== undefined ? (command.tabs.get(file) ?? null) : null),
+      record,
+      command,
       isCurrent: () => this.activeRunId === runId,
     };
   }
@@ -469,7 +616,7 @@ export class CodeExecutionController {
       if (progress.message === lastMessage) return;
       lastMessage = progress.message;
       if (run.isCompiled) this.callbacks.onUpdateClangStatus?.(progress.message);
-      this.terminal?.writeInfo(progress.message + '\n');
+      if (!run.command) this.terminal?.writeInfo(progress.message + '\n');
     };
   }
 
@@ -484,11 +631,15 @@ export class CodeExecutionController {
   private executionCallbacks(run: ActiveRun): ExecutionCallbacks {
     return {
       onStdout: (text: string) => {
-        if (run.isCurrent()) this.terminal?.write(text);
+        if (!run.isCurrent()) return;
+        if (run.command?.onStdout) run.command.onStdout(text);
+        else this.terminal?.write(text);
       },
       onStderr: (text: string) => {
         if (!run.isCurrent()) return;
-        this.terminal?.writeError(text);
+        // 手元で打ったときと同じく、コマンドのエラーには色を付けない
+        if (run.command) this.terminal?.write(text);
+        else this.terminal?.writeError(text);
         // マーカーを付けるタブごとに分けて、タブごとに 1 回渡す (#713。付け先の無い診断は捨てる)
         for (const [tabId, errors] of groupByMarkerTab(run.executor.parseErrors(text) ?? [], run.markerTabOf)) {
           this.callbacks.onShowErrors?.(errors, tabId);
@@ -505,7 +656,7 @@ export class CodeExecutionController {
         }
       },
       onProgress: (msg: string) => {
-        if (run.isCurrent()) this.terminal?.writeInfo(msg + '\n');
+        if (run.isCurrent() && !run.command) this.terminal?.writeInfo(msg + '\n');
       },
     };
   }
@@ -513,11 +664,19 @@ export class CodeExecutionController {
   /** 終わった run の結果を表示・記録し、生成物を渡す */
   private reportResult(run: ActiveRun, result: ExecutionResult): void {
     const outcome = result.outcome ?? (result.success ? 'success' : 'failure');
-    this.writeOutcome(run.langName, outcome, result.exitCode, result.error, result.timeoutMs);
+    if (!run.command) {
+      this.writeOutcome(run.langName, outcome, result.exitCode, result.error, result.timeoutMs);
+    } else if (outcome === 'error' && result.error) {
+      this.terminal?.writeError(`${result.error}\n`);
+    }
     const exitCode = outcome === 'success' || outcome === 'failure' ? (result.exitCode ?? null) : null;
     run.record.finish(outcome, exitCode);
-    if (result.outputFiles) {
-      const { outputFiles: files, outputIssues: issues = [], removedInputs = [] } = result;
+    const redirected = run.command?.kind === 'program' ? run.command.redirectedOutput?.() : undefined;
+    if (result.outputFiles || redirected) {
+      const { outputFiles = [], outputIssues: issues = [], removedInputs = [] } = result;
+      const files = redirected
+        ? [...outputFiles.filter(({ path }) => path !== redirected.path), redirected]
+        : outputFiles;
       this.callbacks.onOutputFiles?.({ files, issues, removedInputs }, run.ownerTabId);
     }
   }
@@ -606,10 +765,12 @@ export class CodeExecutionController {
         console.error('[CodeExecutionController] abort failed:', error);
       }
       this.terminal?.disconnectStdin();
-      this.terminal?.writeError(`\n$ ${langName} execution aborted\n`);
+      if (!this.activeIsCommand) this.terminal?.writeError(`\n$ ${langName} execution aborted\n`);
       // ADR-0021: 中断も結果として記録する (run() の finally より先に確定させる)
       recordAborted?.();
       this.callbacks.onRunEnd?.();
+      this.onCommandAborted?.();
+      this.onCommandAborted = null;
     }
   }
 

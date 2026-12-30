@@ -18,6 +18,7 @@ import { ClassProblemStore } from '../../services/ClassProblemStore.js';
 import { ProgramSourcesStore } from '../../services/ProgramSourcesStore.js';
 import { RunArgsStore } from '../../services/RunArgsStore.js';
 import { initializeCodeExecution } from '../codeExecution.js';
+import { showLanguageDescriptionInTerminal } from '../TerminalHandler.js';
 
 const indexHtml = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../index.html'), 'utf8');
 const bodyHtml = indexHtml
@@ -53,9 +54,20 @@ function setup(opts: { mode?: EditorMode; classWorkspace?: ClassWorkspace } = {}
     setLanguageGate: (gate: typeof languageGate) => (languageGate = gate),
     setCallbacks: (next: CodeExecutionCallbacks) => (callbacks = next),
     run: vi.fn(async () => {}),
+    runCommand: vi.fn(async (_command: { kind: string }) => ({ exitCode: 0, builtFiles: [], aborted: false })),
     abort: vi.fn(),
   };
-  const terminal = { writeInfo: vi.fn(), fit: vi.fn() };
+  const terminal = {
+    writeInfo: vi.fn(),
+    fit: vi.fn(),
+    write: vi.fn(),
+    writeLine: vi.fn(),
+    clear: vi.fn(),
+    columns: 80,
+    ensureNewLine: async () => {},
+    setShellInput: vi.fn<(input: { onData(data: string): void } | null) => void>(),
+    setShellState: vi.fn(),
+  };
   const ctx = {
     editor: { focus: vi.fn() },
     capabilities: capabilitiesFor(opts.mode ?? 'casual'),
@@ -63,9 +75,9 @@ function setup(opts: { mode?: EditorMode; classWorkspace?: ClassWorkspace } = {}
     classWorkspace: opts.classWorkspace ?? null,
     codeExecution,
     terminal,
-    terminalPanel: { show: vi.fn() },
-    runtime: { setStatus: vi.fn(), updateIndicator: vi.fn() },
-    eventRecorder: { recordToTabId: vi.fn() },
+    terminalPanel: { show: vi.fn(), setTerminalAvailable: vi.fn() },
+    runtime: { setStatus: vi.fn(), updateIndicator: vi.fn(), getLanguageDescription: () => ['description'] },
+    eventRecorder: { recordToTabId: vi.fn(), record: vi.fn() },
     proofExporter: { setClassAttachmentResolver: vi.fn() },
     logViewer: null,
     tabManager: {
@@ -149,7 +161,7 @@ describe('initializeCodeExecution', () => {
 
   it('shows the stop button and the terminal only while a run is going', () => {
     const { ctx, callbacks } = setup();
-    callbacks.onRunStart?.('a');
+    callbacks.onRunStart?.('a', { kind: 'button', code: '' });
     expect($('#run-code-btn').classList.contains('running')).toBe(true);
     expect($('#stop-code-btn').classList.contains('hidden')).toBe(false);
     expect(ctx.terminalPanel.show).toHaveBeenCalledOnce();
@@ -229,6 +241,88 @@ describe('initializeCodeExecution', () => {
 
     callbacks.onRuntimeStatusChange?.('c', 'ready');
     expect(ctx.runtime.updateIndicator).toHaveBeenCalledExactlyOnceWith('cpp');
+  });
+
+  describe('the command line in the terminal (#1619)', () => {
+    /** 1 行打ち、コマンドが動き終わるまで待つ */
+    const enter = async ({ terminal }: ReturnType<typeof setup>, line: string) => {
+      await vi.waitFor(() => expect(terminal.setShellState).toHaveBeenLastCalledWith('ready'));
+      terminal.setShellState('typed');
+      terminal.setShellInput.mock.lastCall![0]!.onData(`${line}\r`);
+      await vi.waitFor(() => expect(terminal.setShellState).toHaveBeenLastCalledWith('ready'));
+    };
+
+    it('hands gcc the files of every tab, and records the line in the shown tab', async () => {
+      const app = setup();
+      await enter(app, 'gcc main.c');
+
+      expect(app.codeExecution.runCommand).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          kind: 'build',
+          ownerTabId: 'a',
+          files: [expect.objectContaining({ path: 'main.c' }), expect.objectContaining({ path: 'other.js' })],
+        })
+      );
+      expect(app.ctx.eventRecorder.record).toHaveBeenCalledExactlyOnceWith({
+        type: 'terminalInput',
+        description: expect.stringMatching(/: gcc main\.c$/),
+      });
+    });
+
+    it('gives an example that works as typed: with the name of the shown tab', () => {
+      const { ctx, tabs, terminal } = setup();
+      expect(terminal.writeLine).toHaveBeenCalledWith(expect.stringContaining('gcc main.c -o main'));
+      tabs[0]!.filename = 'my work';
+      showLanguageDescriptionInTerminal(ctx as unknown as AppContext, 'python');
+      showLanguageDescriptionInTerminal(ctx as unknown as AppContext, 'c');
+      expect(terminal.writeLine).toHaveBeenCalledWith(expect.stringContaining('gcc "my work.c" -o main'));
+    });
+
+    it('is not there in an exam, nor in a tab of another language', () => {
+      expect(setup({ mode: 'exam' }).terminal.setShellInput).not.toHaveBeenCalled();
+      document.body.innerHTML = bodyHtml;
+      const { ctx, terminal } = setup();
+      showLanguageDescriptionInTerminal(ctx as unknown as AppContext, 'python');
+      expect(terminal.setShellInput).toHaveBeenLastCalledWith(null);
+      expect(terminal.setShellState).toHaveBeenLastCalledWith(null);
+    });
+
+    it('keeps the terminal as it is when moving between C tabs, so that compile errors stay readable', () => {
+      const { ctx, terminal } = setup();
+      terminal.clear.mockClear();
+      showLanguageDescriptionInTerminal(ctx as unknown as AppContext, 'c');
+      expect(terminal.clear).not.toHaveBeenCalled();
+    });
+
+    it('takes no command while the run button is running', async () => {
+      const { terminal, callbacks } = setup();
+      callbacks.onRunStart?.('a', { kind: 'button', code: '' });
+      expect(terminal.setShellState).toHaveBeenLastCalledWith('busy');
+      callbacks.onRunEnd?.();
+      await vi.waitFor(() => expect(terminal.setShellState).toHaveBeenLastCalledWith('ready'));
+    });
+
+    it('repeats the command line, not the run button, after a failed compiler download', async () => {
+      const app = setup();
+      await enter(app, 'gcc main.c');
+      app.callbacks.onRunStart?.('a', { kind: 'build', code: '' });
+      app.callbacks.onShowClangLoading?.();
+      app.callbacks.onClangFetchFailed?.({ kind: 'network' } as never, 'a');
+      $('#clang-loading-overlay [data-action="retry"]').click();
+
+      await vi.waitFor(() => expect(app.codeExecution.runCommand).toHaveBeenCalledTimes(2));
+      expect(app.codeExecution.run).not.toHaveBeenCalled();
+    });
+
+    it('does not announce the files a command wrote, since ls shows them', () => {
+      const { terminal, callbacks } = setup();
+      callbacks.onRunStart?.('a', { kind: 'program', code: '' });
+      callbacks.onOutputFiles?.(
+        { files: [{ path: 'a.txt', bytes: new Uint8Array(1) }], issues: [], removedInputs: [] } as never,
+        'a'
+      );
+      expect(terminal.writeInfo).not.toHaveBeenCalled();
+    });
   });
 
   describe('in a class workspace', () => {

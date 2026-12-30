@@ -16,7 +16,7 @@ import {
 } from './helpers/frozenProofs.js';
 import { ClangDelivery } from './helpers/clangDelivery.js';
 import { markStoredTabsAsRetired } from './helpers/retiredTab.js';
-import { replaceLines, runAndWait, startRun } from './helpers/cExecution.js';
+import { FIRST_RUN_TIMEOUT_MS, replaceLines, runAndWait, startRun } from './helpers/cExecution.js';
 import { explorerSources, openExplorer, requestDeleteFile } from './helpers/explorer.js';
 import { centerOf } from './helpers/externalTextDrag.js';
 import { openRunArgsDialog, saveRunArgs, showTerminal } from './helpers/runArgs.js';
@@ -36,6 +36,7 @@ import {
   statusResponses,
 } from './helpers/statusPage.js';
 import { MIXED_SUBMISSIONS, writeSubmissionZips } from './helpers/submissionSet.js';
+import { runTerminalCommand, terminalRows, typeTerminalLine } from './helpers/terminalCommands.js';
 import { VerifyWebApp, type PanelViewName } from './helpers/verifyWeb.js';
 import {
   appendToEditor,
@@ -752,9 +753,14 @@ const SHOTS = [
     caption: '使い方のページ: 108 と同じページを英語で (#1621)',
   },
   {
-    file: '109-exam-in-seb.png',
+    file: '109-editor-terminal-commands.png',
     caption:
-      'エディタ: Safe Exam Browser を指定した試験を、その中で開いた画面。base は試験の赤、head は下のバーが青、上端の線と左下の名前がオレンジになる (#1625)',
+      'エディタ (自由利用): C のタブのターミナルに gcc と ./main を打ったところ。base ではコマンドを打てない (#1619)',
+  },
+  {
+    file: '110-exam-in-seb.png',
+    caption:
+      'エディタ: Safe Exam Browser を指定した試験を、その中で開いた画面。試験の赤の代わりに、下のバーが青、上端の線と左下の名前がオレンジになる (#1625)',
   },
 ] as const;
 
@@ -1932,11 +1938,33 @@ test.describe('見た目・動きの証跡 @shots', () => {
     });
   }
 
-  // 109 (#1625): SEB の中で開いた、SEB を指定した試験
+  // 109 (#1619): コマンドを打ったターミナル。1 回目の gcc は実行系の取得の行を出すので、消してから打ち直す
+  test('ターミナルのコマンド行を撮る @shots', async ({ page }) => {
+    const app = new EditorApp(page);
+    await app.openCasualFresh();
+    await nameActiveTab(
+      app,
+      await activeTabId(app),
+      'main.c',
+      '#include <stdio.h>\n\nint main(void) {\n    int a, b;\n    printf("a b? ");\n    scanf("%d %d", &a, &b);\n    printf("%d\\n", a + b);\n    return 0;\n}\n'
+    );
+    await showTerminal(page);
+    await runTerminalCommand(page, 'gcc main.c -o main', FIRST_RUN_TIMEOUT_MS);
+    await runTerminalCommand(page, 'gcc main.c -o main', FIRST_RUN_TIMEOUT_MS);
+    await typeTerminalLine(page, 'ls');
+    await expect.poll(async () => (await terminalRows(page)).slice(-2)).toEqual(['main    main.c', '$']);
+    await typeTerminalLine(page, './main');
+    await expect.poll(async () => (await terminalRows(page)).at(-1)).toBe('a b?');
+    await typeTerminalLine(page, '2 3');
+    await expect.poll(async () => (await terminalRows(page)).slice(-2)).toEqual(['5', '$']);
+    await shoot(page, '109-editor-terminal-commands.png');
+  });
+
+  // 110 (#1625): SEB の中で開いた、SEB を指定した試験
   test.describe(() => {
     test.use({ userAgent: `${devices['Desktop Chrome'].userAgent}${SEB_TOKENS}` });
     test('SEB の中で開いた試験を撮る @shots', async ({ page }) => {
-      await shootExamInSeb(page, '109-exam-in-seb.png');
+      await shootExamInSeb(page, '110-exam-in-seb.png');
     });
   });
 

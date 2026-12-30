@@ -12,6 +12,8 @@ export interface TerminalPanelOptions {
   workbenchUpperSelector?: string;
   workbenchSelector?: string;
   onVisibilityChange?: (visible: boolean) => void;
+  /** 利用者がボタンで開いた (実行で開いたときは呼ばない) */
+  onOpenedByUser?: () => void;
   onFit?: () => void;
   onResetRuntime?: () => Promise<void>;
 }
@@ -25,6 +27,7 @@ export class TerminalPanel {
   private workbenchUpperEl: HTMLElement | null = null;
   private workbenchSelector: string | null = null;
   private onVisibilityChange: ((visible: boolean) => void) | null = null;
+  private onOpenedByUser: (() => void) | null = null;
   private onFit: (() => void) | null = null;
   private onResetRuntime: (() => Promise<void>) | null = null;
 
@@ -48,6 +51,7 @@ export class TerminalPanel {
       this.resetButton = document.getElementById(options.resetButtonId);
     }
     this.onVisibilityChange = options.onVisibilityChange ?? null;
+    this.onOpenedByUser = options.onOpenedByUser ?? null;
     this.onFit = options.onFit ?? null;
     this.onResetRuntime = options.onResetRuntime ?? null;
 
@@ -77,6 +81,7 @@ export class TerminalPanel {
     if (this.toggleButton && this.panel) {
       this.toggleButton.addEventListener('click', () => {
         this.toggle();
+        if (this.isVisible) this.onOpenedByUser?.();
       });
     }
 
@@ -239,6 +244,7 @@ export class TerminalPanel {
     this.resizeHandle = null;
     this.workbenchUpperEl = null;
     this.onVisibilityChange = null;
+    this.onOpenedByUser = null;
     this.onFit = null;
     this.onResetRuntime = null;
   }

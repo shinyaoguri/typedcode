@@ -216,6 +216,7 @@ import {
   showNotification,
   initializeLogViewer,
   updateProofStatus,
+  recordTerminalInput,
   showLanguageDescriptionInTerminal,
   handleTabChange,
   documentTitleFor,
@@ -854,8 +855,15 @@ function initializeTerminal(): void {
     onVisibilityChange: (visible) => {
       if (!visible) stopSketch(ctx.codeExecution);
     },
+    // 開いたらすぐコマンドを打てるようにする (#1619)
+    onOpenedByUser: () => {
+      if (ctx.shell?.isVisible) ctx.terminal?.focus();
+    },
     onResetRuntime: async () => {
       const activeTab = ctx.tabManager?.getActiveTab();
+      // コマンド行の書きかけの行の後ろに書かない (#1619)
+      await ctx.terminal?.ensureNewLine();
+      ctx.shell?.suspend();
       if (activeTab && (activeTab.language === 'c' || activeTab.language === 'cpp')) {
         ctx.terminal?.writeInfo(t('terminal.runtimeResetting') + '\n');
         try {
@@ -868,6 +876,7 @@ function initializeTerminal(): void {
       } else {
         ctx.terminal?.writeInfo('No runtime reset needed for this language.\n');
       }
+      ctx.shell?.resume();
     },
   });
 
@@ -880,12 +889,7 @@ function initializeTerminal(): void {
     showLanguageDescriptionInTerminal(ctx, initialLanguage);
     ctx.runtime.updateIndicator(initialLanguage);
 
-    ctx.terminal.setInputCallback((input: string) => {
-      ctx.eventRecorder?.record({
-        type: 'terminalInput',
-        description: `${t('events.terminalInput')}: ${input}`,
-      });
-    });
+    ctx.terminal.setInputCallback((input) => recordTerminalInput(ctx, input));
 
     // 「入力終了」(#707): stdin を読めるあいだだけ出し、押すと残りの行を確定してから EOF を送る
     const stdinEofBtn = document.getElementById('stdin-eof-btn') as HTMLButtonElement | null;

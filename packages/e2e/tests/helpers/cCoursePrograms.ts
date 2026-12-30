@@ -629,8 +629,8 @@ export async function expectCourseProgram(app: EditorApp, program: CCourseProgra
   if (program.typed) await typeInputs(page, program);
   const outcome = await waitOutcome(page, run, FIRST_RUN_TIMEOUT_MS);
   expect(outcome, `terminal:\n${await terminalText(page)}`).toBe('success');
-  // 出力は改行で終わり、終了コードの行の前に 1 行空く
-  await expect.poll(() => linesSinceStart(page)).toEqual([...program.screen, '', '$ C exited with code 0']);
+  // 出力は改行で終わり、終了コードの行の前に 1 行空く。最後の `$` は、次のコマンドを待つ入力の行 (#1619)
+  await expect.poll(() => linesSinceStart(page)).toEqual([...program.screen, '', '$ C exited with code 0', '$']);
   expect(await countInTerminal(page, /warning:|error:/), await terminalText(page)).toBe(0);
   expect(await squigglyLines(page, 'warning')).toEqual([]);
   expect(await squigglyLines(page, 'error')).toEqual([]);

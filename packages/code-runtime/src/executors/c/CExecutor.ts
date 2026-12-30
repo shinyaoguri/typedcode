@@ -13,6 +13,7 @@
 // (旧 `init({ module })` と `@wasmer/sdk/wasm?url` は廃止。#364)
 import {
   Wasmer,
+  type CommandRef,
   type Output,
   type Package,
   type Process,
@@ -30,6 +31,7 @@ import { parseDriverOutput, relocateTempPaths } from './clangDriver.js';
 import { type CollectInputs, collectOutputFiles } from '../files/collectOutputFiles.js';
 import { checkInputFiles, normalizeInputPath } from '../files/executionFiles.js';
 import { checkProgramSources, isCSourcePath } from '../files/programSources.js';
+import { jobOutputPath, lacksMain, placeJobOutput, readGccArguments, tidyBuildOutput } from './buildCommand.js';
 import { parseClangErrors } from './clangDiagnostics.js';
 import { PROGRAM_STOPPED_NOTICE, SDK_CORRUPTED_NOTICE } from './clangWorkerProtocol.js';
 import { ALLOCATION_FAILED_NOTICE, MEMORY_LINK_ARG } from './memoryLimits.js';
@@ -43,6 +45,8 @@ import {
   WORKSPACE_DIR,
 } from './workspaceLayout.js';
 import type {
+  BuildRequest,
+  BuiltFile,
   ExecutorConfig,
   ExecutionCallbacks,
   ExecutionOptions,
@@ -129,6 +133,9 @@ export function buildClangArgs(sourceFiles: string | readonly string[], compileA
 
 /** 取得したコンパイラの動作確認に使うプログラム (#1531)。コンパイル・リンク・実行ができれば終了コード 0 で終わる */
 const SELF_CHECK_SOURCE = 'int main(void) { return 0; }\n';
+
+/** `argv[0]` にそのまま使える名前 (Wasmer のコマンド名の決まり)。使えない名前 (日本語など) は `main` にする */
+const COMMAND_NAME = /^(?!\.{1,2}$)[A-Za-z0-9._+-]+$/;
 
 /** Error patterns that indicate runtime corruption requiring reset */
 const RUNTIME_ERROR_PATTERNS = [
@@ -233,10 +240,12 @@ export interface CompileOptions {
 interface CompileOutcome {
   /** 0 以外は失敗 (最初に失敗したプロセスの終了コード) */
   exitCode: number;
-  /** 失敗したプロセスの stdout */
+  /** 起こしたプロセスの stdout を順につないだもの (`gcc -E` の結果など) */
   stdout: string;
   /** ドライバの診断と、起こしたプロセスの stderr を順につないだもの (利用者に出す) */
   stderr: string;
+  /** 起こしたジョブ (失敗したものまで) */
+  jobs: readonly string[][];
 }
 
 /**
@@ -431,7 +440,7 @@ export class CExecutor extends BaseExecutor {
     execution: ExecutionOptions
   ): Promise<ExecutionResult> {
     // 入力ファイル (#992) は sandbox を作る前に検査する。渡されていなければ、以下はすべて従来と同じ呼び出しになる
-    const { inputFiles, program } = execution;
+    const { inputFiles, program, build, binary } = execution;
     const inputIssues = checkInputFiles(
       (inputFiles ?? []).map(({ path, bytes }) => ({ path, size: bytes.byteLength })),
       // 前の実行が `output/` に書いたファイルも受け取る (#1306)。利用者と配布物には、画面と配布物の読み手が許さない
@@ -440,7 +449,9 @@ export class CExecutor extends BaseExecutor {
     /** 生成物の回収 (#1306) で、書き換えられていない入力と利用者のソースを除くのに使う */
     const given: CollectInputs = {
       inputFiles: (inputFiles ?? []).map(({ path, bytes }) => ({ path: normalizeInputPath(path), bytes })),
-      sourcePaths: program ? [program.entryPath, ...program.files.map(({ path }) => path)] : [],
+      sourcePaths: program
+        ? [program.entryPath, ...program.files.map(({ path }) => path)]
+        : (binary?.sources.map(({ path }) => path) ?? []),
     };
     if (inputIssues.length > 0) {
       return {
@@ -508,6 +519,8 @@ export class CExecutor extends BaseExecutor {
       throw new Error('Executor not initialized. Call initialize() first.');
     }
 
+    if (build) return this.runBuild(run, this.wasmer, this.clangPkg, callbacks, build);
+
     const sourceFile = options.sourceFile ?? C_SOURCE_FILE;
     const driver = options.driver ?? 'clang';
     const extraArgs = options.compileArgs ?? [];
@@ -519,7 +532,7 @@ export class CExecutor extends BaseExecutor {
     let programEnded = false;
 
     try {
-      callbacks.onProgress?.('Compiling...');
+      if (!binary) callbacks.onProgress?.('Compiling...');
 
       // 利用者のソース。複数のソースの run (#713) は入口と各ファイルを自分の名前で置き (`main.c` は使わない。診断に
       // 実際のファイル名が出る)、`.c` だけを翻訳単位にする (`.h` は置くだけ)。渡さない run は従来どおり `sourceFile` 1 つ
@@ -541,8 +554,9 @@ export class CExecutor extends BaseExecutor {
         packages: [clangPkg],
         files: {
           ...Object.fromEntries(given.inputFiles.map(({ path, bytes }) => [`${WORKSPACE_DIR}/${path}`, bytes])),
-          ...userFiles,
-          [`${WORKSPACE_DIR}/${supportFile}`]: STDOUT_SUPPORT_SOURCE,
+          ...(binary
+            ? Object.fromEntries(binary.sources.map(({ path, bytes }) => [`${WORKSPACE_DIR}/${path}`, bytes]))
+            : { ...userFiles, [`${WORKSPACE_DIR}/${supportFile}`]: STDOUT_SUPPORT_SOURCE }),
         },
       });
       if (run.aborted) return abortedResult();
@@ -555,36 +569,44 @@ export class CExecutor extends BaseExecutor {
         if (run.aborted) return abortedResult();
       }
 
-      // `-###` は入力ファイルの存在を確かめるので、利用者のファイル (ヘッダを含む) は上で sandbox に置いてから起こす
-      const compiled = await this.compile(run, sandbox, clangPkg, driver, buildClangArgs(translationUnits, extraArgs));
-      // コンパイル中に停止された (SDK がコンパイラを殺せずに完了まで走った場合も含む)
-      if (!compiled) return abortedResult();
+      if (!binary) {
+        // `-###` は入力ファイルの存在を確かめるので、利用者のファイル (ヘッダを含む) は上で sandbox に置いてから起こす
+        const compiled = await this.compile(
+          run,
+          sandbox,
+          clangPkg,
+          driver,
+          buildClangArgs(translationUnits, extraArgs)
+        );
+        // コンパイル中に停止された (SDK がコンパイラを殺せずに完了まで走った場合も含む)
+        if (!compiled) return abortedResult();
 
-      // コンパイラの診断は成否を問わずここで 1 回だけ転送する (#708)。成功時の警告もターミナルと
-      // マーカーに出し、実行結果 (success / exitCode) はプログラムの終わり方だけで決める
-      const { stderr } = compiled;
-      if (stderr) callbacks.onStderr(stderr);
+        // コンパイラの診断は成否を問わずここで 1 回だけ転送する (#708)。成功時の警告もターミナルと
+        // マーカーに出し、実行結果 (success / exitCode) はプログラムの終わり方だけで決める
+        const { stderr } = compiled;
+        if (stderr) callbacks.onStderr(stderr);
 
-      if (compiled.exitCode !== 0) {
-        // Compilation failed (診断は上で転送済み)
-        return {
-          success: false,
-          exitCode: compiled.exitCode,
-          stdout: compiled.stdout,
-          stderr: stderr,
-          error: 'Compilation failed',
-        };
+        if (compiled.exitCode !== 0) {
+          // Compilation failed (診断は上で転送済み)
+          return {
+            success: false,
+            exitCode: compiled.exitCode,
+            stdout: compiled.stdout,
+            stderr: stderr,
+            error: 'Compilation failed',
+          };
+        }
       }
 
       callbacks.onProgress?.('Running...');
 
       // Read the compiled WASM binary and install it as a package (raw wasm → command `main`)
-      const wasmBinary = await sandbox.fs.readFile(`${WORKSPACE_DIR}/${PROGRAM_WASM_FILE}`);
+      const wasmBinary = binary?.bytes ?? (await sandbox.fs.readFile(`${WORKSPACE_DIR}/${PROGRAM_WASM_FILE}`));
       if (run.aborted) return abortedResult();
-      const programPackage = await sandbox.installPackage(wasmBinary);
+      const programPackage = await this.installProgram(wasmer, sandbox, wasmBinary, binary?.name);
       if (run.aborted) return abortedResult();
 
-      // Start the program。引数 (#712) は argv[1] 以降にそのまま渡す (argv[0] は `main`。シェルの解釈はしない)。
+      // Start the program。引数 (#712) は argv[1] 以降にそのまま渡す (argv[0] は `main` か、`binary` の名前。シェルの解釈はしない)。
       // 作業ディレクトリは SDK の既定も `/workspace` だが、相対パスで開くファイルを渡す run では既定に頼らない (#992)。
       // ただし wasip1 のプログラムはホストの作業ディレクトリを使わないので、相対パスを効かせるのは支援コードの
       // `chdir` (`STDOUT_SUPPORT_SOURCE`)。ここの `cwd` は SDK の側の指定として残す
@@ -677,14 +699,15 @@ export class CExecutor extends BaseExecutor {
    * どのプロセスも run() ではなく spawn() で起こし、abort() が止められるよう Process を持つ (#711)。各段で停止を見て、
    * 停止されていれば null を返す (後続のプロセスは起こさない)。ドライバが失敗した (終了コードが 0 以外か、ジョブが
    * 1 つも無い) ときと、ジョブが知らないツールを指すときは何も起こさずに失敗を返す。最初に失敗したジョブで止まり、
-   * その終了コードを返す (cc1 が失敗したらリンクへ進まない)
+   * その終了コードを返す (cc1 が失敗したらリンクへ進まない)。`prepareJob` は、起こす前のジョブに手を入れる (#1619)
    */
   private async compile(
     run: ActiveRun,
     sandbox: Sandbox,
     clangPkg: Package,
     driver: ClangDriver,
-    args: readonly string[]
+    args: readonly string[],
+    prepareJob: (job: readonly string[]) => readonly string[] = (job) => job
   ): Promise<CompileOutcome | null> {
     const driverProcess = await sandbox
       .command(clangPkg.command(driver), ['-###', ...args])
@@ -701,6 +724,7 @@ export class CExecutor extends BaseExecutor {
         exitCode: driverResult.exitCode !== 0 ? driverResult.exitCode : 1,
         stdout: '',
         stderr: diagnostics || `${driver}: error: the driver produced no commands to run\n`,
+        jobs: [],
       };
     }
     const unknown = jobs.find((job) => !CLANG_TOOLS.has(job[0] ?? ''));
@@ -709,6 +733,7 @@ export class CExecutor extends BaseExecutor {
         exitCode: 1,
         stdout: '',
         stderr: `${diagnostics}${driver}: error: unsupported tool in the driver commands: ${JSON.stringify(unknown[0] ?? '')}\n`,
+        jobs: [],
       };
     }
 
@@ -716,9 +741,13 @@ export class CExecutor extends BaseExecutor {
     await sandbox.fs.mkdir(tempDir);
     if (run.aborted) return null;
 
+    let stdout = '';
     let stderr = diagnostics;
+    const started: string[][] = [];
     for (const job of jobs) {
-      const [tool, ...toolArgs] = relocateTempPaths(job, tempDir) as [string, ...string[]];
+      const prepared = [...prepareJob(relocateTempPaths(job, tempDir))] as [string, ...string[]];
+      const [tool, ...toolArgs] = prepared;
+      started.push(prepared);
       const child = await sandbox
         .command(clangPkg.command(tool), toolArgs)
         .spawn({ stdin: 'closed', stdout: 'capture', stderr: 'capture' });
@@ -726,10 +755,137 @@ export class CExecutor extends BaseExecutor {
       const result = await child.wait({ check: false });
       run.process = null;
       if (run.aborted) return null;
+      stdout += result.stdout.text();
       stderr += result.stderr.text();
-      if (result.exitCode !== 0) return { exitCode: result.exitCode, stdout: result.stdout.text(), stderr };
+      if (result.exitCode !== 0) return { exitCode: result.exitCode, stdout, stderr, jobs: started };
     }
-    return { exitCode: 0, stdout: '', stderr };
+    return { exitCode: 0, stdout, stderr, jobs: started };
+  }
+
+  /**
+   * 利用者のプログラムを sandbox に入れる。名前があれば (#1619)、それを `argv[0]` にする。生の wasm をそのまま入れると
+   * コマンド名は `main` になる
+   */
+  private async installProgram(
+    wasmer: Wasmer,
+    sandbox: Sandbox,
+    wasm: Uint8Array,
+    name: string | undefined
+  ): Promise<Package | CommandRef> {
+    if (name === undefined || name === 'main' || !COMMAND_NAME.test(name)) return sandbox.installPackage(wasm);
+    const pkg = await wasmer.packages.create({
+      modules: { program: wasm },
+      commands: { [name]: { module: 'program' } },
+      entrypoint: name,
+    });
+    return (await sandbox.installPackage(pkg)).command(name);
+  }
+
+  /**
+   * 打った引数のまま clang を動かし、できたファイルを返す (#1619)。プログラムは動かさない。
+   *
+   * 実行ファイルを作るときは、実行ボタンと同じ支援コード (`STDOUT_SUPPORT_SOURCE`) とリンクの引数を足す。支援コードは
+   * 先に別のコマンドで `.o` にしておき、打ったオプション (`-Werror`・`-std=c89` など) を支援コードに効かせない
+   */
+  private async runBuild(
+    run: ActiveRun,
+    wasmer: Wasmer,
+    clangPkg: Package,
+    callbacks: ExecutionCallbacks,
+    { args, files }: BuildRequest
+  ): Promise<ExecutionResult> {
+    const { driverArgs, inputs, links, informationOnly } = readGccArguments(args);
+    const failure = (exitCode: number): ExecutionResult => ({ success: false, exitCode, stdout: '', stderr: '' });
+    if (!informationOnly && inputs.length === 0) {
+      callbacks.onStderr('clang: error: no input files\n');
+      return failure(1);
+    }
+    let sandbox: Sandbox | null = null;
+    try {
+      const supportSource = `${WORKSPACE_DIR}/${stdoutSupportFileName(C_SOURCE_FILE)}`;
+      const supportObject = supportSource.replace(/\.c$/, '.o');
+      sandbox = await wasmer.sandboxes.create({
+        packages: [clangPkg],
+        files: {
+          ...Object.fromEntries(files.map(({ path, bytes }) => [`${WORKSPACE_DIR}/${path}`, bytes])),
+          [supportSource]: STDOUT_SUPPORT_SOURCE,
+        },
+      });
+      if (run.aborted) return abortedResult();
+
+      if (informationOnly) {
+        const process = await sandbox
+          .command(clangPkg.command('clang'), [...driverArgs, ...TARGET_ARGS])
+          .spawn({ stdin: 'closed', stdout: 'capture', stderr: 'capture' });
+        if (!this.holdProcess(run, process, false)) return abortedResult();
+        const answer = await process.wait({ check: false });
+        run.process = null;
+        if (run.aborted) return abortedResult();
+        callbacks.onStdout(answer.stdout.text());
+        callbacks.onStderr(answer.stderr.text());
+        return answer.exitCode === 0 ? { ...failure(0), success: true } : failure(answer.exitCode);
+      }
+
+      // 後ろに書いた指定が勝つので、target は打った引数の後ろに置く
+      const compileOnly = [...TARGET_ARGS, ...EMULATED_CLOCKS_DEFINE];
+      if (links) {
+        const support = await this.compile(run, sandbox, clangPkg, 'clang', [
+          supportSource,
+          '-c',
+          '-o',
+          supportObject,
+          ...compileOnly,
+        ]);
+        if (!support) return abortedResult();
+        if (support.exitCode !== 0) throw new Error(`the support code did not compile: ${support.stderr.trim()}`);
+        await sandbox.fs.remove(`${WORKSPACE_DIR}/${CLANG_TEMP_DIR}`, { recursive: true });
+        if (run.aborted) return abortedResult();
+      }
+      const compiled = await this.compile(
+        run,
+        sandbox,
+        clangPkg,
+        'clang',
+        [
+          ...driverArgs,
+          ...(links ? [supportObject] : []),
+          ...compileOnly,
+          // `__FILE__` と assert の文にも、打ったとおりの名前を出す
+          `-fmacro-prefix-map=${WORKSPACE_DIR}/=`,
+          ...(links ? LINK_ARGS : []),
+        ],
+        placeJobOutput
+      );
+      if (!compiled) return abortedResult();
+      if (compiled.stdout) callbacks.onStdout(tidyBuildOutput(compiled.stdout));
+      if (compiled.stderr) callbacks.onStderr(tidyBuildOutput(compiled.stderr));
+
+      const builtFiles: BuiltFile[] = [];
+      for (const job of compiled.jobs) {
+        const path = jobOutputPath(job);
+        if (path === null) continue;
+        // 失敗したジョブの出力先は、できていないことがある
+        const bytes = await sandbox.fs.readFile(`${WORKSPACE_DIR}/${path}`).catch(() => null);
+        if (run.aborted) return abortedResult();
+        if (!bytes) continue;
+        const executable = job[0] === 'wasm-ld';
+        if (executable && lacksMain(bytes)) {
+          callbacks.onStderr('wasm-ld: error: undefined symbol: main\n');
+          return { ...failure(1), builtFiles };
+        }
+        builtFiles.push({ path, bytes, executable });
+      }
+      return { ...failure(compiled.exitCode), success: compiled.exitCode === 0, builtFiles };
+    } catch (error) {
+      if (run.aborted) return abortedResult();
+      console.error('[CExecutor] Build error:', error);
+      const message = error instanceof Error ? error.message : String(error);
+      if (this.isRuntimeCorruptionError(error)) this.markRuntimeCorrupted();
+      callbacks.onStderr(`clang: error: ${message}\n`);
+      return { ...failure(1), error: message };
+    } finally {
+      sandbox?.close().catch(() => {});
+    }
   }
 
   protected _onAbort(): void {
