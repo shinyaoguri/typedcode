@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
 import { EditorApp, installTermsAccepted } from './helpers/app.js';
 import { examField, readFolderFile } from './helpers/author.js';
@@ -10,7 +12,7 @@ import { VerifyWebApp, expectWebCliParity, proofNames } from './helpers/verifyWe
  * 監督コードなしの試験 (#1624 / ADR-1624) を、作問から検証まで通す。
  *
  * - 試験の設定で監督コードを省くと、置き場所の案内が出て、書き出しにコードの欄が出ない
- * - 書き出したリンクを開くと、コードの欄が無いまま「開始」だけで始められる
+ * - 書き出したリンクは、暗号文の代わりに暗号化の前の問題を運び (#1630)、開くと、コードの欄が無いまま「開始」だけで始められる
  * - 提出は `verify-cli --exam-package` に合格するが、時刻アンカーは `exam-t0` にならず、監督コードなしだったと出る。検証 Web も同じ
  *
  * 監督コードの要る試験で欄が出ることは exam-link.spec.ts、ファイルを選んだとき・開けないとき・確かめている間に別のファイルへ
@@ -52,6 +54,11 @@ test('監督コードを省いて書き出した試験は、リンクから「�
   await section.locator('[data-exam-link="browser"]').click();
   await expect(section.locator('[role="status"]')).toHaveAttribute('data-copied', 'browser');
   const link = await page.evaluate(() => navigator.clipboard.readText());
+  const carried = JSON.parse(
+    gunzipSync(Buffer.from(new URL(link).hash.slice('#tcexam='.length), 'base64url')).toString('utf8')
+  );
+  const { ciphertext: _ciphertext, ...cipher } = JSON.parse(readFileSync(exported.path, 'utf8')).cipher;
+  expect(carried.cipher).toEqual({ ...cipher, plaintext: expect.stringContaining('# 最大値') });
 
   await installTermsAccepted(context);
   const exam = await context.newPage();

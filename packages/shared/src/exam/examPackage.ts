@@ -304,21 +304,33 @@ export async function openExamCiphertext(
  * 新仕様で共通。#914)。**startToken は正準形を渡すこと**。
  */
 export async function sealExamPlaintext(kdf: ExamKdf, plaintext: string, startToken: string): Promise<ExamCipher> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return sealExamPlaintextWithIv(kdf, arrayBufferToHex(iv), plaintext, startToken);
+}
+
+/**
+ * IV を指定して封印する。同じ鍵・IV・平文からは同じ暗号文になるので、前に封印したものを作り直せる (#1630)。
+ * **同じ鍵と IV で別の平文を封印しないこと** (AES-GCM の秘匿と認証が崩れる)。新しく封印するときは `sealExamPlaintext` を使う。
+ */
+export async function sealExamPlaintextWithIv(
+  kdf: ExamKdf,
+  ivHex: string,
+  plaintext: string,
+  startToken: string
+): Promise<ExamCipher> {
   // 1. KDF で鍵導出
   const keyBytes = deriveExamKey(startToken, kdf);
   const key = await crypto.subtle.importKey('raw', asArrayBuffer(keyBytes), { name: 'AES-GCM' }, false, ['encrypt']);
 
-  // 2. AES-256-GCM 暗号化 (IV は毎回ランダム 12 byte)
-  const iv = new Uint8Array(12);
-  crypto.getRandomValues(iv);
+  // 2. AES-256-GCM 暗号化
   const ciphertext = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv: asArrayBuffer(iv) },
+    { name: 'AES-GCM', iv: asArrayBuffer(hexToBytes(ivHex)) },
     key,
     asArrayBuffer(new TextEncoder().encode(plaintext))
   );
   return {
     algorithm: 'AES-256-GCM',
-    iv: arrayBufferToHex(iv),
+    iv: ivHex,
     ciphertext: bytesToBase64(new Uint8Array(ciphertext)),
   };
 }
