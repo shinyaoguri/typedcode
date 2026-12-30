@@ -2206,7 +2206,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await shootAuthorExportResult(page, '102-author-export-result.png');
   });
 
-  // 109〜112 (#1624): 監督コードなしの試験の、開始の画面・作問・書き出した後・検証
+  // 111〜114 (#1624): 監督コードなしの試験の、開始の画面・作問・書き出した後・検証
   test('監督コードなしの試験の開始の画面を撮る @shots', async ({ page }) => {
     await shootExamGateWithoutCode(page, '111-exam-gate-without-code.png');
   });
