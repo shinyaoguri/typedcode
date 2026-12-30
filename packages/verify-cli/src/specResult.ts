@@ -63,6 +63,7 @@ function projectExam(input: ProjectInput, rootValid: boolean): CLIExamResult | u
     packageProvided: projected !== undefined,
     rootBindingValid: rootValid,
     binding,
+    withoutProctorCode: input.spec.limitations.includes('exam-start-not-bound'),
     ...(projected && !projected.stepwise ? { bindingSummary: { valid: projected.binding.valid } } : {}),
   };
 }

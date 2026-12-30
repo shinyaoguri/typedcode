@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CreatedExamPackage } from '../examPackageAuthoring.js';
+import { t } from '../i18n/index.js';
 import { buildProctorMemo } from '../proctorMemo.js';
 
 function fakeResult(): CreatedExamPackage {
@@ -44,6 +45,17 @@ describe('buildProctorMemo', () => {
     // releaseTime/deadline は UI から廃止したので控えにも出さない。
     expect(memo).not.toContain('2026-06-10T01:00:00.000Z');
     expect(memo).not.toContain('2026-06-10T04:00:00.000Z');
+  });
+
+  it('has no code to keep for an exam without a proctor code, only where to put the exam (#1624)', () => {
+    const omitted = buildProctorMemo({ ...fakeResult(), proctorToken: 'N0C0DE' }, 'p1.tcexam', new Date(0));
+    expect([
+      omitted.includes('N0C0'),
+      omitted.includes(t('author.memo.note1')),
+      omitted.includes(t('author.memo.note2')),
+    ]).toEqual([false, false, false]);
+    expect(omitted).toContain(`${t('author.result.proctorCodeLabel')}: ${t('author.token.omitted')}`);
+    expect(omitted).toContain(t('author.token.omittedNotice'));
   });
 
   it('stamps the injected generation time', () => {

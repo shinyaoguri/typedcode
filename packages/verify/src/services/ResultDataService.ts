@@ -166,6 +166,7 @@ export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'tru
             problemId: proofData.exam.problemId,
             variant: proofData.exam.variant,
             rootValid: verificationResult.exam.rootValid,
+            withoutProctorCode: verificationResult.exam.withoutProctorCode,
             packageProvided: verificationResult.exam.packageProvided,
             binding: verificationResult.exam.binding,
             seb: verificationResult.sebEvidence,

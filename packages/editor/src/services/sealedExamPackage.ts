@@ -8,6 +8,8 @@
 import {
   decryptExamPackageV2,
   examPackageCoreOfV2,
+  hasNoProctorCodeKdfParams,
+  isExamWithoutProctorCode,
   parseExamPackageV2,
   typingProofV2,
   verifyExamPackageFileV2WithRegistry,
@@ -40,6 +42,16 @@ export function decryptSealedExamPackage(
   startToken: string
 ): Promise<ExamPackageDecryptResult> {
   return decryptExamPackageV2(file, startToken);
+}
+
+/** 監督コードなしの試験 (#1624 / ADR-1624) かもしれないか。偽なら `opensWithoutProctorCode` を待たずに、監督コードが要る */
+export function mayOpenWithoutProctorCode(file: SealedExamPackage): boolean {
+  return hasNoProctorCodeKdfParams(file);
+}
+
+/** 監督コードなしの試験か (公開の固定値で開けるか)。署名は確かめない */
+export function opensWithoutProctorCode(file: SealedExamPackage): Promise<boolean> {
+  return isExamWithoutProctorCode(file);
 }
 
 /** root の anchor に束縛する packageHash */

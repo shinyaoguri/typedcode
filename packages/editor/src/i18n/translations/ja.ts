@@ -794,8 +794,10 @@ export const ja: TranslationKeys = {
     gate: {
       title: '試験を開始',
       description: '配布された問題パッケージ（.tcexam）を読み込み、監督が知らせる監督コードを入力してください。',
+      descriptionWithoutCode: 'この試験に、監督コードは要りません。準備ができたら「開始」を押してください。',
       fileStepTitle: '受ける試験を選択',
-      fileStepDescription: '配布された問題パッケージ（.tcexam）を選んでください。監督コードは次の画面で入力します。',
+      fileStepDescription:
+        '配布された問題パッケージ（.tcexam）を選んでください。監督コードが要る試験では、次の画面で入力します。',
       packageLabel: '問題パッケージ（.tcexam）',
       dropHint: 'ファイルを選択、またはここにドロップ',
       codeLabel: '監督コード',

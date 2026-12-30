@@ -1,7 +1,7 @@
 /**
  * 試験定義 (`*.exam.yaml`) のフォームの状態 (#797 / ADR-0051、system-spec §4.10)。DOM に触れない。
  *
- * - **操作**: 今のテキストに操作 (examId・種類・許可言語・条件 (ADR-1445)・`.seb` (ADR-1605) の変更、問題の採用・外す・並べ替え) を当てた新しいテキストを返す。
+ * - **操作**: 今のテキストに操作 (examId・種類・許可言語・条件 (ADR-1445)・`.seb` (ADR-1605)・監督コードの有無 (ADR-1624) の変更、問題の採用・外す・並べ替え) を当てた新しいテキストを返す。
  *   書き戻しは `updateExamDefinitionText` (変えたキーだけを差し替え、コメントと未知のキーを残す)。フォームの操作は
  *   文書の編集として扱うので、ここはファイルに書かない (保存・競合は他の文書と同じ経路)
  * - **一覧**: 採用した問題 (出題順) と、まだ採用していない問題。採用した参照の先が無い・読めないものは消さずに
@@ -37,6 +37,8 @@ export type ExamFormOp =
   | { readonly kind: 'set-variant'; readonly variant: string }
   /** Safe Exam Browser の設定ファイル (根からの相対パス。ADR-1605)。null は指定しない */
   | { readonly kind: 'set-seb'; readonly path: string | null }
+  /** 監督コードを使うか (ADR-1624) */
+  | { readonly kind: 'set-proctor-code'; readonly required: boolean }
   /** 問題定義 (根からの相対パス) を末尾に採用する */
   | { readonly kind: 'adopt'; readonly problemPath: string }
   | { readonly kind: 'remove'; readonly index: number }
@@ -100,6 +102,9 @@ export function applyExamFormOp(examPath: string, text: string, op: ExamFormOp):
     }
     case 'set-seb':
       patch = { seb: op.path === null ? undefined : relativeWorkspaceReference(examPath, op.path) };
+      break;
+    case 'set-proctor-code':
+      patch = { proctorCode: op.required ? undefined : false };
       break;
     case 'adopt': {
       const target = nfc(op.problemPath);

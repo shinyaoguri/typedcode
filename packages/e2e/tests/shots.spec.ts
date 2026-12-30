@@ -763,6 +763,32 @@ const SHOTS = [
       'エディタ: Safe Exam Browser を指定した試験を、その中で開いた画面。試験の赤の代わりに、下のバーが青、上端の線と左下の名前がオレンジになる (#1625)',
   },
   {
+    file: '111-exam-gate-without-code.png',
+    caption: 'エディタ (試験): 監督コードなしの試験の開始の画面。base では監督コードの欄が出る (#1624)',
+  },
+  {
+    file: '111-exam-gate-without-code-en.png',
+    caption: 'エディタ (試験): 111 と同じ画面を英語で (#1624)',
+  },
+  {
+    file: '112-author-exam-without-code.png',
+    caption:
+      '作問画面: 監督コードを使わない試験の設定と、左の書き出しのビュー。置き場所の案内が出て、コードの欄が無い。base はコードの欄が出る (#1624)',
+  },
+  {
+    file: '112-author-exam-without-code-en.png',
+    caption: '作問画面: 112 と同じ画面を英語で (#1624)',
+  },
+  {
+    file: '113-author-result-without-code.png',
+    caption:
+      '作問画面: 監督コードを使わない試験を書き出した後の画面。コードの所には「なし」と出る (撮影では、base のコードと一緒に隠している)。#1624',
+  },
+  {
+    file: '114-verify-exam-without-code.png',
+    caption: '検証 Web: 監督コードなしの試験の試験束縛カード。「監督コード」の行は base に無い (#1624)',
+  },
+  {
     file: '115-editor-run-button-commands.png',
     caption:
       'エディタ (自由利用): C のタブで実行ボタンを押したところ。ボタンの打ったコマンドがターミナルに出る。base では独自の案内の行が出る (#1628)',
@@ -1220,7 +1246,7 @@ async function shootAuthorExamSeb(page: Page, file: ShotFile): Promise<void> {
 }
 
 /** /author で試験を書き出した後の画面を撮る (#1603)。監督コードと packageHash は撮るたびに変わるので、値を隠す */
-async function shootAuthorExportResult(page: Page, file: ShotFile): Promise<void> {
+async function shootAuthorExportResult(page: Page, file: ShotFile, definition = 'examId: midterm\n'): Promise<void> {
   const pair = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   await exportFromAuthor(
     page,
@@ -1228,8 +1254,7 @@ async function shootAuthorExportResult(page: Page, file: ShotFile): Promise<void
       folder: 'shots-material-1603',
       files: {
         ...TWO_PROBLEMS,
-        '中間試験.exam.yaml':
-          'format: tc-exam/1\nexamId: midterm\nkind: exam\nlanguages: [c]\nproblems:\n  - p2.problem.yaml\n  - p1.problem.yaml\n',
+        '中間試験.exam.yaml': `format: tc-exam/1\n${definition}kind: exam\nlanguages: [c]\nproblems:\n  - p2.problem.yaml\n  - p1.problem.yaml\n`,
       },
     },
     'shots-key',
@@ -1242,6 +1267,78 @@ async function shootAuthorExportResult(page: Page, file: ShotFile): Promise<void
   }
   await page.mouse.move(5, 5);
   await shoot(page.locator('.author-result'), file);
+}
+
+/** /author で、監督コードを使わない試験の設定と書き出しのビューを撮る (#1624) */
+async function shootAuthorExamWithoutCode(page: Page, file: ShotFile): Promise<void> {
+  await openAuthorFolder(page, 'shots-material-1624', {
+    ...TWO_PROBLEMS,
+    '小テスト.exam.yaml':
+      'format: tc-exam/1\nexamId: quiz\nkind: exam\nlanguages: [c]\nproblems: [p1.problem.yaml]\nproctorCode: false\n',
+  });
+  await openExamSettings(page, '小テスト.exam.yaml');
+  await showAuthorExport(page, 'exam');
+  await page.mouse.move(640, 5);
+  await shoot(page, file);
+}
+
+/** 監督コードなしの試験 (#1624) を封印する。固定値を綴りで書くのは、定数の無い版 (base) でもこの spec を読み込めるようにするため */
+function sealExamWithoutCode(page: Page) {
+  return sealExam(page, {
+    examId: 'shots-1624',
+    seb: null,
+    input: null,
+    problems: [{ problemId: 'p1', statement: '# Problem 1\n' }],
+    startToken: 'N0C0DE',
+  });
+}
+
+/** 監督コードなしの試験と分かるまで待つ。分からない版 (base) では false */
+function gateWithoutCode(page: Page): Promise<boolean> {
+  return page
+    .locator('#exam-start-gate[data-proctor-code="none"]')
+    .waitFor({ state: 'visible', timeout: 5_000 })
+    .then(
+      () => true,
+      () => false
+    );
+}
+
+/** 監督コードなしの試験の開始の画面 (#1624) */
+async function shootExamGateWithoutCode(page: Page, file: ShotFile): Promise<void> {
+  await hideAutomationSigns(page);
+  const exam = await sealExamWithoutCode(page);
+  await new EditorApp(page).openExam(exam.path);
+  await closeSharingGuide(page);
+  await gateWithoutCode(page);
+  await settleExamGate(page);
+  await shoot(page.locator('#exam-start-gate .exam-gate-content'), file);
+}
+
+/** 監督コードなしの試験の答案の、試験束縛カード (#1624) */
+async function shootVerifyExamWithoutCode(page: Page, file: ShotFile): Promise<void> {
+  const exam = await sealExamWithoutCode(page);
+  const app = new EditorApp(page);
+  await app.openExam(exam.path);
+  if (await gateWithoutCode(page)) await app.startExamWithoutCode();
+  else await app.unlockExam('N0C0DE');
+  await app.typeCode('int a;');
+  await app.waitForSynced();
+  const zipPath = await app.exportViaLogButton();
+
+  const web = new VerifyWebApp(await page.context().newPage());
+  await web.open('fast');
+  await web.load([zipPath]);
+  await web.loadExamPackage(exam.path);
+  await expect(web.page.locator('#exam-starter-row')).toHaveAttribute('data-starter', /./);
+  await web.waitSettled();
+  await web.openPanelView('evidence');
+  await web.growPanel();
+  const card = web.page.locator('#card-exam-binding');
+  if (!(await card.evaluate((el) => el.classList.contains('expanded')))) {
+    await card.locator('.result-card-header').click();
+  }
+  await shoot(card, file);
 }
 
 /** 書き出しのパネルのある版 (base) で、56・67 の代わりにそのパネルを撮る */
@@ -2132,6 +2229,20 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await shootAuthorExportResult(page, '102-author-export-result.png');
   });
 
+  // 111〜114 (#1624): 監督コードなしの試験の、開始の画面・作問・書き出した後・検証
+  test('監督コードなしの試験の開始の画面を撮る @shots', async ({ page }) => {
+    await shootExamGateWithoutCode(page, '111-exam-gate-without-code.png');
+  });
+
+  test('/author の監督コードを使わない試験の設定と書き出した後を撮る @shots', async ({ page }) => {
+    await shootAuthorExamWithoutCode(page, '112-author-exam-without-code.png');
+    await shootAuthorExportResult(page, '113-author-result-without-code.png', 'examId: quiz\nproctorCode: false\n');
+  });
+
+  test('検証 Web の監督コードなしの試験の束縛カードを撮る @shots', async ({ page }) => {
+    await shootVerifyExamWithoutCode(page, '114-verify-exam-without-code.png');
+  });
+
   // 103 (#1605): /author の試験の設定の Safe Exam Browser
   test('/author の Safe Exam Browser の設定を撮る @shots', async ({ page }) => {
     await shootAuthorExamSeb(page, '103-author-exam-seb.png');
@@ -2277,6 +2388,14 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
     test('/author の Safe Exam Browser の設定を英語で撮る @shots', async ({ page }) => {
       await shootAuthorExamSeb(page, '103-author-exam-seb-en.png');
+    });
+
+    test('監督コードなしの試験の開始の画面を英語で撮る @shots', async ({ page }) => {
+      await shootExamGateWithoutCode(page, '111-exam-gate-without-code-en.png');
+    });
+
+    test('/author の監督コードを使わない試験の設定を英語で撮る @shots', async ({ page }) => {
+      await shootAuthorExamWithoutCode(page, '112-author-exam-without-code-en.png');
     });
 
     test('貼り付けを禁止した試験を英語で撮る @shots', async ({ page }) => {

@@ -7,7 +7,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { verifyProofBySpec, type CheckpointPublicKey, type SpecVerificationContext } from '../index.js';
+import {
+  NO_PROCTOR_CODE_START_TOKEN,
+  verifyProofBySpec,
+  type CheckpointPublicKey,
+  type SpecVerificationContext,
+} from '../index.js';
 import {
   FULL_VERIFY_TIMEOUT_MS,
   frozenCheckpointKey,
@@ -82,6 +87,13 @@ describe('verifyProofBySpec: exam proof without its problem package', () => {
     },
     FULL_VERIFY_TIMEOUT_MS
   );
+
+  it('lists the unbound start of a legacy exam sealed with the token of an exam without a proctor code (#1624)', async () => {
+    const proof = loadFrozenProof('exam-v1');
+    proof.exam!.startToken = NO_PROCTOR_CODE_START_TOKEN;
+    const result = await verifyProofBySpec(proof, frozenContext({ mode: 'fast' }));
+    expect(result.limitations).toContain('exam-start-not-bound');
+  });
 
   it('records no authority key without a package', async () => {
     // exam-v1 は署名 cp も token も持たないので、鍵は 1 つも現れない

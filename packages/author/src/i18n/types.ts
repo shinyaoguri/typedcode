@@ -72,6 +72,10 @@ export interface TranslationKeys {
       kindClass: string;
       languages: string;
       languagesHint: string;
+      /** 監督コードを使うかどうか (ADR-1624) */
+      proctorCodeHint: string;
+      proctorCodeRequired: string;
+      proctorCodeNone: string;
       adopted: string;
       available: string;
       noAdopted: string;
@@ -198,6 +202,7 @@ export interface TranslationKeys {
       working: string;
       errorUnknownExam: string;
       errorNoKey: string;
+      errorReservedCode: string;
       errorNoPolicy: string;
       errorInvalidVariant: string;
       errorGeneric: string;
@@ -585,6 +590,9 @@ export interface TranslationKeys {
       label: string;
       regenerate: string;
       hint: string;
+      /** 監督コードを省いた試験 (ADR-1624) のコードの代わりの表示 */
+      omitted: string;
+      omittedNotice: string;
       embedPubkey: string;
     };
     result: {
@@ -598,6 +606,7 @@ export interface TranslationKeys {
       /** 試験を開くリンク (#1603) */
       linkHeading: string;
       linkHint: string;
+      linkHintOmitted: string;
       copyLink: string;
       copySebLink: string;
       /** 貼り付けたときにリンクになる文字 */
@@ -609,6 +618,7 @@ export interface TranslationKeys {
     };
     memo: {
       title: string;
+      titleOmitted: string;
       generatedAt: string;
       problemFile: string;
       note1: string;

@@ -56,7 +56,9 @@ function assuranceOf(result: FullVerificationResult, binding?: ExamBindingVerifi
     evaluated: true,
     metadataValid: result.metadataValid,
     chainValid: result.chainValid,
-    exam: binding ? { present: true, packageProvided: true, bindingValid: binding.valid } : undefined,
+    exam: binding
+      ? { present: true, packageProvided: true, withoutProctorCode: false, bindingValid: binding.valid }
+      : undefined,
     rootAnchored: result.rootAnchored ?? false,
     signedCheckpoints: result.signedCheckpoints
       ? {

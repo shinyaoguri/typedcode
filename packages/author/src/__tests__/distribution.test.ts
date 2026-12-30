@@ -7,16 +7,21 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   CLASS_POLICY_PRESETS,
+  DEFAULT_EXAM_KDF_PARAMS,
+  NO_PROCTOR_CODE_KDF_PARAMS,
+  NO_PROCTOR_CODE_START_TOKEN,
   decodeExamPlaintext,
   decryptExamPackage,
   decryptExamPackageV2,
   examPackageCoreOfV2,
+  isExamWithoutProctorCode,
   parseClassPackage,
   parseExamPackageV2,
   readClassPackage,
   verifyExamPackageFileV2WithRegistry,
   typingProofV2,
   type ClassPolicyPreset,
+  type ExamPackageManifest,
 } from '@typedcode/shared';
 import type { ExamPackageFormat } from '../config/packageSpec.js';
 import {
@@ -350,6 +355,44 @@ describe('exporting an exam definition', () => {
 
     it('leaves the chosen .seb file out of the legacy format, which cannot carry it', async () => {
       expect(await seal('legacy', 'quiz.seb', KEY)).toBeUndefined();
+    });
+
+    // #1624 / ADR-1624
+    const sealWithCode = async (proctorCode?: false, format: ExamPackageFormat = 'exam-package@2') => {
+      const exam = { ...definition, ...(proctorCode === false ? { proctorCode } : {}) };
+      const distribution = await createDistribution(exam, [problem], { secrets, now, format });
+      return JSON.parse(distribution.content) as unknown;
+    };
+    const readV2 = (value: unknown) => {
+      const parsed = parseExamPackageV2(value);
+      if (!parsed.ok) throw new Error(`not an exam-package@2: ${parsed.code}`);
+      return parsed.file;
+    };
+
+    it('seals an exam without a proctor code so that anyone can open it, whatever the code field holds', async () => {
+      const file = readV2(await sealWithCode(false));
+      expect([await isExamWithoutProctorCode(file), file.kdf.params]).toEqual([true, NO_PROCTOR_CODE_KDF_PARAMS]);
+      expect((await decryptExamPackageV2(file, NO_PROCTOR_CODE_START_TOKEN)).ok).toBe(true);
+    });
+
+    it('seals an exam that uses a proctor code with that code and the usual Argon2id params', async () => {
+      const file = readV2(await sealWithCode());
+      expect([await isExamWithoutProctorCode(file), file.kdf.params]).toEqual([false, DEFAULT_EXAM_KDF_PARAMS]);
+      expect((await decryptExamPackageV2(file, secrets.proctorToken)).ok).toBe(true);
+    });
+
+    it('still seals with the code in the legacy format, which cannot leave it out', async () => {
+      const manifest = (await sealWithCode(false, 'legacy')) as ExamPackageManifest;
+      expect((await decryptExamPackage(manifest, secrets.proctorToken)).ok).toBe(true);
+    });
+
+    it('refuses to seal an exam that uses a code with the public value of exams without one', async () => {
+      const reserved = { ...secrets, proctorToken: 'n0c0-de' };
+      for (const format of ['exam-package@2', 'legacy'] as const) {
+        await expect(createDistribution(definition, [problem], { secrets: reserved, now, format })).rejects.toThrow(
+          /reserved/
+        );
+      }
     });
 
     it('writes a legacy .tcexam (no kind, a formatVersion) when no format is given', async () => {

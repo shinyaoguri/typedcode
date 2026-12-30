@@ -88,6 +88,7 @@ function examBindingFailed(): Extract<CLIExamResult, { present: true }> {
     variant: null,
     identifiersVerified: false,
     packageProvided: true,
+    withoutProctorCode: false,
     rootBindingValid: true,
     binding: {
       valid: false,
@@ -111,6 +112,7 @@ function examBindingLate(): CLIExamResult {
     variant: null,
     identifiersVerified: true,
     packageProvided: true,
+    withoutProctorCode: false,
     rootBindingValid: true,
     binding: {
       valid: true,
@@ -232,6 +234,34 @@ describe('formatResult — 総合 FAILED の理由表示 (#217)', () => {
     const header = failureHeader(text);
     expect(header).toContain('Exam binding failed: packageHash mismatch');
     expect(header).toContain('Screenshots failed: 1/8 tampered');
+  });
+});
+
+describe('formatResult — 監督コードなしの試験 (#1624)', () => {
+  const examSection = (exam: CLIExamResult): string => {
+    const text = plain(formatResult(output({ exam })));
+    return text.slice(text.indexOf('--- Exam binding'));
+  };
+
+  it('says that the start time has to be checked elsewhere, with or without the package', () => {
+    const withPackage = examSection({ ...examBindingLate(), withoutProctorCode: true } as CLIExamResult);
+    const withoutPackage = examSection({
+      ...examBindingLate(),
+      withoutProctorCode: true,
+      packageProvided: false,
+      binding: undefined,
+    } as CLIExamResult);
+    for (const section of [withPackage, withoutPackage]) {
+      expect(section).toContain('Proctor code: none');
+      expect(section).toContain('Check the start time in the records of whoever distributed the exam');
+      expect(section).not.toContain('+ T0');
+    }
+  });
+
+  it('does not mention the proctor code for an exam that uses one', () => {
+    const section = examSection(examBindingLate());
+    expect(section).not.toContain('Proctor code');
+    expect(section).toContain('(answer bound to package + T0)');
   });
 });
 

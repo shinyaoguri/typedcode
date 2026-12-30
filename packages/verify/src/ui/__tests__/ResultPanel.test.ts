@@ -189,6 +189,7 @@ describe('buildExamIdentifierLabel (#273)', () => {
     variant: 'Z',
     rootValid: true,
     packageProvided: b !== undefined,
+    withoutProctorCode: false,
     binding: b,
   });
 
@@ -231,6 +232,7 @@ describe('examBindingCardStatus', () => {
     variant: null,
     rootValid,
     packageProvided: b !== undefined,
+    withoutProctorCode: false,
     binding: b,
   });
 

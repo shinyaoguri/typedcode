@@ -189,6 +189,8 @@ Last environment check: 0s after the start, when recording started, completed @ 
 
 `proof.exam` を持つ答案は、`--exam-package` を**指定しなくても** root 束縛 (答案が「その問題・試験開始以降」に紐づくこと) を検証します。`--exam-package <file.tcexam>` を渡すと、問題の真正性 (出題者署名)・packageHash・復号した問題内容ハッシュ・提出期間まで完全に検証します (`--submitted-at` で提出時刻を指定)。
 
+監督コードなしの試験の答案には `Proctor code: none` を出します。いつ始めたかはこの証明から分からないので、配った側の記録 (Moodle の受験開始など) で確かめてください。合否は変わりません。
+
 ## 出力例
 
 ```

@@ -21,7 +21,7 @@ export class ExportSecrets {
     root.className = 'author-export-secrets';
     root.hidden = true;
     root.innerHTML = `
-      <div class="author-field">
+      <div class="author-field" id="author-token-field">
         <label for="author-token">${escapeHtml(t('author.token.label'))}</label>
         <div class="author-btn-row">
           <input type="text" id="author-token" class="text-input text-input-mono" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="author-token-hint">
@@ -29,6 +29,7 @@ export class ExportSecrets {
         </div>
         <p class="author-hint" id="author-token-hint">${escapeHtml(t('author.token.hint'))}</p>
       </div>
+      <p class="author-hint" data-note="no-proctor-code" hidden>${escapeHtml(t('author.token.omittedNotice'))}</p>
       <h3 class="author-exam-heading">${escapeHtml(t('author.key.heading'))}</h3>
       <div class="author-tabs">
         <button type="button" class="author-tab-btn" id="author-key-tab-existing">${escapeHtml(t('author.key.tabExisting'))}</button>
@@ -66,6 +67,17 @@ export class ExportSecrets {
   /** 公開鍵を同梱できる形式だけ、その選択肢を出す */
   setCanEmbedPublicKey(can: boolean): void {
     this.find('author-embed-pubkey-field').hidden = !can;
+  }
+
+  /** 監督コードを使う試験だけ欄を出す。省く試験 (ADR-1624) では、代わりに置き場所の案内を出す */
+  setProctorCodeRequired(required: boolean): void {
+    this.find('author-token-field').hidden = !required;
+    this.element.querySelector<HTMLElement>('[data-note="no-proctor-code"]')!.hidden = required;
+  }
+
+  /** 監督コードの欄へフォーカスを移す */
+  focusToken(): void {
+    this.find('author-token').focus();
   }
 
   /** 入力した値。鍵が揃っていなければ null */

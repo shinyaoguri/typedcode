@@ -41,9 +41,17 @@ function projectExam(input: ProjectInput, rootValid: boolean): VerificationResul
   if (!(input.proof as { exam?: unknown }).exam) {
     // #218: package を渡したのに exam ブロックが無い proof も結果に載せる (present: false)。
     // 総合判定 (isOverallValid) はこの binding の失敗で落ちる。
-    return binding ? { present: false, rootValid: false, packageProvided: true, binding } : undefined;
+    return binding
+      ? { present: false, rootValid: false, packageProvided: true, binding, withoutProctorCode: false }
+      : undefined;
   }
-  return { present: true, rootValid, packageProvided: binding !== undefined, binding };
+  return {
+    present: true,
+    rootValid,
+    packageProvided: binding !== undefined,
+    binding,
+    withoutProctorCode: input.spec.limitations.includes('exam-start-not-bound'),
+  };
 }
 
 /** `verifyProofBySpec` の結果を、`FullVerificationResult` の形の射影と表示用の値に写す */

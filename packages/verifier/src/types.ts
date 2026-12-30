@@ -248,7 +248,9 @@ export type LimitationCode =
   /** exam の proof だが問題パッケージを渡されず、問題束縛を確かめていない */
   | 'problem-package-not-provided'
   /** 出題者鍵の有効期間を出題者の自己申告 (`releaseTime`) で判定している */
-  | 'exam-key-anchor-self-declared';
+  | 'exam-key-anchor-self-declared'
+  /** 監督コードなしの試験なので、開始の合図の後に始めたことを示さない (`startToken` だけで決まり、問題パッケージが無くても付く) */
+  | 'exam-start-not-bound';
 
 export type KeyRole = 'checkpoint' | 'session-token' | 'exam-authority' | 'seb-attestation';
 

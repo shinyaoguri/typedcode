@@ -12,6 +12,7 @@
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  NO_PROCTOR_CODE_START_TOKEN,
   deriveAssurance,
   identifyProofSpec,
   projectExamBinding,
@@ -510,6 +511,21 @@ describe('problem binding to exam-package@2', () => {
       { status: 'not-checked' },
       ['problem-package-not-provided'],
     ]);
+  });
+
+  it('says that the start is not bound for an exam without a proctor code, with or without its package (#1624)', async () => {
+    const open = await examFixtureV2(keys, { startToken: NO_PROCTOR_CODE_START_TOKEN });
+    const recorder = new V2Recorder({ exam: open.exam });
+    writeProgram(recorder);
+    const withPackage = await verify(recorder.exportProof(), { examPackage: open.file });
+    const withoutPackage = await verify(recorder.exportProof());
+    expect(withPackage.checks.problemBinding).toEqual({ status: 'pass' });
+    expect(withPackage.limitations).toContain('exam-start-not-bound');
+    expect(withoutPackage.limitations).toEqual(['problem-package-not-provided', 'exam-start-not-bound']);
+  });
+
+  it('does not list the unbound start for an exam with a proctor code', async () => {
+    expect((await verify(proof, { examPackage: file })).limitations).not.toContain('exam-start-not-bound');
   });
 
   it('does not read an exam-package@1 file, and says which version it needs', async () => {

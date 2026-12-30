@@ -60,6 +60,10 @@ export const en: TranslationKeys = {
       kindClass: 'Class (.tcclass)',
       languages: 'Allowed languages',
       languagesHint: 'Separate them with commas.',
+      proctorCodeHint:
+        'The code examinees enter to start the exam. You can leave it out if the exam is placed where nobody can see it until it starts, such as the question text of a Moodle quiz.',
+      proctorCodeRequired: 'Use one',
+      proctorCodeNone: 'Do not use one',
       adopted: 'Problems to give (in order)',
       available: 'Problems you can add',
       noAdopted: 'No problems are added yet. Add them from the list below.',
@@ -195,6 +199,8 @@ export const en: TranslationKeys = {
       working: 'Exporting…',
       errorUnknownExam: 'The exam definition "${path}" was not found. Please reload the folder.',
       errorNoKey: 'Enter the keyId and the private signing key (JWK).',
+      errorReservedCode:
+        'This proctor code cannot be used. It is a public value that marks exams without a proctor code. Use another one.',
       errorNoPolicy: 'Where it is run (in the classroom or take-home) is not chosen.',
       errorInvalidVariant:
         'The variant has characters that cannot be used. Use up to 32 letters, digits, hyphens and underscores.',
@@ -586,6 +592,9 @@ export const en: TranslationKeys = {
       label: 'Proctor code',
       regenerate: 'Regenerate',
       hint: 'Tell it to examinees or write it on the board when the exam starts. They open the problems with it. It is not in the package, so keep a copy.',
+      omitted: 'None',
+      omittedNotice:
+        'This exam does not use a proctor code. Anyone who gets it can read the problems right away. Put it where nobody can see it until the exam starts.',
       embedPubkey: 'Embed the public key in the package (long-term verifiability; trust anchor is always the registry)',
     },
     result: {
@@ -600,6 +609,8 @@ export const en: TranslationKeys = {
       linkHeading: 'Link that opens the exam',
       linkHint:
         'With this link, students start by entering the proctor code, without choosing a file. Paste it into a Moodle description, for example.',
+      linkHintOmitted:
+        'With this link, students only press "Start". Paste it where nobody can see it until the exam starts, such as the question text of a Moodle quiz.',
       copyLink: 'Copy link',
       copySebLink: 'Copy link for SEB',
       linkText: 'Open the exam (${examId})',
@@ -611,6 +622,7 @@ export const en: TranslationKeys = {
     },
     memo: {
       title: 'TypedCode exam problem — proctor code record (for teachers; do NOT distribute to students)',
+      titleOmitted: 'TypedCode exam problem — record (for teachers; do NOT distribute to students)',
       generatedAt: 'Generated at',
       problemFile: 'Problem file',
       note1: 'This proctor code is not contained in the plaintext package. If lost, the problem cannot be decrypted.',

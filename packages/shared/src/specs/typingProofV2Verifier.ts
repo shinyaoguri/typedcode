@@ -26,7 +26,7 @@ import type { StoredEvent } from '../types/proof.js';
 import type { ExportedProofV2 } from '../types/typingProofV2.js';
 import { runSteps, type AbortGate } from '../utils/abortGate.js';
 import { verifyEventArrayStructureWithoutPosw } from '../verification.js';
-import { NOT_APPLICABLE, PASS, deriveIntegrity, fail } from './checkResults.js';
+import { NOT_APPLICABLE, PASS, deriveIntegrity, examStartLimitations, fail } from './checkResults.js';
 import {
   chainSteps,
   checkDeclarations,
@@ -160,7 +160,7 @@ export async function verifyTypingProofV2(
   return {
     integrity,
     checks,
-    limitations: problem.limitations,
+    limitations: [...problem.limitations, ...examStartLimitations(view.exam)],
     keys: [...sessionAnchor.keys, ...signedCheckpoints.keys, ...records.keys, ...problem.keys],
     acceptance: evaluateAcceptance(view, checks, integrity, signedCheckpointsEvidence, context),
     detail,

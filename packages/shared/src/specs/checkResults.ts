@@ -8,7 +8,8 @@
 import { isCheckpointKeyEnvironmentTrusted } from '../checkpointKeys/keyEnvironment.js';
 import type { CheckpointKeyEnvironment } from '../checkpointKeys/registry.js';
 import type { RegistryKeyTrustStatus } from '../checkpointKeys/keyValidity.js';
-import type { SpecCheck, SpecChecks, SpecIntegrity, SpecTrustedKey } from './types.js';
+import { isNoProctorCodeStartToken } from '../exam/examWithoutProctorCode.js';
+import type { SpecCheck, SpecChecks, SpecIntegrity, SpecLimitationCode, SpecTrustedKey } from './types.js';
 
 export const PASS: SpecCheck = { status: 'pass' };
 export const NOT_CHECKED: SpecCheck = { status: 'not-checked' };
@@ -66,6 +67,14 @@ export function withKeyEnvironment(
 ): SpecTrustedKey {
   if (isCheckpointKeyEnvironmentTrusted(environment, trusted)) return entry;
   return { ...entry, untrustedEnvironment: environment ?? 'unlabeled' };
+}
+
+/**
+ * 監督コードなしの試験 (#1624) の制限。`startToken` だけで決まるので、問題パッケージの有無や束縛の合否によらない。
+ * アプリもこの制限だけを見て、時刻アンカーを `exam-t0` にしない (`startToken` を読み直さない)。
+ */
+export function examStartLimitations(exam: { startToken: string } | undefined): SpecLimitationCode[] {
+  return exam && isNoProctorCodeStartToken(exam.startToken) ? ['exam-start-not-bound'] : [];
 }
 
 /**

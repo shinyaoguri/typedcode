@@ -10,12 +10,12 @@
  * - 並べ替えは行の 上へ / 下へ ボタン (キーボード) と、行のドラッグの両方。操作の後は同じ行のボタンへフォーカスを戻す
  * - YAML が読めないときは理由を出し、テキストの表示に切り替えるボタンを出す
  * - Safe Exam Browser (#1605) は、教材フォルダの `.seb` から選ぶ。読んだ結果と警告は `workspace/examSeb.ts` が決め、ここは出すだけ
- * - 署名鍵と監督コードはここに出さない (配布のビューの入力欄だけに置く)
+ * - 署名鍵と監督コードはここに出さない (配布のビューの入力欄だけに置く)。監督コードを使うかどうかだけを選ぶ (試験だけ。ADR-1624)
  * - 状態契約: `[data-exam-form]` に `data-state` (`ok` / `invalid`)。節は `[data-exam-section]` (`basic` / `problems` /
  *   `policy` / `seb` / `input` / `variant`)、目次は `button[data-exam-toc]` (同じ値)。入力欄は `[data-field]` = `exam-id` / `kind` /
- *   `languages` / `seb` / `external-text` / `assist` / `class-policy` / `variant` と、補助の項目 `input[data-assist]`
+ *   `languages` / `proctor-code` (`required` / `none`) / `seb` / `external-text` / `assist` / `class-policy` / `variant` と、補助の項目 `input[data-assist]`
  *   (`completion` / `brackets` / `indent`)。使えない値の欄は `aria-invalid="true"`。案内は `[data-note]`
- *   (`accommodation` / `accommodation-class` / `seb-separate`)。`seb` の値は `.seb` のパス (指定しないなら空文字、
+ *   (`no-proctor-code` / `accommodation` / `accommodation-class` / `seb-separate`)。`seb` の値は `.seb` のパス (指定しないなら空文字、
  *   見つからない参照は `missing:<参照>`)、取り込むボタンは `data-action="import-seb"`、読めた `.seb` の
  *   `[data-seb-summary]` に `data-config-key` (先頭 8 桁)・`data-start-host`、警告は `li[data-seb-warning]`
  *   (`SebWarningKind`。`url-filter` は `data-hosts` も)。先頭の `data-action="open-export"` は配布のビューを開く。
@@ -240,10 +240,22 @@ export function mountExamForm(context: ViewContext): ViewInstance {
   ]);
   const languages = textInput('languages');
   languages.placeholder = 'c, python';
+  const proctorCode = choice('proctor-code', [
+    ['required', t('author.exam.proctorCodeRequired')],
+    ['none', t('author.exam.proctorCodeNone')],
+  ]);
+  const noProctorCode = hint(t('author.token.omittedNotice'), 'no-proctor-code');
+  const proctorCodeSetting = setting(
+    t('author.token.label'),
+    t('author.exam.proctorCodeHint'),
+    proctorCode,
+    live(noProctorCode)
+  );
   sections.basic.append(
     setting(t('author.exam.examId'), t('author.exam.examIdHint'), examId, examIdError.element),
     setting(t('author.exam.kind'), t('author.exam.kindHint'), kind),
-    setting(t('author.exam.languages'), t('author.exam.languagesHint'), languages)
+    setting(t('author.exam.languages'), t('author.exam.languagesHint'), languages),
+    proctorCodeSetting
   );
 
   // 出題する問題
@@ -390,6 +402,9 @@ export function mountExamForm(context: ViewContext): ViewInstance {
   });
   languages.addEventListener('input', () => {
     apply({ kind: 'set-languages', languages: parseLanguageList(languages.value) });
+  });
+  proctorCode.addEventListener('change', () => {
+    apply({ kind: 'set-proctor-code', required: proctorCode.value !== 'none' });
   });
 
   classPolicy.addEventListener('change', () => {
@@ -615,6 +630,9 @@ export function mountExamForm(context: ViewContext): ViewInstance {
       variantError.show(!parseVariant(variant.value).ok);
     }
     kind.value = exam.kind;
+    proctorCodeSetting.hidden = !isExam || !conditions;
+    proctorCode.value = exam.proctorCode === false ? 'none' : 'required';
+    noProctorCode.hidden = exam.proctorCode !== false;
     classPolicy.value = exam.classPolicy ?? '';
     policyEffect.hidden = exam.classPolicy === undefined;
     policyEffect.textContent =

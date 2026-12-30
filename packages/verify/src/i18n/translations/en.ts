@@ -210,6 +210,9 @@ export const en: VerifyTranslationKeys = {
     examProblem: 'Problem',
     examSelfReported: 'self-reported, unverified',
     examRootBinding: 'Root binding',
+    examProctorCode: 'Proctor code',
+    examNoProctorCode:
+      'None. This record does not show when the exam was started. Check the start time in the records of whoever distributed it (such as the Moodle attempt start)',
     examSignature: 'Package signature',
     examPackageHash: 'Package hash',
     examContentHash: 'Problem content hash',

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExamLinks } from '../../examLinks.js';
+import { t } from '../../i18n/index.js';
 import { showExportResult } from '../exportResult.js';
 
 /** 書き出した後の画面の「試験を開くリンク」 (#1603) */
@@ -47,6 +48,17 @@ describe('showExportResult exam link', () => {
     expect([anchor.href, anchor.target, anchor.children.length]).toEqual([SEB, '_blank', 0]);
     expect(anchor.textContent).toContain('mid<b>');
     expect(JSON.stringify(data)).not.toContain(RESULT.proctorToken);
+  });
+
+  it('shows where to put an exam without a proctor code instead of a code to copy (#1624)', () => {
+    showExportResult(document.body, { ...RESULT, proctorToken: 'N0C0DE' }, 'mid.tcexam', {
+      status: 'ready',
+      urls: { seb: SEB },
+    });
+    const text = document.querySelector('#author-result-body')!.textContent!;
+    expect([text.includes('N0C0'), text.includes(t('author.token.omittedNotice'))]).toEqual([false, true]);
+    expect(text).toContain(t('author.result.linkHintOmitted'));
+    expect(document.querySelector('#author-copy-token-btn')).toBeNull();
   });
 
   it('says so when the clipboard refuses', async () => {

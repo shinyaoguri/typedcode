@@ -59,6 +59,7 @@ async function sitAndVerify(exam: Page, code: string, packagePath: string, keysM
   const app = new EditorApp(exam);
   await app.answerScreenShareChoice('share');
   await app.waitExamGateStep('unlock');
+  await expect(exam.locator('#exam-start-gate')).toHaveAttribute('data-proctor-code', 'required');
   await app.unlockExam(code);
   await app.typeCode('int a;\n');
   await app.waitForSynced();

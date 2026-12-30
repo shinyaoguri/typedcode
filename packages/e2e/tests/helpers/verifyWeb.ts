@@ -741,6 +741,14 @@ export class VerifyWebApp {
   }
 
   /**
+   * いま開いている結果の、監督コードの有無 (`#exam-proctor-code-row[data-proctor-code]`。#1624)。監督コードなしの試験で `none`、
+   * ほかは null。
+   */
+  async proctorCode(): Promise<string | null> {
+    return this.page.locator('#exam-proctor-code-row').getAttribute('data-proctor-code');
+  }
+
+  /**
    * いま開いている結果の、SEB の記録の照合 (`#exam-seb-row[data-seb]`。shared の `SebMatchCode` の値。#1053)。照合の対象外
    * (問題パッケージを渡していない・SEB を指定していないなど) では null。
    */

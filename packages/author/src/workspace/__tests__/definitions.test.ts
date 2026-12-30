@@ -486,6 +486,46 @@ describe('exam definition .seb reference', () => {
   });
 });
 
+// 監督コードを省く指定 (ADR-1624)
+describe('exam definition proctor code', () => {
+  const REQUIRED = { examId: 'm', kind: 'exam', languages: ['c'], problems: [] } as const;
+  const V1 = 'format: tc-exam/1\nexamId: m\nkind: exam\nlanguages: [c]\nproblems: []\n';
+
+  it('reads only false as leaving the code out, and true like no key at all', () => {
+    const read = (rest: string) => {
+      const parsed = parseExamDefinition(`${V1}${rest}`);
+      return parsed.ok ? parsed.value : parsed.issues;
+    };
+    expect([read('proctorCode: false\n'), read('proctorCode: true\n'), read('')]).toEqual([
+      { ...REQUIRED, proctorCode: false },
+      REQUIRED,
+      REQUIRED,
+    ]);
+  });
+
+  it.each(['"false"', 'no', '0'])('does not open a definition whose proctorCode is %s', (value) => {
+    const parsed = parseExamDefinition(`${V1}proctorCode: ${value}\n`);
+    expect(parsed.ok ? [] : parsed.issues).toEqual([{ kind: 'invalid-type', key: 'proctorCode', expected: 'boolean' }]);
+  });
+
+  it('writes and removes only the key, and keeps the format and the comments', () => {
+    const text = `${V1}# 期末\nnote: x\n`;
+    const omitted = textOf(updateExamDefinitionText(text, { proctorCode: false }));
+    expect(omitted).toBe(`${text}proctorCode: false\n`);
+    expect(textOf(updateExamDefinitionText(omitted, { proctorCode: undefined }))).toBe(text);
+  });
+
+  it('does not rewrite a definition that uses a code when the code is chosen again', () => {
+    const text = `${V1}proctorCode: true # 監督が伝える\n`;
+    expect(textOf(updateExamDefinitionText(text, { proctorCode: undefined }))).toBe(text);
+  });
+
+  it('creates a definition with the key as tc-exam/1', () => {
+    const text = textOf(createExamDefinitionText({ ...REQUIRED, languages: ['c'], problems: [], proctorCode: false }));
+    expect(text).toMatch(/^format: tc-exam\/1\n[\s\S]*\nproctorCode: false\n$/);
+  });
+});
+
 // 教材ファイル (ADR-0715 / #1256)
 describe('problem definition materials', () => {
   const BASE = 'format: tc-problem/1\nid: 合計\nstatement: 合計.md\n';

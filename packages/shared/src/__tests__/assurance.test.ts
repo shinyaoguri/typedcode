@@ -43,7 +43,7 @@ describe('deriveAssurance — integrity', () => {
   it('fails integrity when a provided exam package fails binding verification', () => {
     const input: AssuranceInput = {
       ...healthyInput(),
-      exam: { present: true, packageProvided: true, bindingValid: false },
+      exam: { present: true, packageProvided: true, withoutProctorCode: false, bindingValid: false },
     };
     expect(deriveAssurance(input).integrity).toBe('failed');
   });
@@ -51,7 +51,7 @@ describe('deriveAssurance — integrity', () => {
   it('keeps integrity proven for an exam proof whose provided package passes binding verification', () => {
     const input: AssuranceInput = {
       ...healthyInput(),
-      exam: { present: true, packageProvided: true, bindingValid: true },
+      exam: { present: true, packageProvided: true, withoutProctorCode: false, bindingValid: true },
     };
     expect(deriveAssurance(input).integrity).toBe('proven');
   });
@@ -59,7 +59,7 @@ describe('deriveAssurance — integrity', () => {
   it('keeps integrity proven for an exam proof when no package was provided', () => {
     const input: AssuranceInput = {
       ...healthyInput(),
-      exam: { present: true, packageProvided: false },
+      exam: { present: true, packageProvided: false, withoutProctorCode: false },
     };
     expect(deriveAssurance(input).integrity).toBe('proven');
   });
@@ -180,9 +180,17 @@ describe('deriveAssurance — temporal', () => {
       ...healthyInput(),
       rootAnchored: false,
       signedCheckpoints: undefined,
-      exam: { present: true, packageProvided: true, bindingValid: true },
+      exam: { present: true, packageProvided: true, withoutProctorCode: false, bindingValid: true },
     };
     expect(deriveAssurance(input).temporal).toBe('exam-t0');
+  });
+
+  it('does not grant exam-t0 to a verified binding of an exam without a proctor code (#1624)', () => {
+    const exam = { present: true, packageProvided: true, bindingValid: true, withoutProctorCode: true };
+    const anchored: AssuranceInput = { ...healthyInput(), rootAnchored: false, exam };
+    // 残る時刻の証拠 (署名 cp) は通常どおり数える
+    expect(deriveAssurance(anchored).temporal).toBe('partial');
+    expect(deriveAssurance({ ...anchored, signedCheckpoints: undefined }).temporal).toBe('unanchored');
   });
 
   it('does not grant exam-t0 to a self-declared exam block without the package (#131)', () => {
@@ -190,7 +198,7 @@ describe('deriveAssurance — temporal', () => {
       ...healthyInput(),
       rootAnchored: false,
       signedCheckpoints: undefined,
-      exam: { present: true, packageProvided: false },
+      exam: { present: true, packageProvided: false, withoutProctorCode: false },
     };
     expect(deriveAssurance(input).temporal).toBe('unanchored');
   });
@@ -200,7 +208,7 @@ describe('deriveAssurance — temporal', () => {
       ...healthyInput(),
       rootAnchored: false,
       signedCheckpoints: undefined,
-      exam: { present: true, packageProvided: true, bindingValid: false },
+      exam: { present: true, packageProvided: true, withoutProctorCode: false, bindingValid: false },
     };
     expect(deriveAssurance(input).temporal).toBe('unanchored');
   });
@@ -210,7 +218,7 @@ describe('deriveAssurance — temporal', () => {
     const input: AssuranceInput = {
       ...healthyInput(),
       rootAnchored: false,
-      exam: { present: true, packageProvided: false },
+      exam: { present: true, packageProvided: false, withoutProctorCode: false },
     };
     expect(deriveAssurance(input).temporal).toBe('partial');
   });

@@ -799,9 +799,10 @@ Keys: Up for the previous command, Tab to complete a name, Ctrl+C to stop, Ctrl+
       title: 'Start Exam',
       description:
         'Load the distributed problem package (.tcexam) and enter the proctor code announced by your invigilator.',
+      descriptionWithoutCode: 'This exam does not need a proctor code. Press "Start" when you are ready.',
       fileStepTitle: 'Choose an Exam',
       fileStepDescription:
-        'Choose the distributed problem package (.tcexam). You will enter the proctor code on the next screen.',
+        'Choose the distributed problem package (.tcexam). If the exam needs a proctor code, you will enter it on the next screen.',
       packageLabel: 'Problem package (.tcexam)',
       dropHint: 'Choose a file or drop it here',
       codeLabel: 'Proctor code',

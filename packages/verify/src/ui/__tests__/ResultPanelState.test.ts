@@ -478,6 +478,7 @@ describe('ResultPanel exam binding card without a problem package (#281 v5)', ()
           variant: null,
           rootValid: true,
           packageProvided: false,
+          withoutProctorCode: false,
         },
       })
     );
@@ -516,6 +517,7 @@ describe('ResultPanel exam binding card — sealed starter row (#718)', () => {
           variant: null,
           rootValid: true,
           packageProvided: true,
+          withoutProctorCode: false,
           binding: b,
         },
       })
@@ -579,6 +581,7 @@ describe('ResultPanel exam binding card — allowed language row (#727)', () => 
           variant: null,
           rootValid: true,
           packageProvided: b !== undefined,
+          withoutProctorCode: false,
           ...(b ? { binding: b } : {}),
         },
       })
@@ -621,6 +624,35 @@ describe('ResultPanel exam binding card — allowed language row (#727)', () => 
   });
 });
 
+describe('ResultPanel exam binding card — proctor code row (#1624)', () => {
+  const renderExam = (withoutProctorCode: boolean): void =>
+    panel.render(
+      resultData({
+        examBinding: {
+          examId: 'exam-1',
+          problemId: 'p1',
+          variant: null,
+          rootValid: true,
+          packageProvided: false,
+          withoutProctorCode,
+        },
+      })
+    );
+  const row = (): HTMLElement => document.getElementById('exam-proctor-code-row')!;
+
+  it('says where to check the start time of an exam without a proctor code, even without the package', () => {
+    renderExam(true);
+    expect([row().style.display, row().dataset.proctorCode]).toEqual(['flex', 'none']);
+    expect(document.getElementById('exam-proctor-code')!.textContent).toBe(t('result.examNoProctorCode'));
+  });
+
+  it('hides the row and drops the attribute of the previous proof for an exam that uses a code', () => {
+    renderExam(true);
+    renderExam(false);
+    expect([row().style.display, row().hasAttribute('data-proctor-code')]).toEqual(['none', false]);
+  });
+});
+
 describe('ResultPanel exam binding card — SEB row (#1053)', () => {
   function evaluated(code: 'seb-match' | 'seb-opened-outside' | 'seb-config-key-mismatch' | 'seb-not-recorded') {
     return {
@@ -636,7 +668,15 @@ describe('ResultPanel exam binding card — SEB row (#1053)', () => {
   function renderWith(seb: SebEvidence | undefined): void {
     panel.render(
       resultData({
-        examBinding: { examId: 'exam-1', problemId: 'p1', variant: null, rootValid: true, packageProvided: true, seb },
+        examBinding: {
+          examId: 'exam-1',
+          problemId: 'p1',
+          variant: null,
+          rootValid: true,
+          packageProvided: true,
+          withoutProctorCode: false,
+          seb,
+        },
       })
     );
   }
@@ -696,6 +736,7 @@ describe('ResultPanel exam binding card — input conditions (#1324)', () => {
           variant: null,
           rootValid: true,
           packageProvided: true,
+          withoutProctorCode: false,
           inputConditions: { status: 'not-applicable', code: 'input-binding-not-verified' },
         },
       })
@@ -730,6 +771,7 @@ describe('ResultPanel exam binding card — package check rows after switching p
         variant: null,
         rootValid: true,
         packageProvided: binding !== undefined,
+        withoutProctorCode: false,
         ...(binding ? { binding } : {}),
       },
     };

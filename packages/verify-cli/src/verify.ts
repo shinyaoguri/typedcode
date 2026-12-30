@@ -80,6 +80,8 @@ export type CLIExamResult =
       packageProvided: boolean;
       rootBindingValid: boolean;
       binding?: ExamBindingVerificationResult;
+      /** 監督コードなしの試験か (#1624)。時刻アンカーを `exam-t0` にせず、開始の時刻の確かめ方を案内する */
+      withoutProctorCode: boolean;
       /**
        * 束縛が段ごとの合否を持たないとき (typing-proof@2 の束縛は 1 つの検査。legacy の proof に exam-package@2 を渡した
        * 場合も) に付く。出力は `binding` の段ごとの項目 (署名・packageHash など) を出さず、この合否だけを出す。
@@ -542,6 +544,7 @@ export async function interpretVerifiedProof(
           present: exam.present,
           packageProvided: exam.packageProvided,
           bindingValid: exam.binding?.valid,
+          withoutProctorCode: exam.present && exam.withoutProctorCode,
         }
       : undefined,
     rootAnchored: result.rootAnchored ?? false,

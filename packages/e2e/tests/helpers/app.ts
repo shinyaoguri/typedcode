@@ -502,6 +502,18 @@ export class EditorApp {
    */
   async unlockExam(code: string): Promise<void> {
     await this.submitExamGate(code);
+    await this.waitExamUnlocked();
+  }
+
+  /** 監督コードなしの試験 (#1624) を「開始」だけで始めて、`unlockExam` と同じ所まで待つ。 */
+  async startExamWithoutCode(): Promise<void> {
+    await expect(this.page.locator('#exam-start-gate')).toHaveAttribute('data-proctor-code', 'none');
+    await expect(this.page.locator('#exam-gate-code')).toBeHidden();
+    await this.page.locator('#exam-gate-start').click();
+    await this.waitExamUnlocked();
+  }
+
+  private async waitExamUnlocked(): Promise<void> {
     await expect.poll(() => this.appState(), { timeout: UNLOCK_TIMEOUT_MS }).toBe('ready');
     await expect(this.page.locator('#exam-start-gate')).toHaveCount(0);
     await this.waitReady();
