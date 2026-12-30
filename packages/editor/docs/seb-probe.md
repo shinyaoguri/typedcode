@@ -4,7 +4,7 @@ macOS の Safe Exam Browser (SEB) が、ページに何を見せるか (UA・JS 
 
 ## dev 専用であることの保証
 
-- ページ本体 `packages/editor/seb-probe.html` は `vite build` の入力に入らない (editor の build の入力は既定の `index.html` だけ) ので、`dist` には出ない。配信されるのは `npm run dev` の dev サーバだけ
+- ページ本体 `packages/editor/seb-probe.html` は `vite build` の入力に入らない (editor の build の入力は `index.html` と `help/index.html` だけ) ので、`dist` には出ない。配信されるのは `npm run dev` の dev サーバだけ
 - 結果を受ける Workers のエンドポイント `GET|POST /api/dev/seb-probe` (`packages/workers/src/sebProbe.ts`) は、`ENVIRONMENT === 'development'` のときだけ応える。staging・production・未設定では未知の経路と同じ 404 を返す
 - 固定文言は日本語だけで、i18n は通さない
 

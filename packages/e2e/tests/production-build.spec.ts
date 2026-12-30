@@ -83,6 +83,8 @@ import { loadClassPackage, waitDialogOpen } from './helpers/scenario.js';
  * 配信中の版 (#1506): 3 つのアプリとも `/version.json` が、画面に埋め込んだ版とコミットを、別の origin から読めてキャッシュされない形で
  * 返すこと。開発者向けの状況ページ (`/status/`) は、開発版だけに渡す環境変数の無いこのビルドには含まれないこと。
  *
+ * 使い方のページ (#1621): `/help/` が editor の配信物にあり、エディタ本体の chunk を読まずに開けること。
+ *
  * ライセンスの一覧 (#1415): 3 つのアプリとも、画面のリンクから、配っている外部のソフトウェアのライセンス文を新しいタブで開けること。
  *
  * `@nightly` の C / C++ の hello・入力ファイルと生成物 (#705)・C の代表教材 (#1291)・Python (@wasmer/sdk の worker は本番ビルドでしか壊れない
@@ -144,6 +146,20 @@ test.beforeEach(({ page }) => {
 });
 test.afterEach(() => {
   expect(cspViolations, cspViolations.join('\n')).toEqual([]);
+});
+
+test('production build: /help/ は使い方のページを返し、エディタ本体を読まない (#1621)', async ({ page }) => {
+  const scripts: string[] = [];
+  page.on('request', (req) => {
+    if (req.resourceType() === 'script') scripts.push(basename(new URL(req.url()).pathname));
+  });
+  await page.goto('/help/#files');
+  await expect(page.locator('main #files h2')).toBeInViewport();
+  await expect(page.locator('#app')).toHaveCount(0);
+  await page.waitForLoadState('networkidle');
+  // エディタの本体と Monaco は別の chunk。このページの入口と、共有の部品だけを読む
+  expect(scripts.filter((name) => /^(?:main|editor|monaco|index)[-.]/i.test(name))).toEqual([]);
+  expect(scripts.some((name) => name.startsWith('help-'))).toBe(true);
 });
 
 test('production build: エディタが console エラーなくマウントし打鍵できる', async ({ page }) => {

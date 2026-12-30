@@ -63,6 +63,7 @@ export type ScreenId =
   | 'casual-no-open-file'
   | 'casual-run-args'
   | 'casual-run-files'
+  | 'help'
   | 'class-screen-share-choice'
   | 'class-welcome'
   | 'class-problem-loader'
@@ -113,6 +114,7 @@ export const FLOW_SCREENS: Readonly<Record<TourFlow, readonly ScreenId[]>> = {
     'casual-no-open-file',
     'casual-run-args',
     'casual-run-files',
+    'help',
   ],
   class: ['class-screen-share-choice', 'class-welcome', 'class-problem-loader', 'class-ready'],
   assignment: ['assignment-welcome', 'assignment-ready'],
@@ -244,6 +246,11 @@ export async function walkTour(page: Page, flow: TourFlow, visit: ScreenVisitor)
       await expect(page.locator(`${EXPLORER} [data-role="error"]`)).toBeVisible();
       await at('casual-run-files');
       await closeRunFiles(page);
+
+      // 使い方のページ (#1621)。エディタとは別の入口
+      await page.goto('/help/');
+      await expect(page.locator('main h1')).toBeVisible();
+      await at('help');
       return;
     }
     case 'class': {
