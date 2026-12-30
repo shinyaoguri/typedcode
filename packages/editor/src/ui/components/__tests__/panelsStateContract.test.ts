@@ -188,17 +188,25 @@ describe('mode badge', () => {
   });
 
   it('names the exam in the app item of the status bar without any button or menu (#1554)', () => {
-    const badge = renderModeBadge('exam')!;
+    const badge = renderModeBadge('exam', 'off')!;
     expect(document.querySelector('.statusbar > .status-remote')).toBe(badge);
     expect(badge.textContent).toMatch(/^TypedCode \S/);
+    expect(badge.textContent).not.toContain('SEB');
     expect(badge.children).toHaveLength(2);
     expect(badge.dataset.mode).toBe('exam');
     expect(badge.querySelectorAll('button, a, [role="menu"], [role="menuitem"]')).toHaveLength(0);
     expect(badge.tagName).not.toBe('BUTTON');
   });
 
+  it.each([
+    ['inside', true],
+    ['outside', false],
+  ] as const)('adds "(SEB)" to the name only when the exam is taken inside SEB: %s (#1625)', (sebMode, named) => {
+    expect(renderModeBadge('exam', sebMode)!.textContent!.endsWith(' (SEB)')).toBe(named);
+  });
+
   it.each(['casual', 'class', 'assignment'] as const)('leaves the app name as it is in %s (#1548)', (mode) => {
-    expect(renderModeBadge(mode)).toBeNull();
+    expect(renderModeBadge(mode, 'off')).toBeNull();
     expect(document.querySelector('.status-remote')!.textContent).toBe('TypedCode');
     expect(document.querySelector('.mode-badge, [data-mode]')).toBeNull();
   });

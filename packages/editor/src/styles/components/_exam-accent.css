@@ -1,4 +1,4 @@
-/* 試験の印: 上端の線・赤いステータスバー (色は app-ui の _colors.css の data-mode="exam")。ほかのモードには無い (#1565) */
+/* 試験の印: 上端の線・赤いステータスバー (色は app-ui の _colors.css の data-mode="exam"。SEB の中では別の色 = #1625)。ほかのモードには無い (#1565) */
 
 /* 画面の上端の線。何にも重ならないよう、下の #app を同じ高さだけ下げる (#1554) */
 :root[data-mode="exam"] body::before {
