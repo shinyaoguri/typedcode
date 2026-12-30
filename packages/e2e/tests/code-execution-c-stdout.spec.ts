@@ -1,5 +1,14 @@
 import { test, expect, type Page } from '@playwright/test';
 import { EditorApp, listZipEntries, readAllProofEvents, readZipEntryText } from './helpers/app.js';
+import {
+  FIRST_RUN_TIMEOUT_MS,
+  replaceLines,
+  runAndWait,
+  startRun,
+  TERMINAL,
+  terminalText,
+  waitOutcome,
+} from './helpers/cExecution.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
 /**
@@ -22,60 +31,7 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * ターミナルからは利用者のコードが出した文字列と clang の英語のメッセージだけを読む。
  */
 
-const TERMINAL = '#xterm-container';
-
-/** 実行系の取得・初期化を含む 1 回目の実行の終わりを待つ上限 (CDN の遅い夜を見込む) */
-const FIRST_RUN_TIMEOUT_MS = 240_000;
-
 test.describe.configure({ timeout: 360_000 });
-
-async function replaceLines(app: EditorApp, lines: string[]): Promise<void> {
-  await app.focusEditor();
-  await app.page.keyboard.press('Control+A');
-  await app.page.keyboard.press('Delete');
-  await app.injectCodeBlock(`${lines.join('\n')}\n`);
-}
-
-async function execState(page: Page) {
-  return page.locator(TERMINAL).evaluate((el) => ({
-    state: el.getAttribute('data-exec-state'),
-    run: Number(el.getAttribute('data-exec-run') ?? '0'),
-    outcome: el.getAttribute('data-exec-outcome'),
-  }));
-}
-
-/** Run を押し、その run が始まった (data-exec-run が進んだ) ところで run の番号を返す */
-async function startRun(page: Page): Promise<number> {
-  const run = (await execState(page)).run + 1;
-  await page.locator('#run-code-btn').click();
-  await expect(page.locator(TERMINAL)).toHaveAttribute('data-exec-run', String(run), { timeout: 15_000 });
-  return run;
-}
-
-/** run が終わる (data-exec-run が run で data-exec-state=idle) まで待って outcome を返す */
-async function waitOutcome(page: Page, run: number, timeout: number): Promise<string | null> {
-  await expect
-    .poll(
-      async () => {
-        const s = await execState(page);
-        return s.run === run && s.state === 'idle';
-      },
-      { timeout, intervals: [500, 1_000, 2_000] }
-    )
-    .toBe(true);
-  return (await execState(page)).outcome;
-}
-
-async function runAndWait(page: Page, timeout = FIRST_RUN_TIMEOUT_MS): Promise<string | null> {
-  return waitOutcome(page, await startRun(page), timeout);
-}
-
-/** ターミナルの見えている行の文字列 (xterm の DOM レンダラの行) */
-async function terminalText(page: Page): Promise<string> {
-  return page
-    .locator(`${TERMINAL} .xterm-rows`)
-    .evaluate((el) => Array.from(el.children, (row) => (row.textContent ?? '').replace(/\u00a0/g, ' ')).join('\n'));
-}
 
 const terminalLines = async (page: Page) => (await terminalText(page)).split('\n').map((l) => l.trim());
 
@@ -111,7 +67,7 @@ test('c: @nightly stdio.h を書かない printf はその行でエラーにな�
   // C99 以降は暗黙の関数宣言を許さない。Clang 16 は C の既定 (gnu17) でこれをエラーにする
   await expect
     .poll(() => terminalText(page))
-    .toMatch(/main\.c:2:5: error: call to undeclared library function 'printf'/);
+    .toMatch(/Untitled-1\.c:2:5: error: call to undeclared library function 'printf'/);
   await expect.poll(() => errorMarkerLines(page)).toEqual(['    printf("missing-include\\n");']);
   expect(await terminalLines(page)).not.toContain('missing-include');
 
@@ -166,7 +122,7 @@ test('c: @nightly 利用者の翻訳単位に stdio.h 由来の宣言が入ら�
   // include しない FILE は未知の型
   await replaceLines(app, ['int main(void) {', '    return (int)sizeof(FILE);', '}']);
   expect(await runAndWait(page, 60_000), `terminal:\n${await terminalText(page)}`).toBe('failure');
-  await expect.poll(() => terminalText(page)).toMatch(/main\.c:2:24: error: use of undeclared identifier 'FILE'/);
+  await expect.poll(() => terminalText(page)).toMatch(/Untitled-1\.c:2:24: error: use of undeclared identifier 'FILE'/);
 });
 
 test('c: @nightly stdout は非バッファで、改行の無いプロンプトが入力の前に出て、__LINE__ / __FILE__ は利用者のソースのまま (#709 / #489)', async ({
@@ -199,7 +155,7 @@ test('c: @nightly stdout は非バッファで、改行の無いプロンプト�
   expect(await waitOutcome(page, run, 60_000), `terminal:\n${await terminalText(page)}`).toBe('success');
   await expect
     .poll(() => terminalLines(page))
-    .toEqual(expect.arrayContaining(['name? Taro', 'hello Taro line=8 file=/workspace/main.c']));
+    .toEqual(expect.arrayContaining(['name? Taro', 'hello Taro line=8 file=Untitled-1.c']));
 });
 
 /**

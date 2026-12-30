@@ -44,8 +44,11 @@ export interface ShellFolder {
 }
 
 export interface ShellHost {
-  /** 作業フォルダの今の中身。読めないときは null (理由は呼ばれた側が知らせる) */
-  openFolder(): Promise<ShellFolder | null>;
+  /**
+   * 作業フォルダの今の中身。読めないときは null (理由は呼ばれた側が知らせる)。`tabId` はその行を打ったときの
+   * 表示中のタブで、同じ行の 2 つ目から渡す (コンパイルの間にタブを替えても、続きを同じフォルダで動かす)
+   */
+  openFolder(tabId?: string): Promise<ShellFolder | null>;
   /** 補完に使う、今あるファイルの名前 */
   fileNames(): { key: string; names: readonly string[] };
   /** `files` の 1 つを消す。消せないファイル (教材) なら false */
@@ -76,6 +79,8 @@ export interface ShellTerminal {
   readonly columns: number;
   /** 行の途中なら改行する。プロンプトを行の先頭から出すため */
   ensureNewLine(): Promise<void>;
+  /** さかのぼって読んでいても、いちばん下を見せる */
+  scrollToBottom(): void;
   setShellInput(input: ShellInput | null): void;
   setShellState(state: ShellState): void;
 }
@@ -126,7 +131,10 @@ export class ShellSession implements ShellInput {
   /** 動いている間に打たれた・貼られた入力 */
   private typeahead = '';
   private lastExitCode = 0;
-  private lastLine = '';
+  /** 直前に動かした行と、それが打たれたものか */
+  private last = { line: '', typed: false };
+  /** 動かしている行の作業フォルダを決めるタブ */
+  private folderTabId: string | undefined;
 
   private readonly commands: Readonly<Record<string, (io: CommandIo) => number | Promise<number>>> = {
     ls: (io) => this.ls(io),
@@ -185,17 +193,26 @@ export class ShellSession implements ShellInput {
     void this.prompt();
   }
 
-  /** コマンド行を、打ったのと同じように見せて動かす。書きかけの行は捨てる */
-  async submit(line: string): Promise<void> {
-    if (!this.visible || this.busy) return;
-    this.terminal.write(`${this.editor.discard()}\r\x1b[J${PROMPT}${line}\n`);
-    this.editor.remember(line);
-    await this.execute(line);
+  /**
+   * 実行ボタンのコマンド行を、打ったのと同じように見せて動かす。書きかけの行は捨てる。打ったものではないので記録しない
+   * (`onCommandLine` を呼ばない)。ほかのコマンドか実行が動いていれば、何もせず false を返す
+   */
+  submit(line: string): Promise<boolean> {
+    return this.runGiven(line, false);
   }
 
   /** 直前のコマンド行をもう一度動かす (実行系の取得に失敗したときの「再試行」) */
-  retry(): Promise<void> {
-    return this.submit(this.lastLine);
+  retry(): Promise<boolean> {
+    return this.runGiven(this.last.line, this.last.typed);
+  }
+
+  private async runGiven(line: string, typed: boolean): Promise<boolean> {
+    if (!this.visible || this.busy) return false;
+    this.terminal.write(`${this.editor.discard()}\r\x1b[J${PROMPT}${line}\n`);
+    this.terminal.scrollToBottom();
+    this.editor.remember(line);
+    await this.execute(line, typed);
+    return true;
   }
 
   onData(data: string): void {
@@ -237,7 +254,7 @@ export class ShellSession implements ShellInput {
         return;
       case 'submit':
         this.typeahead = rest;
-        void this.execute(action.line);
+        void this.execute(action.line, true);
         return;
       case 'interrupt':
         this.lastExitCode = 130;
@@ -263,14 +280,15 @@ export class ShellSession implements ShellInput {
     if (pending) this.feed(pending);
   }
 
-  private async execute(line: string): Promise<void> {
+  private async execute(line: string, typed: boolean): Promise<void> {
     this.running = true;
     this.interrupted = false;
+    this.folderTabId = undefined;
     this.terminal.setShellState('busy');
     try {
       if (line.trim() !== '') {
-        this.lastLine = line;
-        this.host.onCommandLine(line);
+        this.last = { line, typed };
+        if (typed) this.host.onCommandLine(line);
         await this.runLine(line);
       }
     } catch (error) {
@@ -307,8 +325,9 @@ export class ShellSession implements ShellInput {
   }
 
   private async runOne(command: ShellCommand): Promise<number> {
-    const folder = await this.host.openFolder();
+    const folder = await this.host.openFolder(this.folderTabId);
     if (!folder) return 1;
+    this.folderTabId = folder.activeTabId;
     if (this.interrupted) return 130;
     const artifacts = this.artifactsOf(folder.key);
     const names = [...folder.sources, ...folder.files].map(({ path }) => path).concat([...artifacts.keys()]);
@@ -338,11 +357,13 @@ export class ShellSession implements ShellInput {
 
     const sourceOf = (path: string) => folder.sources.find((source) => source.path === path);
     const inputSources = inputs.flatMap((path) => sourceOf(path) ?? artifacts.get(path)?.sources ?? []);
-    const owner = inputSources[0]?.tabId ?? folder.activeTabId;
+    const used = withHeaders(inputSources, folder.sources);
+    const owner = used[0]?.tabId ?? folder.activeTabId;
     const result = await this.host.runCommand({
       kind: 'build',
       filename: folder.sources.find(({ tabId }) => tabId === owner)?.filename ?? '',
       ownerTabId: owner,
+      ...recordedSources(used),
       args,
       files: this.filesFor(folder, artifacts),
       tabs: new Map(folder.sources.map(({ path, tabId }) => [path, tabId])),
@@ -418,7 +439,7 @@ export class ShellSession implements ShellInput {
       filename: owner?.filename ?? path,
       ownerTabId: owner?.tabId ?? folder.activeTabId,
       code: entry?.code ?? '',
-      ...(artifact.sources.length > 1 ? { programSources: artifact.sources.map(sourceRecord) } : {}),
+      ...recordedSources(artifact.sources),
       ...(folder.inputFiles ? { inputFiles: folder.inputFiles } : {}),
       ...(stdin === undefined ? {} : { stdin }),
       ...(written
@@ -572,6 +593,11 @@ function isProtected(folder: ShellFolder, path: string): boolean {
 
 function encodeSource({ path, code }: ShellSource): ExecutionFile {
   return { path, bytes: new TextEncoder().encode(code) };
+}
+
+/** 2 つ以上のソースを使うときだけ、記録に載せる一覧 */
+function recordedSources(sources: readonly ShellSource[]): { programSources?: CodeExecutionSource[] } {
+  return sources.length > 1 ? { programSources: sources.map(sourceRecord) } : {};
 }
 
 function sourceRecord({ path, chainRoot }: ShellSource): CodeExecutionSource {

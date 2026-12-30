@@ -80,9 +80,11 @@ interface AddProgram {
 
 /**
  * 新しいタブに main.c・add.c・add.h を作り、入口 (main.c) に add.c と add.h を選んで保存する。アクティブは入口。
- * `reuseActive` は今のアクティブなタブを main.c にする (起動直後の 1 つめのタブを使い、export に余計なタブを入れない)
+ * `reuseActive` は今のアクティブなタブを main.c にする (起動直後の 1 つめのタブを使い、export に余計なタブを入れない)。
+ * 前に作ったファイルは消す (同じ名前のファイルが残っていると、Run は `gcc` の行を打たない。#1628)
  */
 async function addProgram(opts: { reuseActive?: boolean } = {}): Promise<AddProgram> {
+  const earlier = opts.reuseActive ? [] : (await app.tabs()).map(({ id }) => id);
   let main: string;
   if (opts.reuseActive) {
     main = await activeTabId(app);
@@ -93,6 +95,8 @@ async function addProgram(opts: { reuseActive?: boolean } = {}): Promise<AddProg
   const addC = await addNamedTab(app, 'add.c', ADD_C);
   const addH = await addNamedTab(app, 'add.h', ADD_H);
   await app.switchToTab(main);
+  for (const id of earlier) await deleteFile(app, id);
+  await app.switchToTab(main);
   await saveProgramSources(page, [addC, addH]);
   return { main, addC, addH };
 }
@@ -101,7 +105,7 @@ let terminalEnlarged = false;
 
 /**
  * ターミナルのパネルを 1 回だけ広げる (`enlargeTerminal` は広がらないと落ちるので、2 回目は何もしない)。1 回目の run は
- * 実行系の取得と初期化の行を出し、既定の高さでは run の先頭の `$ Sources` の行が見えている行から流れる
+ * 実行系の取得と初期化の行を出し、既定の高さでは run の先頭の `$ gcc` の行が見えている行から流れる
  */
 async function enlargeTerminalOnce(): Promise<void> {
   if (terminalEnlarged) return;
@@ -111,11 +115,10 @@ async function enlargeTerminalOnce(): Promise<void> {
 
 const terminalLines = async (): Promise<string[]> => (await terminalText(page)).split('\n').map((l) => l.trim());
 
-/** controller が run の先頭に出す `$ Sources (N): [...]` の名前 (無ければ null) */
-async function sourcesLine(): Promise<string[] | null> {
-  const line = (await terminalLines()).find((l) => l.startsWith('$ Sources ('));
-  if (!line) return null;
-  return JSON.parse(line.slice(line.indexOf('['))) as string[];
+/** 最後の Run が打った `gcc` の行 (#1628) に並ぶソースの名前 (ヘッダは並ばない) */
+async function typedSources(): Promise<string[] | undefined> {
+  const line = (await terminalLines()).filter((l) => l.startsWith('$ gcc ')).at(-1);
+  return line?.match(/\S+\.[ch]\b/g)?.map(String);
 }
 
 /** 入口のタブで実行して終わり方を返す (アクティブを入口にしてから押す。終わったらターミナルを広げてある) */
@@ -148,7 +151,7 @@ test('c: @nightly 入口と選んだ add.c・add.h だけをまとめてコン�
 
   expect(await runEntry(main), `terminal:\n${await terminalText(page)}`).toBe('success');
   await expect.poll(terminalLines).toContain('sum=5');
-  expect(await sourcesLine()).toEqual(['main.c', 'add.c', 'add.h']);
+  expect(await typedSources()).toEqual(['main.c', 'add.c']);
   const text = await terminalText(page);
   expect(text).not.toContain('OTHER');
   expect(text).not.toContain('duplicate symbol: main');
@@ -211,13 +214,13 @@ test('c: @nightly 選んだ集合に定義が無ければ undefined symbol、入
 
   await saveProgramSources(page, [addH]);
   expect(await runEntry(main), `terminal:\n${await terminalText(page)}`).toBe('failure');
-  expect(await sourcesLine()).toEqual(['main.c', 'add.h']);
+  expect(await typedSources()).toEqual(['main.c']);
   await expect.poll(() => terminalText(page)).toMatch(/undefined symbol: add\b/);
 
   const { main: main2 } = await addProgram();
   await setTabCode(app, main2, MAIN.replace('int main', 'int add(int a, int b) { return a + b; }\nint main'));
   expect(await runEntry(main2, 60_000), `terminal:\n${await terminalText(page)}`).toBe('failure');
-  expect(await sourcesLine()).toEqual(['main.c', 'add.c', 'add.h']);
+  expect(await typedSources()).toEqual(['main.c', 'add.c']);
   await expect.poll(() => terminalText(page)).toMatch(/duplicate symbol: add\b/);
 });
 
@@ -258,7 +261,7 @@ test('c: @nightly 改名とタブを閉じることは次の run で効き、実
   await app.switchToTab(main);
   await expect(page.locator('#program-sources-btn')).toHaveAttribute('data-program-sources-count', '2');
   expect(await runEntry(main, 60_000), `terminal:\n${await terminalText(page)}`).toBe('success');
-  expect(await sourcesLine()).toEqual(['main.c', 'plus.c', 'add.h']);
+  expect(await typedSources()).toEqual(['main.c', 'plus.c']);
   expect(await terminalLines()).toContain('sum=5');
 
   // 選んだタブを閉じると、次の run には入らない (定義が無くなってリンクに失敗する)
@@ -266,7 +269,7 @@ test('c: @nightly 改名とタブを閉じることは次の run で効き、実
   await app.switchToTab(main);
   await expect(page.locator('#program-sources-btn')).toHaveAttribute('data-program-sources-count', '1');
   expect(await runEntry(main, 60_000), `terminal:\n${await terminalText(page)}`).toBe('failure');
-  expect(await sourcesLine()).toEqual(['main.c', 'add.h']);
+  expect(await typedSources()).toEqual(['main.c']);
   await expect.poll(() => terminalText(page)).toMatch(/undefined symbol: add\b/);
   expect((await app.tabs()).map((tab) => tab.id)).toContain(addH);
 });
@@ -286,7 +289,7 @@ test('c: @nightly docs/examples の count-lines (3 ファイル) が、入力フ
   ] as const) {
     await setRunFiles(page, [textFile('sample.txt', content)]);
     expect(await runEntry(main), `terminal:\n${await terminalText(page)}`).toBe('success');
-    expect(await sourcesLine()).toEqual(['main.c', 'lines.c', 'lines.h']);
+    expect(await typedSources()).toEqual(['main.c', 'lines.c']);
     expect(await terminalLines(), JSON.stringify(content)).toContain(expected);
   }
 });

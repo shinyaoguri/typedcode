@@ -64,7 +64,7 @@ int main(void) {
 }
 ```
 
-TypedCode と同じ設定 (C17。値の正本は [`CExecutor.ts`](../packages/code-runtime/src/executors/c/CExecutor.ts) の `C_COMPILE_FLAGS`) でビルドして、実行します。
+TypedCode の試験と同じ設定 (C17。試験のほかでは、実行ボタンは `gcc -Wall` を打ちます。値の正本は [`CExecutor.ts`](../packages/code-runtime/src/executors/c/CExecutor.ts) の `C_COMPILE_FLAGS`) でビルドして、実行します。
 
 ```bash
 clang -std=c17 -Wall -Wextra -Wpedantic -Werror=implicit-function-declaration -O0 hello.c -o hello

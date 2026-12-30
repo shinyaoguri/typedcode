@@ -31,6 +31,7 @@ import {
 } from './helpers/runFiles.js';
 import { showTerminal } from './helpers/runArgs.js';
 import { classPackageFile, loadClassPackage, waitDialogOpen } from './helpers/scenario.js';
+import { runTerminalCommand } from './helpers/terminalCommands.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
 /**
@@ -115,8 +116,8 @@ test('c: @nightly 選んだ input.txt を読んだ結果を output/result.txt �
     bytes: Buffer.from('sum=60\n'),
   });
   await closeRunFiles(page);
-  // 実行の結果の行の後に、生成物があることの行が出る
-  await expect.poll(() => terminalText(page)).toMatch(/exited with code 0\s+\$ .*\b1\b/);
+  // ターミナルでも、できたファイルが見える
+  expect(await runTerminalCommand(page, 'ls output')).toEqual(['result.txt']);
 
   await app.waitForSynced();
   const zipPath = await app.exportAllTabs();
@@ -195,7 +196,7 @@ test('c: @nightly 0 以外で終わっても書き終えたファイルはダウ
   expect(outcome).toBe('failure');
   expect(await readRunOutputs(page)).toEqual({ 'output/partial.txt': 'partial' });
   await expect(page.locator(TERMINAL)).toHaveAttribute('data-exec-outcome', 'failure');
-  expect(await terminalText(page)).toContain('failed with code 7');
+  expect(await runTerminalCommand(page, 'echo $?')).toEqual(['7']);
 });
 
 test('c: @nightly 書いたファイルは別のタブの実行からも開け、上書き・削除・外した結果が次の実行に渡り、PC 上の元のファイルは変わらない (#1306)', async () => {

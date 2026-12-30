@@ -1,5 +1,6 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import { EditorApp } from './helpers/app.js';
+import { FIRST_RUN_TIMEOUT_MS, replaceCode, runAndWait, terminalText } from './helpers/cExecution.js';
 
 /**
  * C / C++ の `clock()` の nightly 検査 (#714)。
@@ -18,50 +19,7 @@ import { EditorApp } from './helpers/app.js';
  * ターミナルからは利用者のコードが出した文字列だけを読む。
  */
 
-const TERMINAL = '#xterm-container';
-
-/** 実行系の取得・初期化を含む 1 回目の実行の終わりを待つ上限 (CDN の遅い夜を見込む) */
-const FIRST_RUN_TIMEOUT_MS = 240_000;
-
 test.describe.configure({ timeout: 360_000 });
-
-async function replaceCode(app: EditorApp, code: string): Promise<void> {
-  await app.focusEditor();
-  await app.page.keyboard.press('Control+A');
-  await app.page.keyboard.press('Delete');
-  await app.injectCodeBlock(code);
-}
-
-async function execState(page: Page) {
-  return page.locator(TERMINAL).evaluate((el) => ({
-    state: el.getAttribute('data-exec-state'),
-    run: Number(el.getAttribute('data-exec-run') ?? '0'),
-    outcome: el.getAttribute('data-exec-outcome'),
-  }));
-}
-
-/** Run を押し、その run が終わる (data-exec-run が進み、data-exec-state=idle) まで待って outcome を返す */
-async function runAndWait(page: Page, timeout: number): Promise<string | null> {
-  const run = (await execState(page)).run + 1;
-  await page.locator('#run-code-btn').click();
-  await expect(page.locator(TERMINAL)).toHaveAttribute('data-exec-run', String(run), { timeout: 15_000 });
-  await expect
-    .poll(
-      async () => {
-        const s = await execState(page);
-        return s.run === run && s.state === 'idle';
-      },
-      { timeout, intervals: [500, 1_000, 2_000] }
-    )
-    .toBe(true);
-  return (await execState(page)).outcome;
-}
-
-async function terminalText(page: Page): Promise<string> {
-  return page
-    .locator(`${TERMINAL} .xterm-rows`)
-    .evaluate((el) => Array.from(el.children, (row) => (row.textContent ?? '').replace(/ /g, ' ')).join('\n'));
-}
 
 /** code を実行して success で終わることを確かめ、出力の `marker <数値>...` の行を返す */
 async function runAndReadLine(app: EditorApp, language: 'c' | 'cpp', code: string, marker: RegExp) {

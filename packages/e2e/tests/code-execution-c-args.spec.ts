@@ -15,7 +15,7 @@ import { runVerifyCli } from './helpers/verifyCli.js';
 /**
  * プログラムの引数 (#712) を実物の C (Wasmer + clang) に渡す nightly 検査。
  *
- * - 引数は `argv[1]` 以降にそのまま渡る (空白・日本語・空文字列も 1 つの引数。シェルの解釈はしない)。`argv[0]` は `main`
+ * - 引数は `argv[1]` 以降にそのまま渡る (空白・日本語・空文字列も 1 つの引数。シェルの解釈はしない)。`argv[0]` はプログラムの名前 (`Untitled-1.c` なら `Untitled-1`)
  * - 引数が無ければ従来どおり argc = 1
  * - 引数はタブごとで、2 つのタブを交互に実行しても混ざらない
  * - 実行中に引数を編集しても、その run には効かない (次の run から効く)
@@ -51,7 +51,8 @@ const terminalLines = async (page: Page) => (await terminalText(page)).split('\n
 /** ターミナルの `argc=` 以降の、プログラムが出した行 */
 async function programOutput(page: Page): Promise<string[]> {
   const lines = await terminalLines(page);
-  const start = lines.findIndex((l) => l.startsWith('argc='));
+  // Run はターミナルを消さないので、最後の run の行を選ぶ
+  const start = lines.map((l) => l.startsWith('argc=')).lastIndexOf(true);
   if (start < 0) return [];
   const argc = Number(lines[start]!.slice('argc='.length));
   return lines.slice(start, start + 1 + argc);
@@ -69,11 +70,11 @@ test('c: @nightly 引数は argv[1] 以降にそのまま渡り、無ければ a
   await replaceLines(app, PRINT_ARGS);
 
   expect(await runAndWait(page), `terminal:\n${await terminalText(page)}`).toBe('success');
-  await expect.poll(() => programOutput(page)).toEqual(['argc=1', '[main]']);
+  await expect.poll(() => programOutput(page)).toEqual(['argc=1', '[Untitled-1]']);
 
   await saveRunArgs(page, ['hello world', '日本語', '']);
   expect(await runAndWait(page, 60_000), `terminal:\n${await terminalText(page)}`).toBe('success');
-  await expect.poll(() => programOutput(page)).toEqual(['argc=4', '[main]', '[hello world]', '[日本語]', '[]']);
+  await expect.poll(() => programOutput(page)).toEqual(['argc=4', '[Untitled-1]', '[hello world]', '[日本語]', '[]']);
 
   await app.waitForSynced();
   const zipPath = await app.exportAllTabs();
@@ -97,15 +98,15 @@ test('c: @nightly 2 つのタブの引数は、交互に実行しても混ざら
 
   await app.switchToTab(tabA);
   expect(await runAndWait(page), `terminal:\n${await terminalText(page)}`).toBe('success');
-  await expect.poll(() => programOutput(page)).toEqual(['argc=2', '[main]', '[A]']);
+  await expect.poll(() => programOutput(page)).toEqual(['argc=2', '[Untitled-1]', '[A]']);
 
   await app.switchToTab(tabB);
   expect(await runAndWait(page, 60_000), `terminal:\n${await terminalText(page)}`).toBe('success');
-  await expect.poll(() => programOutput(page)).toEqual(['argc=3', '[main]', '[B1]', '[B2]']);
+  await expect.poll(() => programOutput(page)).toEqual(['argc=3', '[Untitled-2]', '[B1]', '[B2]']);
 
   await app.switchToTab(tabA);
   expect(await runAndWait(page, 60_000), `terminal:\n${await terminalText(page)}`).toBe('success');
-  await expect.poll(() => programOutput(page)).toEqual(['argc=2', '[main]', '[A]']);
+  await expect.poll(() => programOutput(page)).toEqual(['argc=2', '[Untitled-1]', '[A]']);
 });
 
 test('c: @nightly 実行中に引数を編集しても、その run には効かず、次の run から効く (#712)', async ({ page }) => {
@@ -119,11 +120,11 @@ test('c: @nightly 実行中に引数を編集しても、その run には効か
   await saveRunArgs(page, ['after', 'x']);
   await page.locator('#stdin-eof-btn').click();
   expect(await waitOutcome(page, run, 60_000), `terminal:\n${await terminalText(page)}`).toBe('success');
-  await expect.poll(() => programOutput(page)).toEqual(['argc=2', '[main]', '[before]']);
+  await expect.poll(() => programOutput(page)).toEqual(['argc=2', '[Untitled-1]', '[before]']);
 
   const next = await startRun(page);
   await expect(page.locator(TERMINAL)).toHaveAttribute('data-stdin-state', 'open', { timeout: 60_000 });
   await page.locator('#stdin-eof-btn').click();
   expect(await waitOutcome(page, next, 60_000), `terminal:\n${await terminalText(page)}`).toBe('success');
-  await expect.poll(() => programOutput(page)).toEqual(['argc=3', '[main]', '[after]', '[x]']);
+  await expect.poll(() => programOutput(page)).toEqual(['argc=3', '[Untitled-1]', '[after]', '[x]']);
 });

@@ -9,6 +9,7 @@ import {
   TERMINAL,
   terminalText,
 } from './helpers/cExecution.js';
+import { deleteFile } from './helpers/explorer.js';
 import { activeTabId, addNamedTab, nameActiveTab, setTabCode } from './helpers/programSources.js';
 import { showTerminal } from './helpers/runArgs.js';
 import { expectRunFileCounts, setRunFiles, textFile } from './helpers/runFiles.js';
@@ -145,7 +146,15 @@ test('c: @nightly 止まらないプログラムを Ctrl+C で止めても、実
 
   await replaceCode(app, say('button'));
   expect(await runAndWait(page), await terminalText(page)).toBe('success');
+  expect((await terminalRows(page)).slice(-3)).toEqual(['$ gcc -Wall main.c -o main && ./main', 'button', '$']);
   expect(await run('./sum < in.txt')).toEqual(['sum=60']);
+
+  // 空白や引用符のある名前も、打った行のまま動く (#1628)
+  const spaced = await addNamedTab(app, "it's mine.c", say('spaced'));
+  expect(await runAndWait(page), await terminalText(page)).toBe('success');
+  expect((await terminalRows(page)).slice(-2)).toEqual(['spaced', '$']);
+  await deleteFile(app, spaced);
+  await app.switchToTab(main);
 });
 
 test('c: @nightly 打った行と ./main の実行がソースのタブに残り、書き出した ZIP は verify-cli を通る (#1619)', async () => {
@@ -156,8 +165,9 @@ test('c: @nightly 打った行と ./main の実行がソースのタブに残り
   const [mainEvents = [], addEvents = [], headerEvents = []] = [...(await readAllProofEvents(zip)).values()];
   expect(terminalInputs(mainEvents)).toEqual(expect.arrayContaining(['gcc main.c -o main', './main', '7 8']));
   const runs = recordedRuns(mainEvents);
-  // `.o` から作ったプログラムの run は、元のソースの全部 (入口が先頭) を入口のタブに残す
+  // 失敗した gcc は使おうとしたソースを、`.o` から作ったプログラムの run は元のソースの全部を、入口を先頭にして残す
   expect(runs.flatMap(({ sources }) => (sources ? [sources.map(({ path }) => path)] : []))).toEqual([
+    ['main.c', 'add.h'],
     ['main.c', 'add.h', 'add.c'],
   ]);
   // `gcc` は失敗したときだけ残る

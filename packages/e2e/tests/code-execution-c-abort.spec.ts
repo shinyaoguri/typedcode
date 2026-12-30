@@ -161,9 +161,11 @@ for (const lang of ['c', 'cpp'] as const) {
     await expect.poll(() => terminalText(page)).toContain('after-stop-42');
     expect(await terminalText(page)).not.toContain(EXECUTED_MARK);
     const { runs, workers } = await trace(page);
-    expect(runs).toHaveLength(2);
+    // C の Run は gcc と ./main の 2 つに分かれる (#1628)。C++ は 1 つでコンパイルと実行をする
+    expect(runs).toHaveLength(lang === 'c' ? 3 : 2);
     expect(runs[0]).toMatchObject({ workerId: 1, stdout: '', programStarted: false, result: { outcome: 'aborted' } });
-    expect(runs[1]).toMatchObject({
+    if (lang === 'c') expect(runs[1]).toMatchObject({ workerId: 2, stdout: '', programStarted: false });
+    expect(runs.at(-1)).toMatchObject({
       workerId: 2,
       stdout: 'after-stop-42\n',
       programStarted: true,

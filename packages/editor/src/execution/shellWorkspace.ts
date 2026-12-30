@@ -6,6 +6,8 @@
  *   一緒にコンパイルするファイル (#713 / ADR-0066) を出さないのと同じ理由 (提出の単位が 1 問 1 ファイル)
  */
 
+import { checkProgramSources } from '@typedcode/code-runtime/program-sources';
+import { compileAndRunLine, programNameOf } from '@typedcode/code-runtime/run-line';
 import type { ShellFolder, ShellSource } from '@typedcode/code-runtime/shell';
 import { tabFullFilename } from '../ui/tabs/TabUIController.js';
 import type { ClassRunFiles } from './ClassRunFiles.js';
@@ -31,10 +33,10 @@ const SHARED_FOLDER = 'shared';
 export class ShellWorkspace {
   constructor(private readonly deps: ShellWorkspaceDeps) {}
 
-  /** コマンド 1 つが見る作業フォルダ。教材を読めなければ、理由を知らせて null を返す */
-  async open(): Promise<ShellFolder | null> {
+  /** コマンド 1 つが見る作業フォルダ (`tabId` を省くか、そのタブが無くなっていれば、表示中のタブのもの)。教材を読めなければ、理由を知らせて null を返す */
+  async open(tabId?: string): Promise<ShellFolder | null> {
     const { runFiles, classRunFiles } = this.deps;
-    const active = this.deps.getActiveTab();
+    const active = this.deps.getAllTabs().find(({ id }) => id === tabId) ?? this.deps.getActiveTab();
     if (!active) return null;
     // ソースは、教材を読む await より前の中身で固定する
     const folder = { key: this.keyOf(active), activeTabId: active.id, sources: this.tabs(active).map(toSource) };
@@ -76,6 +78,22 @@ export class ShellWorkspace {
       key: this.keyOf(active),
       names: [...this.tabs(active).map(tabFullFilename), ...files.map(({ path }) => path)],
     };
+  }
+
+  /**
+   * 実行ボタンが打つコマンド行 (#1628)。`selected` は一緒にコンパイルするタブ (#713)。コマンド行では同じものを
+   * 動かせないとき (C のソースの名前に使えない・同じ名前のタブに隠れる・作るプログラムと同じ名前のファイルがある・
+   * 引数に制御文字がある) は null
+   */
+  runLine(entry: ProgramSourceTab, selected: readonly ProgramSourceTab[], args: readonly string[]): string | null {
+    const visible = this.tabs(entry);
+    const paths = selected.map(tabFullFilename);
+    const entryPath = tabFullFilename(entry);
+    if (!selected.every((tab) => visible.includes(tab)) || checkProgramSources(entryPath, paths).length > 0)
+      return null;
+    const program = programNameOf(entryPath);
+    if (this.names().names.some((name) => name === program || name.startsWith(`${program}/`))) return null;
+    return compileAndRunLine(entryPath, paths, args);
   }
 
   /** 入力ファイルか、前の実行が書いたファイルを消す。配られた教材と提出する生成物は消せない */
