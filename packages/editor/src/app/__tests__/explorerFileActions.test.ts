@@ -27,6 +27,7 @@ function setup(mode: AppContext['mode'], welcomeScreen: object | null = null) {
   const ctx = {
     mode,
     capabilities: { tabLock: mode === 'exam' },
+    defaultLanguage: 'python',
     tabManager: { createTab, switchTab },
     tabUIController: { getNextUntitledNumber: () => 3 },
     welcomeScreen,
@@ -64,7 +65,7 @@ describe('setupExplorerFileActions (#1513)', () => {
     setup('casual');
     click('new-file-btn');
     await vi.waitFor(() => expect(switchTab).toHaveBeenCalledWith('new'));
-    expect(createTab).toHaveBeenCalledWith('Untitled-3', 'c', '');
+    expect(createTab).toHaveBeenCalledWith('Untitled-3', 'python', '');
     expect(handleWelcomeNewFile).not.toHaveBeenCalled();
   });
 

@@ -77,7 +77,7 @@ describe('fillResetScope in a class workspace (#646)', () => {
 });
 
 describe('confirmReset', () => {
-  let location: { origin: string; pathname: string; href: string };
+  let location: { origin: string; pathname: string; search: string; href: string };
 
   function makeCtx() {
     return { skipBeforeUnload: false, tabManager: { suspendPersistence: vi.fn() } };
@@ -89,6 +89,7 @@ describe('confirmReset', () => {
     location = {
       origin: 'https://typedcode.test',
       pathname: '/assignment',
+      search: '?reset=1',
       href: 'https://typedcode.test/assignment?reset=1',
     };
     vi.stubGlobal('window', { location });
@@ -116,6 +117,15 @@ describe('confirmReset', () => {
     await done;
 
     expect(location.href).toBe('https://typedcode.test/assignment');
+  });
+
+  it('keeps only the language of new files in the url (#1620)', async () => {
+    clearCurrentModeData.mockResolvedValue(undefined);
+    location.search = '?reset=1&language=c++';
+
+    await confirmReset(makeCtx() as never);
+
+    expect(location.href).toBe('https://typedcode.test/assignment?language=c%2B%2B');
   });
 
   it('does not reload, restores the leave confirmation and tells the user when the deletion fails', async () => {

@@ -393,6 +393,7 @@ export interface TranslationKeys {
     authFailed: string;
     authFailedReload: string;
     newTabCreated: string;
+    defaultLanguageUnavailable: string;
     pasteDetected: string;
     internalPasteDetected: string;
     dropDetected: string;

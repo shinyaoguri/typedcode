@@ -21,7 +21,7 @@ export async function createUntitledFile(ctx: AppContext): Promise<void> {
   }
 
   const num = ctx.tabUIController?.getNextUntitledNumber() ?? 1;
-  const newTab = await ctx.tabManager.createTab(`Untitled-${num}`, 'c', '');
+  const newTab = await ctx.tabManager.createTab(`Untitled-${num}`, ctx.defaultLanguage, '');
 
   if (!newTab) {
     showNotification(t('notifications.authFailed'));

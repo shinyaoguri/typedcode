@@ -372,6 +372,8 @@ export const en: TranslationKeys = {
     authFailed: 'Authentication failed. Please try again.',
     authFailedReload: 'Authentication failed. Please reload the page.',
     newTabCreated: 'New tab created',
+    defaultLanguageUnavailable:
+      'The programming language in the link cannot be used. New files will be created in ${language}.',
     pasteDetected: 'External Paste (${length} characters)',
     internalPasteDetected: 'Internal Paste (${length} characters)',
     dropDetected: 'Drop (${length} characters)',

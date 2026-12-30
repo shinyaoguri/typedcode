@@ -8,6 +8,7 @@
 
 import type { AppContext } from '../core/AppContext.js';
 import type { EditorMode } from '../core/mode.js';
+import { defaultLanguageSearch } from '../config/defaultLanguage.js';
 import { t } from '../i18n/index.js';
 import { showStaticDialog, type DialogA11yHandle } from '@typedcode/app-ui/dialog-a11y';
 import { clearCurrentModeData } from '../utils/StorageClearHelper.js';
@@ -39,7 +40,8 @@ export function prepareResetDialog(
 }
 
 /**
- * リセットの確定。現在のモードのデータを消し、**消し終わってから**パラメータ無しの URL でリロードする。
+ * リセットの確定。現在のモードのデータを消し、**消し終わってから**リロードする。
+ * URL のパラメータは、新しいファイルの言語の指定 (#1620) だけを残す。
  *
  * 失敗したとき (他のタブが同じ DB を開いていて削除が blocked など) はリロードせず、通知を出して
  * 離脱確認を元に戻す。保存は止めたままなので、手動のリロードで復旧する。
@@ -58,7 +60,8 @@ export async function confirmReset(ctx: Pick<AppContext, 'skipBeforeUnload' | 't
     return;
   }
 
-  window.location.href = window.location.origin + window.location.pathname;
+  const { origin, pathname, search } = window.location;
+  window.location.href = origin + pathname + defaultLanguageSearch(search);
 }
 
 /**
