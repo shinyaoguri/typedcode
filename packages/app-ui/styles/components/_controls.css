@@ -113,7 +113,7 @@ textarea {
   color: var(--text-primary);
 }
 
-/* その画面でいちばん使う操作。隣の、閉じているパネルの開閉などより目立たせる */
+/* その画面でいちばん使う操作 */
 .icon-btn-primary {
   color: var(--text-primary);
 }
@@ -121,6 +121,16 @@ textarea {
 /* 開いている・入になっている */
 .icon-btn:is(.active, [aria-pressed="true"], [aria-expanded="true"]) {
   color: var(--text-primary);
+}
+
+/* パネルの開閉。閉じているときのアイコン (枠だけ) と開いているときのアイコン (塗りつぶし) を順に置き、どちらかを出す */
+.layout-toggle {
+  color: var(--text-primary);
+}
+
+.layout-toggle[aria-pressed="true"] > .codicon:first-child,
+.layout-toggle:not([aria-pressed="true"]) > .codicon:last-child {
+  display: none;
 }
 
 /* ===== 1 行と複数行の入力欄・選択肢 ===== */

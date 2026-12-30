@@ -1107,8 +1107,8 @@ export class AuthorPage {
     };
     const menuLink = (href: string, icon: string, label: string): string =>
       `<a class="dropdown-item" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer"><i class="${icon}" aria-hidden="true"></i> <span>${escapeHtml(label)}</span><i class="codicon codicon-link-external dropdown-external-icon" aria-hidden="true"></i></a>`;
-    const layoutButton = (id: string, action: CommandId, icon: string, label: string): string =>
-      `<button type="button" class="icon-btn author-layout-toggle" id="${id}" data-action="${action}" aria-pressed="false" ${tip(label, action)} aria-label="${escapeHtml(label)}"><i class="${icon}" aria-hidden="true"></i></button>`;
+    const layoutButton = (id: string, action: CommandId, closed: string, open: string, label: string): string =>
+      `<button type="button" class="icon-btn layout-toggle" id="${id}" data-action="${action}" aria-pressed="false" ${tip(label, action)} aria-label="${escapeHtml(label)}"><i class="${closed}" aria-hidden="true"></i><i class="${open}" aria-hidden="true"></i></button>`;
     return `
       <div class="author-shell" id="author-shell">
         <header class="titlebar">
@@ -1117,8 +1117,8 @@ export class AuthorPage {
           </div>
           <button type="button" class="author-command-center" id="author-quick-open-btn" data-action="quick-open" ${tip(t('author.quickOpen.label'), 'quick-open')}><i class="codicon codicon-search" aria-hidden="true"></i> <span class="visually-hidden">${escapeHtml(t('author.quickOpen.label'))}: </span><span id="author-quick-open-name"></span></button>
           <div class="titlebar-actions">
-            ${layoutButton('author-toggle-sidebar', 'toggle-sidebar', 'codicon codicon-layout-sidebar-left', t('author.layout.sidebar'))}
-            ${layoutButton('author-toggle-panel', 'toggle-panel', 'codicon codicon-layout-panel', t('author.layout.panel'))}
+            ${layoutButton('author-toggle-sidebar', 'toggle-sidebar', 'codicon codicon-layout-sidebar-left-off', 'codicon codicon-layout-sidebar-left', t('author.layout.sidebar'))}
+            ${layoutButton('author-toggle-panel', 'toggle-panel', 'codicon codicon-layout-panel-off', 'codicon codicon-layout-panel', t('author.layout.panel'))}
           </div>
         </header>
 

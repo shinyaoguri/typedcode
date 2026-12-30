@@ -196,6 +196,15 @@
       <main class="workbench">
         <!-- ページの見出し (読み上げ専用。#1554) -->
         <h1 class="visually-hidden">TypedCode</h1>
+        <!-- パネルの開閉 (#1554 / #1613)。画面の右上の角から動かさない。開いているかは JS が aria-pressed で示す -->
+        <div class="layout-controls">
+          <button type="button" class="icon-btn layout-toggle" id="toggle-terminal-btn" aria-pressed="false" data-i18n-title="activityBar.toggleTerminal" title="Toggle Terminal">
+            <i class="codicon codicon-layout-panel-off" aria-hidden="true"></i><i class="codicon codicon-layout-panel" aria-hidden="true"></i>
+          </button>
+          <button type="button" class="icon-btn layout-toggle" id="toggle-log-btn" aria-pressed="false" data-i18n-title="activityBar.toggleLogPanel" title="Toggle Log Panel">
+            <i class="codicon codicon-layout-sidebar-right-off" aria-hidden="true"></i><i class="codicon codicon-layout-sidebar-right" aria-hidden="true"></i>
+          </button>
+        </div>
         <!-- Upper Area: Editor + Log Viewer -->
         <div class="workbench-upper">
           <!-- Problem Panel (Exam Mode, 左) — ?exam=1 のときのみ表示 -->
@@ -239,13 +248,6 @@
                 </button>
                 <button type="button" class="icon-btn icon-btn-primary" id="run-code-btn" data-i18n-title="activityBar.runCode" title="Run Code (Ctrl+Enter)">
                   <i class="codicon codicon-play" aria-hidden="true"></i>
-                </button>
-                <!-- パネルの開閉 (#1554)。開いているあいだ JS が active を付ける -->
-                <button type="button" class="icon-btn" id="toggle-terminal-btn" data-i18n-title="activityBar.toggleTerminal" title="Toggle Terminal">
-                  <i class="codicon codicon-layout-panel" aria-hidden="true"></i>
-                </button>
-                <button type="button" class="icon-btn" id="toggle-log-btn" data-i18n-title="activityBar.toggleLogPanel" title="Toggle Log Panel">
-                  <i class="codicon codicon-layout-sidebar-right" aria-hidden="true"></i>
                 </button>
               </div>
             </div>

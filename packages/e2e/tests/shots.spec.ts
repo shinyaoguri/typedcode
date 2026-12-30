@@ -733,6 +733,10 @@ const SHOTS = [
     caption:
       'エディタ (授業モード): 利用規約の「ハッシュチェーンと証明」と「データ保存」を開いた状態 (SEB の記録とサーバへ送るもの。#1602)',
   },
+  {
+    file: '106-editor-panels-open.png',
+    caption: 'エディタ (自由利用): ターミナルとログを開いた状態。右上の角の開閉のボタンが塗りつぶしになる (#1613)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -1849,6 +1853,19 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await page.mouse.move(x + 160, y, { steps: 5 });
     await shoot(page, '103-editor-explorer-resize.png');
     await page.mouse.up();
+  });
+
+  // 106 (#1613): ターミナルとログを開いた状態。ログの行は時刻が毎回違うので隠す
+  test('パネルを開いたエディタを撮る @shots', async ({ page }) => {
+    const app = new EditorApp(page);
+    await app.openCasualFresh();
+    await app.waitForSynced();
+    await page.locator('#toggle-terminal-btn').click();
+    await page.locator('#toggle-log-btn').click();
+    await expect(page.locator('#log-viewer')).toHaveAttribute('data-open', 'true');
+    await page.addStyleTag({ content: '#log-entries { visibility: hidden !important; }' });
+    await page.mouse.move(400, 300);
+    await shoot(page, '106-editor-panels-open.png');
   });
 
   // 58〜61 (#1311): タブを閉じたファイルの見え方。言語の違うファイルを 2 つ作り、1 つ目から順に閉じる

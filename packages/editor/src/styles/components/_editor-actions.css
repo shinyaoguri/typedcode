@@ -1,4 +1,4 @@
-/* 実行と停止 (#1397)、パネルの開閉 (#1554)。タブの列の右端に置く。列だけがスクロールし、ここは縮まない */
+/* 実行と停止 (#1397)。タブの列の右端に置く。列だけがスクロールし、ここは縮まない */
 .editor-actions {
   display: flex;
   flex-shrink: 0;
@@ -6,10 +6,43 @@
   gap: 2px;
   height: 35px;
   padding: 0 6px;
-  border-left: 1px solid var(--border-color);
 }
 
 /* 停止は実行中だけ出す (codeExecution.ts が hidden を付け外しする。#620) */
 .editor-actions .icon-btn.hidden {
   display: none;
+}
+
+/* パネルの開閉 (#1613)。画面の右上の角に固定する。ログを閉じているときはタブの列の、開いているときはログの見出しの
+   右端に重なるので、重なる側がこの幅を空ける */
+.workbench {
+  --layout-controls-width: 64px;
+}
+
+.layout-controls {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 11; /* ログの幅を変える帯 (10) より上、ファイルが無いときの画面 (100) より下 */
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  box-sizing: border-box;
+  width: var(--layout-controls-width);
+  height: 35px;
+  padding-right: 6px;
+}
+
+.layout-controls::before {
+  content: "";
+  width: 1px;
+  height: 16px;
+  margin-right: 4px;
+  background: var(--border-color);
+}
+
+.editor-container:not(.with-log) .editor-tabs-container,
+#log-viewer .pane-header {
+  padding-right: var(--layout-controls-width);
 }
