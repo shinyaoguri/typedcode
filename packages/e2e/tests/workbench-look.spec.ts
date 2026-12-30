@@ -329,7 +329,7 @@ async function expectSharedControls(page: Page, theme: keyof typeof THEMES): Pro
           name: `${el.tagName.toLowerCase()}#${el.id}.${el.className}`,
           kind: kindOf(el.classList) ?? null,
           text: el.matches('.icon-btn-text, textarea'),
-          on: el.matches('.active, .icon-btn-primary, [aria-pressed="true"], [aria-expanded="true"]'),
+          on: el.matches('.active, .icon-btn-primary, .layout-toggle, [aria-pressed="true"], [aria-expanded="true"]'),
           disabled: el.matches(':disabled, [aria-disabled="true"]'),
           width,
           height,
@@ -860,29 +860,81 @@ test('editor: the clock keeps running and stays readable on a narrow screen (#15
   }
 });
 
-test('editor: the buttons at the right end of the tabs open and close the terminal and the log (#1554)', async ({
+/** 開閉のボタンが今出しているアイコンの名前 (状態を示す `-off` の有無まで) と、支援技術に伝わる状態 */
+async function toggleState(button: Locator): Promise<string> {
+  const icons = await button.locator('i:visible').evaluateAll((all) => all.map((icon) => icon.className));
+  return `${icons.map((name) => name.replace(/^codicon codicon-/, '')).join(' ')} ${await button.getAttribute('aria-pressed')}`;
+}
+
+for (const width of [1280, 480]) {
+  test(`editor: the toggles of the panels stay in the top right corner and cover nothing, at ${width}px (#1554 / #1613)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const app = new EditorApp(page);
+    await app.openCasualFresh();
+    for (let i = 0; i < 9; i++) await app.addTab();
+    await settle(page);
+    const TERMINAL = '#toggle-terminal-btn';
+    const LOG = '#toggle-log-btn';
+    const boxOf = async (selector: string) => (await page.locator(selector).boundingBox())!;
+    const corner = { terminal: await boxOf(TERMINAL), log: await boxOf(LOG) };
+    expect(corner.log.x + corner.log.width).toBeGreaterThan(width - 12);
+    const run = await boxOf('#run-code-btn');
+    expect(run.x + run.width).toBeLessThan(corner.terminal.x);
+
+    // 同じ場所を 2 回押すと、開いて閉じる
+    for (const [box, panel] of [
+      [corner.terminal, '#terminal-panel'],
+      [corner.log, '#log-viewer'],
+    ] as const) {
+      const press = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(page.locator(panel)).not.toHaveClass(/\bvisible\b/);
+      await press();
+      await expect(page.locator(panel)).toHaveClass(/\bvisible\b/);
+      await settle(page);
+      expect({ terminal: await boxOf(TERMINAL), log: await boxOf(LOG) }).toEqual(corner);
+      await press();
+      await expect(page.locator(panel)).not.toHaveClass(/\bvisible\b/);
+      await settle(page);
+    }
+
+    // ログの見出しの閉じる印とも重ならない
+    await page.locator(LOG).click();
+    await settle(page);
+    const close = await boxOf('#close-log-btn');
+    expect(close.x + close.width).toBeLessThan(corner.terminal.x);
+    await page.locator('#close-log-btn').click();
+    await expect(page.locator('#log-viewer')).not.toHaveClass(/\bvisible\b/);
+    expect(await toggleState(page.locator(LOG))).toBe('layout-sidebar-right-off false');
+  });
+}
+
+test('editor and /author: the icon of a panel toggle is an outline while the panel is closed and filled while it is open (#1613)', async ({
   page,
 }) => {
+  const check = async (id: string, icon: string, open: boolean) => {
+    const button = page.locator(id);
+    const state = (open: boolean) => `${icon}${open ? '' : '-off'} ${open}`;
+    await expect.poll(() => toggleState(button)).toBe(state(open));
+    await button.click();
+    await expect.poll(() => toggleState(button)).toBe(state(!open));
+    await button.click();
+    await expect.poll(() => toggleState(button)).toBe(state(open));
+  };
   await new EditorApp(page).openCasualFresh();
-  for (const { button, panel } of [
-    { button: '#toggle-terminal-btn', panel: '#terminal-panel' },
-    { button: '#toggle-log-btn', panel: '#log-viewer' },
-  ]) {
-    const toggle = page.locator(`.editor-tabs-container ${button}`);
-    await expect(page.locator(panel)).not.toHaveClass(/\bvisible\b/);
-    await toggle.click();
-    await expect(page.locator(panel)).toHaveClass(/\bvisible\b/);
-    await expect(toggle).toHaveClass(/\bactive\b/);
-    await toggle.click();
-    await expect(page.locator(panel)).not.toHaveClass(/\bvisible\b/);
-  }
+  await check('#toggle-terminal-btn', 'layout-panel', false);
+  await check('#toggle-log-btn', 'layout-sidebar-right', false);
+  await openAuthorFolder(page, 'layout-toggles', TWO_PROBLEMS);
+  await check('#author-toggle-sidebar', 'layout-sidebar-left', true);
+  await check('#author-toggle-panel', 'layout-panel', false);
 });
 
 for (const theme of ['dark', 'light'] as const) {
   test.describe(`the run button in the ${theme} theme`, () => {
     test.use({ colorScheme: theme });
 
-    test(`editor (${theme}): run and stop stand out from the toggles of the closed panels (#1610)`, async ({
+    test(`editor (${theme}): run and stop have the text color, not the paler one of the other icons (#1610)`, async ({
       page,
     }) => {
       const app = new EditorApp(page);
@@ -892,10 +944,8 @@ for (const theme of ['dark', 'light'] as const) {
       await app.injectCodeBlock('for (;;) {}');
       await page.mouse.move(0, 0);
       await settle(page);
-      const { color: plain, on: strong } = CONTROLS[theme].icon;
+      const strong = CONTROLS[theme].icon.on;
       expect(await color(page.locator('#run-code-btn'), 'color')).toBe(strong);
-      expect(await color(page.locator('#toggle-terminal-btn'), 'color')).toBe(plain);
-      expect(await color(page.locator('#toggle-log-btn'), 'color')).toBe(plain);
 
       const run = await startRun(page);
       await page.mouse.move(0, 0);
@@ -922,7 +972,14 @@ test('editor: every icon on the screen is a codicon, 16px in the workbench and 2
         return `${icon.className.replace(/^codicon codicon-(\S+).*$/, '$1')}: ${fontFamily} ${fontSize}`;
       })
     );
-  for (const scope of ['.editor-tabs-container', '#explorer', '#terminal-panel', '#log-viewer', '.statusbar']) {
+  for (const scope of [
+    '.editor-tabs-container',
+    '.layout-controls',
+    '#explorer',
+    '#terminal-panel',
+    '#log-viewer',
+    '.statusbar',
+  ]) {
     const icons = await drawn(scope);
     expect.soft(icons.length, scope).toBeGreaterThan(0);
     expect

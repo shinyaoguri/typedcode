@@ -64,12 +64,7 @@ export class LogViewerPanel {
    * トグルボタンの状態を更新
    */
   private updateToggleButtonState(): void {
-    const logViewer = this.getLogViewer();
-    if (logViewer?.isVisible) {
-      this.toggleBtn?.classList.add('active');
-    } else {
-      this.toggleBtn?.classList.remove('active');
-    }
+    this.toggleBtn?.setAttribute('aria-pressed', String(this.getLogViewer()?.isVisible ?? false));
   }
 
   /**

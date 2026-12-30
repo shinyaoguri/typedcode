@@ -14,7 +14,7 @@
 | パネル | エディタの下・右 | `--panel-bg` |
 | ステータスバー | 下端、22px。上に 1px の境界線 | `--statusbar-bg` |
 
-タイトルバーを置くのは、ファイルを探す入力欄がある作問画面だけ。エディタと検証 Web では、入れるものがロゴや時計だけになるので置かない (#1554)。パネルの開閉のボタンは、タイトルバーがあればその右端、無ければタブの列の右端に置く。beta の印は、タイトルバーが無ければ画面の最上部の帯にする。
+タイトルバーを置くのは、ファイルを探す入力欄がある作問画面だけ。エディタと検証 Web では、入れるものがロゴや時計だけになるので置かない (#1554)。パネルの開閉のボタンは画面の右上の角に置き、パネルを開閉しても動かさない (#1613)。タイトルバーがあればその右端、無ければ一番上の行に重ね、下になる行がその幅を空ける。beta の印は、タイトルバーが無ければ画面の最上部の帯にする。
 
 どのアプリかは、ステータスバーの左端の項目 (`.status-remote`) が示す。VS Code がリモートの接続先を出す所で、文言は「TypedCode」(エディタ)・「TypedCode 作問」・「TypedCode 検証」。地は青で、エディタの試験だけ「TypedCode 試験」とし、赤いバーの地と文字を入れ替えた色にする。押せる部品ではない。
 
@@ -67,6 +67,7 @@ CSS は [`styles/components/_controls.css`](../styles/components/_controls.css)�
 | `.btn-block` | 上のどれかに重ねる。置いた所の幅いっぱいにする |
 | `.icon-btn` | アイコンだけのボタン (サイドバーの見出し・タブの列の端・ダイアログの閉じる印)。`title` と `aria-label` を付ける。開いている・入のものは `aria-expanded` / `aria-pressed` / `.active` |
 | `.icon-btn .icon-btn-primary` | その画面でいちばん使う操作のアイコン (エディタの実行と停止)。文字の色を、開いている・入のものと同じ `--text-primary` にする |
+| `.icon-btn .layout-toggle` | パネルの開閉。`<i>` を 2 つ、閉じているとき (枠だけの `layout-…-off`)・開いているとき (塗りつぶし) の順に入れ、状態は `aria-pressed` で示す |
 | `.icon-btn .icon-btn-text` | 短い文字を添えるアイコンのボタン |
 | `.text-input` | 1 行と複数行の入力欄・選択肢。コードを書く欄だけ `.text-input-mono` を重ねる |
 
@@ -223,7 +224,8 @@ CSS の変数を読めない所は、同じ値を自分で持つ: Monaco (`src/m
 | エクスプローラー / 確認・テスト結果 / 書き出し・配布物 | `files` / `beaker` / `package` |
 | アプリの設定 / 試験の設定を開く | `settings-gear` / `settings` |
 | エディタのアプリの印 / 試験中の印 / 作問のアプリの印 / 検証のアプリの印・証明のファイル | `code` / `lock` / `edit` / `shield` |
-| 下のパネルの開閉 / 右のパネルの開閉 | `layout-panel` / `layout-sidebar-right` |
+| 下・左・右のパネルの開閉 (開いている) | `layout-panel` / `layout-sidebar-left` / `layout-sidebar-right` |
+| 同じく、閉じている | `layout-panel-off` / `layout-sidebar-left-off` / `layout-sidebar-right-off` |
 | 証明のダウンロード / 問題を読み込む / コードの救出 / データのリセット | `download` / `go-to-file` / `save-as` / `discard` |
 | 保存 / すべて保存 / 分割 / ターミナル | `save` / `save-all` / `split-horizontal` / `terminal` |
 | 実行・再生 / 一時停止 / 停止 | `play` / `debug-pause` / `debug-stop` |

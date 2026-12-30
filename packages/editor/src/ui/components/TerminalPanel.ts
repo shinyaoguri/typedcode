@@ -166,11 +166,7 @@ export class TerminalPanel {
    * ボタン状態を更新
    */
   private updateButtonState(): void {
-    if (this.isVisible) {
-      this.toggleButton?.classList.add('active');
-    } else {
-      this.toggleButton?.classList.remove('active');
-    }
+    this.toggleButton?.setAttribute('aria-pressed', String(this.isVisible));
   }
 
   /**
