@@ -67,6 +67,8 @@ export interface TranslationKeys {
 
   // Settings menu
   settings: {
+    /** 使い方のページ (`/help/`) へのリンク */
+    help: string;
     verifyProof: string;
     github: string;
     toggleTheme: string;
@@ -887,19 +889,14 @@ export interface TranslationKeys {
     /** アクティブなタブの言語では使われないことの案内 */
     unsupported: string;
     inputsHeading: string;
-    /** 読み方・元のファイルは変わらないこと・上限 ({maxInputs} / {maxFile} / {maxTotal}) */
-    inputsDescription: string;
     add: string;
     /** 一覧から外すボタンの名前 ({name}) */
     remove: string;
     /** 追加を断ったときの見出し (下に理由の一覧) */
     notAdded: string;
-    outputsHeading: string;
-    /** 次の実行からも読めること・上限 ({maxOutputs} / {maxFile} / {maxTotal}) */
-    outputsDescription: string;
     /** どのタブの実行か ({name}) */
     outputsOwner: string;
-    /** 使い方と上限の開閉の見出し */
+    /** 使い方のページへのリンク (案内か理由が出ている間だけ) */
     help: string;
     /** ダウンロードのボタンの名前 ({name}) */
     download: string;
@@ -919,10 +916,6 @@ export interface TranslationKeys {
     /** 授業・課題の作業スペースで、入力の代わりに出す配られた教材 (ADR-0715。読み取り専用) */
     materials: {
       inputsHeading: string;
-      /** 読み方・実行のたびに配布時の中身を渡すこと */
-      inputsDescription: string;
-      /** 取り出せること・次の実行で消えること・上限 ({maxOutputs} / {maxFile} / {maxTotal}) */
-      outputsDescription: string;
       /** 教材の行の title ({name}) */
       readOnly: string;
       /** 教材を読めなかったときの見出し (下に理由の一覧) */
