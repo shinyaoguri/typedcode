@@ -739,9 +739,22 @@ const SHOTS = [
     caption: 'エディタ (自由利用): ターミナルとログを開いた状態。右上の角の開閉のボタンが塗りつぶしになる (#1613)',
   },
   {
+    file: '107-explorer-help-link.png',
+    caption:
+      'エディタ (自由利用): 入力ファイルを足したエクスプローラーと、開いた設定メニュー。base は「使い方と上限」の開閉、head は使い方のページへのリンクと、メニューの「使い方」 (#1621)',
+  },
+  {
+    file: '108-help-page.png',
+    caption: '使い方のページ (`/help/`)。base にはこのページが無い (#1621)',
+  },
+  {
+    file: '108-help-page-en.png',
+    caption: '使い方のページ: 108 と同じページを英語で (#1621)',
+  },
+  {
     file: '109-exam-in-seb.png',
     caption:
-      'エディタ: Safe Exam Browser を指定した試験を、その中で開いた画面。上端の線と下のバーが、base は試験の赤、head は紫になる (#1625)',
+      'エディタ: Safe Exam Browser を指定した試験を、その中で開いた画面。base は試験の赤、head は下のバーが青、上端の線と左下の名前がオレンジになる (#1625)',
   },
 ] as const;
 
@@ -1892,6 +1905,32 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await page.mouse.move(400, 300);
     await shoot(page, '106-editor-panels-open.png');
   });
+
+  // 107 (#1621): 入力ファイルのあるエクスプローラーと設定メニュー
+  test('使い方のページへの入口を撮る @shots', async ({ page }) => {
+    const app = new EditorApp(page);
+    await app.openCasualFresh();
+    await setRunFiles(page, [textFile('input.txt', '10\n20\n30\n')]);
+    await openRunFiles(page);
+    await page.locator('#settings-btn').click();
+    await page.locator('#settings-dropdown').waitFor({ state: 'visible' });
+    await shoot(page, '107-explorer-help-link.png');
+  });
+
+  // 108 (#1621): 使い方のページ。base には無いので、その回は撮らない
+  for (const { locale, file } of [
+    { locale: 'ja-JP', file: '108-help-page.png' },
+    { locale: 'en-US', file: '108-help-page-en.png' },
+  ] as const) {
+    test.describe(() => {
+      test.use({ locale });
+      test(`使い方のページを撮る (${locale}) @shots`, async ({ page }) => {
+        await page.goto('/help/');
+        if ((await page.locator('#help-main h1').count()) === 0) return;
+        await shoot(page, file);
+      });
+    });
+  }
 
   // 109 (#1625): SEB の中で開いた、SEB を指定した試験
   test.describe(() => {

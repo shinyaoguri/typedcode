@@ -116,6 +116,21 @@ describe('ExplorerPanel with the files of a casual run (#705)', () => {
     expect(region('not-carried').hidden).toBe(true);
   });
 
+  it('links to the help page only while a note or a reason is shown (#1621)', async () => {
+    const { files } = await setup();
+    const help = region('help');
+    expect(help.hidden).toBe(true);
+    expect(help.querySelector('a')?.getAttribute('href')).toBe('/help/#files');
+
+    await pick(new File([''], 'main.c'));
+    expect([reasons('error'), help.hidden]).toEqual([['reserved-name'], false]);
+
+    await pick(new File(['1'], 'a.txt'));
+    expect([region('error').hidden, region('storage').hidden, help.hidden]).toEqual([true, false, false]);
+    files.remove('a.txt');
+    expect(help.hidden).toBe(true);
+  });
+
   it('adds the picked files and removes the one whose button is pressed', async () => {
     const { files } = await setup();
     const opened = vi.spyOn(region('picker'), 'click').mockImplementation(() => {});

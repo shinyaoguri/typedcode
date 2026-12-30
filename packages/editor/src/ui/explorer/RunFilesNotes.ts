@@ -1,23 +1,18 @@
 /**
  * エクスプローラーの一覧の下に出す、実行で使うファイル (#705 / ADR-0715) の案内 (#1395)
  *
- * いまのタブの言語では使われないこと、断った・読めなかった・取り出せなかった理由、どこに置かれていつ消えるか、使い方と上限。
+ * いまのタブの言語では使われないこと、断った・読めなかった・取り出せなかった理由、どこに置かれていつ消えるか。読み方と上限の
+ * 説明は使い方のページ (`src/help/`) に置き、案内か理由が出ている間だけ、そこへのリンクを添える。
  * 名前は利用者かプログラムが決めた文字列なので、`textContent` だけで入れる。
  *
  * 状態契約 (packages/editor/docs/state-contract.md): 理由は `[data-role="error"]` / `[data-role="output-issues"]` の
  * `li[data-reason]` (対象があれば `data-path`)。案内は `[data-role="unsupported"]` / `storage` / `help`。
  */
 
-import {
-  MAX_EXECUTION_FILE_BYTES,
-  MAX_EXECUTION_TOTAL_BYTES,
-  MAX_INPUT_FILES,
-  MAX_OUTPUT_DEPTH,
-  MAX_OUTPUT_ENTRIES,
-  MAX_OUTPUT_FILES,
-} from '@typedcode/code-runtime/files';
+import { helpHref } from '../../help/helpLink.js';
 import { t } from '../../i18n/index.js';
-import { formatBytes, visibleFileName } from './fileDisplay.js';
+import { visibleFileName } from './fileDisplay.js';
+import { RUN_FILE_LIMITS } from './runFileLimits.js';
 
 export interface FileIssue {
   code: string;
@@ -34,17 +29,7 @@ export interface RunFilesNotesState {
   notCarried: readonly FileIssue[];
 }
 
-/** 文言に入れる上限の値 */
-const LIMITS = {
-  maxInputs: MAX_INPUT_FILES,
-  maxOutputs: MAX_OUTPUT_FILES,
-  maxFile: formatBytes(MAX_EXECUTION_FILE_BYTES),
-  maxTotal: formatBytes(MAX_EXECUTION_TOTAL_BYTES),
-  maxDepth: MAX_OUTPUT_DEPTH,
-  maxEntries: MAX_OUTPUT_ENTRIES,
-};
-
-const text = (key: string): string => t(`runFiles.${key}`, LIMITS);
+const text = (key: string): string => t(`runFiles.${key}`, RUN_FILE_LIMITS);
 
 export class RunFilesNotes {
   readonly element = document.createElement('div');
@@ -53,6 +38,7 @@ export class RunFilesNotes {
   private readonly outputIssues = issueRegion('output-issues', text('notCollected'));
   private readonly notCarried = issueRegion('not-carried', text('notCarried'));
   private readonly storage: HTMLElement;
+  private readonly help = helpLink();
 
   constructor(private readonly inputKind: 'editable' | 'materials') {
     const own = inputKind === 'editable' ? '' : 'materials.';
@@ -63,18 +49,7 @@ export class RunFilesNotes {
     this.storage = paragraph(text(`${own}storage`));
     this.storage.dataset.role = 'storage';
 
-    const help = document.createElement('details');
-    help.dataset.role = 'help';
-    const summary = document.createElement('summary');
-    summary.textContent = text('help');
-    help.append(
-      summary,
-      heading(text(`${own}inputsHeading`)),
-      paragraph(text(`${own}inputsDescription`)),
-      heading(text('outputsHeading')),
-      paragraph(text(`${own}outputsDescription`))
-    );
-    this.element.append(this.unsupported, this.error, this.outputIssues, this.notCarried, this.storage, help);
+    this.element.append(this.unsupported, this.error, this.outputIssues, this.notCarried, this.storage, this.help);
     this.render({ unsupported: false, hasFiles: false, outputIssues: [], notCarried: [] });
   }
 
@@ -83,11 +58,18 @@ export class RunFilesNotes {
     this.storage.hidden = !hasFiles;
     showIssues(this.outputIssues, outputIssues, 'outputIssues');
     showIssues(this.notCarried, notCarried, 'inputIssues');
+    this.updateHelp();
   }
 
   /** 追加を断った理由か、教材を読めなかった理由を出す (空なら消す) */
   showError(issues: readonly FileIssue[]): void {
     showIssues(this.error, issues, this.inputKind === 'editable' ? 'inputIssues' : 'materials.issues');
+    this.updateHelp();
+  }
+
+  private updateHelp(): void {
+    const notes = [this.unsupported, this.error, this.outputIssues, this.notCarried, this.storage];
+    this.help.hidden = notes.every(({ hidden }) => hidden);
   }
 }
 
@@ -97,9 +79,17 @@ function paragraph(content: string): HTMLParagraphElement {
   return element;
 }
 
-function heading(content: string): HTMLHeadingElement {
-  const element = document.createElement('h3');
-  element.textContent = content;
+/** 使い方のページの、実行で使うファイルの節へのリンク。別のページへ移るので、SEB の中では出さない (`data-page-exit`) */
+function helpLink(): HTMLElement {
+  const link = document.createElement('a');
+  link.href = helpHref('files');
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = text('help');
+  const element = document.createElement('p');
+  element.dataset.role = 'help';
+  element.dataset.pageExit = '';
+  element.append(link);
   return element;
 }
 

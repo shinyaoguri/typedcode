@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="dark">
+<head>
+  <!-- 利用者向けの使い方のページ (`/help/`)。エディタ本体は読まない。文は src/help/content/ にあり、src/help/main.ts が入れる -->
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#181818">
+  <title>TypedCode</title>
+  <link rel="stylesheet" href="../src/styles/help.css">
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
+</head>
+<body>
+  <div class="help-page">
+    <nav class="help-nav" id="help-nav"></nav>
+    <main class="help-main markdown-rendered" id="help-main"></main>
+  </div>
+  <script type="module" src="../src/help/main.ts"></script>
+</body>
+</html>

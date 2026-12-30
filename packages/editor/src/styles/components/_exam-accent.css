@@ -21,3 +21,8 @@
 .statusbar .mode-badge {
   font-weight: 700;
 }
+
+/* 設定メニューの「使い方」。開くと試験のページを離れたことが記録に残るので、試験では出さない */
+:root[data-mode="exam"] #help-link {
+  display: none;
+}

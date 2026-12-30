@@ -1,0 +1,64 @@
+/* 使い方のページ (help/index.html)。エディタの main.css とは別に読む */
+
+@import "@typedcode/app-ui/styles/variables/_colors.css";
+@import "./base/_reset.css";
+@import "@typedcode/app-ui/styles/components/_scrollbar.css";
+@import "@typedcode/app-ui/styles/components/_markdown.css";
+
+/* エディタと違い、枠を固定せずページごとスクロールする */
+body {
+  overflow: auto;
+}
+
+.help-page {
+  display: flex;
+  gap: 48px;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+}
+
+.help-nav {
+  position: sticky;
+  top: 32px;
+  flex: 0 0 220px;
+  align-self: flex-start;
+  line-height: 1.5;
+}
+
+.help-nav ul {
+  list-style: none;
+}
+
+.help-nav a {
+  display: block;
+  padding: 4px 8px;
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.help-nav a:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.help-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.help-main section {
+  margin-top: 40px;
+  scroll-margin-top: 24px;
+}
+
+@media (max-width: 768px) {
+  .help-page {
+    display: block;
+  }
+
+  .help-nav {
+    position: static;
+    margin-bottom: 24px;
+  }
+}
