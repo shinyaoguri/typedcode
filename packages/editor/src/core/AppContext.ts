@@ -17,6 +17,7 @@ import type { EventRecorder } from './EventRecorder.js';
 import type { InputConditions } from './inputConditions.js';
 import type { ExamConsultation } from '../app/examConsultation.js';
 import type { EditorMode, ModeCapabilities } from './mode.js';
+import type { LanguageId } from '../config/SupportedLanguages.js';
 import type { ClassWorkspace, ExamWorkspace } from './workspace.js';
 import type { SessionContentRegistry } from './SessionContentRegistry.js';
 
@@ -146,6 +147,8 @@ export interface AppContext {
    * 実効の能力 (単一の真実源)。mode の能力に、作業スペースの方針 (#645 / #646) を重ねたもの。起動時に決まり、変わらない。
    */
   capabilities: ModeCapabilities;
+  /** 新しいファイルの言語 (#1620)。URL のクエリから起動時に決まり、変わらない */
+  defaultLanguage: LanguageId;
   /** 試験モードか (= mode === 'exam')。既存の試験専用分岐が使う派生フラグ。 */
   examMode: boolean;
 

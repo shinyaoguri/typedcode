@@ -51,7 +51,7 @@ export async function handleWelcomeNewFile(ctx: AppContext): Promise<void> {
   hideWelcomeScreen(ctx);
 
   const num = ctx.tabUIController?.getNextUntitledNumber() ?? 1;
-  const newTab = await ctx.tabManager?.createTab(`Untitled-${num}`, 'c', '');
+  const newTab = await ctx.tabManager?.createTab(`Untitled-${num}`, ctx.defaultLanguage, '');
 
   if (!newTab) {
     // 認証失敗時はウェルカム画面に戻る

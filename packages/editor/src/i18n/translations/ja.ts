@@ -369,6 +369,8 @@ export const ja: TranslationKeys = {
     authFailed: '認証に失敗しました。もう一度お試しください。',
     authFailedReload: '認証に失敗しました。ページをリロードしてください。',
     newTabCreated: '新しいタブを作成しました',
+    defaultLanguageUnavailable:
+      'リンクで指定されたプログラミング言語は使えません。新しいファイルは ${language} で作ります。',
     pasteDetected: '外部ペースト（${length}文字）',
     internalPasteDetected: '内部ペースト（${length}文字）',
     dropDetected: 'ドロップ（${length}文字）',

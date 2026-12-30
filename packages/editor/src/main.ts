@@ -110,7 +110,8 @@ import { ProofExporter } from './export/ProofExporter.js';
 import { createRescueExporter, downloadBlobAsFile, type RescueExporter } from './export/RescueExporter.js';
 import { RuntimeManager } from './execution/RuntimeManager.js';
 import { stopSketch } from './execution/stopSketch.js';
-import { monacoLanguageOf } from './config/SupportedLanguages.js';
+import { getLanguageDefinition, monacoLanguageOf } from './config/SupportedLanguages.js';
+import { resolveDefaultLanguage } from './config/defaultLanguage.js';
 import { TabUIController } from './ui/tabs/TabUIController.js';
 import { ProblemPanel } from './ui/components/ProblemPanel.js';
 import { ExamStartGate, type ExamFileError, type ExamGatePlace } from './ui/components/ExamStartGate.js';
@@ -323,6 +324,18 @@ if (import.meta.env.DEV) {
   window.__tcTestEditor = editor;
 }
 
+// 作業スペースは URL の方針 (#646)、`/class` `/assignment` は #646 より前に読み込んだ問題の方針 (#645) を重ねる。
+// 試験は方針を持たない。SEB モードの能力 (#1054) をその上に重ねる
+const capabilities = capabilitiesWithSeb(
+  capabilitiesWithPolicy(
+    mode,
+    editorLocation.classWorkspace?.policy ?? (acceptsClassPolicy(mode) ? ClassPolicyStore.get() : null)
+  ),
+  sebMode,
+  insideSeb
+);
+const defaultLanguage = resolveDefaultLanguage(window.location.search, editorLocation, capabilities);
+
 // アプリケーションコンテキストの初期化
 const ctx: AppContext = {
   // Monaco Editor
@@ -395,16 +408,8 @@ const ctx: AppContext = {
   inputConditions: null,
   examConsultation: null,
   typingAssist: FULL_TYPING_ASSIST,
-  // 作業スペースは URL の方針 (#646)、`/class` `/assignment` は #646 より前に読み込んだ問題の方針 (#645) を重ねる。
-  // 試験は方針を持たない。SEB モードの能力 (#1054) をその上に重ねる
-  capabilities: capabilitiesWithSeb(
-    capabilitiesWithPolicy(
-      mode,
-      editorLocation.classWorkspace?.policy ?? (acceptsClassPolicy(mode) ? ClassPolicyStore.get() : null)
-    ),
-    sebMode,
-    insideSeb
-  ),
+  capabilities,
+  defaultLanguage: defaultLanguage.language,
 
   // Welcome Screen
   welcomeScreen: null as WelcomeScreen | null,
@@ -1759,7 +1764,7 @@ async function openInitialTabs(): Promise<InitialTabs | null> {
     }
   } else if (ctx.mode === 'casual' && !ctx.tabManager?.hasAnyTabs()) {
     // 通常モード (ADR-0015): ウェルカム画面を出さず、既定タブを 1 つ開いて即編集できるようにする。
-    await ctx.tabManager?.createTab('Untitled-1', 'c', '');
+    await ctx.tabManager?.createTab('Untitled-1', ctx.defaultLanguage, '');
   }
 
   return { pendingClassPackage, resumedAnotherExamPackage };
@@ -1930,6 +1935,11 @@ function announceReady({ resumedAnotherExamPackage }: InitialTabs): void {
   // 同じ試験の別の版を選んで前の記録を再開した (#889)。記録は元の問題のまま続くので、選んだ内容とは違うと知らせる
   if (resumedAnotherExamPackage) {
     showNotification(t('notifications.examPackageChanged'), 'exam-package-changed');
+  }
+
+  if (defaultLanguage.rejected) {
+    const language = getLanguageDefinition(ctx.defaultLanguage)?.displayName ?? ctx.defaultLanguage;
+    showNotification(t('notifications.defaultLanguageUnavailable', { language }), 'default-language-unavailable');
   }
 
   // 練習で規約に未同意なら、規約の通知を出す (#644)。EventRecorder (Phase 4.9) の後なので、閉じたときに記録できる
