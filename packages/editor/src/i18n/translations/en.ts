@@ -187,7 +187,7 @@ export const en: TranslationKeys = {
     hashChainFingerprint:
       'Browser fingerprint: Proof files include the following browser environment information — user agent, language settings (list of preferred languages), platform, number of CPU cores, device memory, screen (resolution, color depth, pixel ratio), timezone (UTC offset), GPU vendor and renderer names, whether cookies are enabled, Do Not Track setting, and number of touch points. Canvas rendering output and the list of installed fonts are not collected',
     hashChainSeb:
-      'Safe Exam Browser (SEB) record: If you open an exam that requires SEB inside SEB, the proof includes a record, signed by the server with the time, of the page URL and hashes calculated from that URL and the SEB settings. If you open it outside SEB, the proof includes the fact that it was opened outside',
+      'Safe Exam Browser (SEB) record: If you open an exam, class or assignment that requires SEB inside SEB, the proof includes a record, signed by the server with the time, of the page URL and hashes calculated from that URL and the SEB settings. If you open it outside SEB, the proof includes the fact that it was opened outside',
     hashChainNote:
       'This mechanism allows third parties to verify that the recorded sequence of edits has not been altered afterwards.',
 
@@ -204,7 +204,7 @@ export const en: TranslationKeys = {
     // Data Storage
     dataStorageTitle: 'Data Storage',
     dataStorageDesc:
-      "<strong>Your code, keystrokes and personal information are never sent, and all data is stored only in your browser's local storage (IndexedDB). The only things sent to the server are the Turnstile token for human verification; for timestamping, the session ID, a hash of the device fingerprint, and hash-chain values with their timestamps; and, for the Safe Exam Browser (SEB) record in exams that require SEB, the page URL and hashes calculated from that URL and the SEB settings.</strong>",
+      "<strong>Your code, keystrokes and personal information are never sent, and all data is stored only in your browser's local storage (IndexedDB). The only things sent to the server are the Turnstile token for human verification; for timestamping, the session ID, a hash of the device fingerprint, and hash-chain values with their timestamps; and, for the Safe Exam Browser (SEB) record in exams, classes and assignments that require SEB, the page URL and hashes calculated from that URL and the SEB settings.</strong>",
     dataStorageDetailHeading: 'Data stored:',
     dataStorageCode: 'Editor content: Source files of code you create',
     dataStorageEvents: 'Operation logs: All keystroke, cursor movement, and external input event data',
@@ -269,7 +269,7 @@ export const en: TranslationKeys = {
     details: 'Details',
     brief: {
       saveFailed: 'Your answer is not being saved. Keep this page open and save your code to a file.',
-      sebOutside: 'This exam is open outside Safe Exam Browser. You can keep working.',
+      sebOutside: 'This is open outside Safe Exam Browser. You can keep working.',
       externalTextInserted: 'Text from outside was added to your answer. Undo (Ctrl / Cmd + Z) removes it.',
       externalTextRefused: 'Pasting or dropping text from outside is turned off. Tell the proctor if you need help.',
       inputConditionsUnknown:
@@ -578,7 +578,7 @@ Keys: Up for the previous command, Tab to complete a name, Ctrl+C to stop, Ctrl+
     screenShareResumed: 'Screen sharing resumed',
     screenShareOptOut: 'Screen sharing opt-out selected',
     screenshotFailed: 'A screenshot could not be taken',
-    sebAbsent: 'The exam was opened outside Safe Exam Browser',
+    sebAbsent: 'Opened outside Safe Exam Browser',
     sebAttestation: 'The server signed the setting value read from Safe Exam Browser',
     sessionResumed: 'Session resumed (after reload)',
   },
@@ -752,7 +752,7 @@ Keys: Up for the previous command, Tab to complete a name, Ctrl+C to stop, Ctrl+
       'The problem statement could not be loaded. You can keep editing and submitting your answer. Ask the proctor for the problem statement.',
     fullscreenWarning: 'You are outside fullscreen. Recording continues, but this state is logged in your exam record.',
     sebOutsideWarning:
-      'This exam is meant to be taken in Safe Exam Browser, but it is open outside Safe Exam Browser. You can take the exam and recording continues, but your exam record will show that it was opened outside Safe Exam Browser.',
+      'These problems are meant to be opened in Safe Exam Browser, but they are open outside it. You can keep working and recording continues, but your record will show that they were opened outside Safe Exam Browser.',
     inputConditions: {
       sebRequired: 'This exam is taken in Safe Exam Browser.',
       externalTextDenied:

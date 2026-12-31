@@ -72,9 +72,11 @@ describe('building an exam that names a .seb file', () => {
     expect(result.ok && result.sebConfigKey).toBe(expected);
   });
 
-  it('does not look at the file named by a class', async () => {
-    const result = await build(files('../無い.seb', {}, 'class'));
-    expect(result.ok && result.sebConfigKey).toBeNull();
+  it('reads the file named by a class the same way (#1051)', async () => {
+    const result = await build(files(REFERENCE, {}, 'class'));
+    expect(result.ok && result.sebConfigKey).toBe(FIXTURE_KEY);
+    const missing = files('../無い.seb', {}, 'class');
+    expect(await issuesOf(missing)).toEqual([{ ...base, kind: 'missing-file', path: '無い.seb' }]);
   });
 
   it('stops at a missing file', async () => {
@@ -124,7 +126,6 @@ describe('the .seb file of an exam in the opened folder', () => {
 
   it.each<[string, Pick<ExamDefinition, 'kind' | 'seb'>, unknown]>([
     ['nothing is named', { kind: 'exam' }, { state: 'none' }],
-    ['a class names a file', { kind: 'class', seb: REFERENCE }, { state: 'none' }],
     ['the file is missing', { kind: 'exam', seb: '../無い.seb' }, { state: 'missing', reference: '../無い.seb' }],
     ['the reference cannot be used', { kind: 'exam', seb: '/x.seb' }, { state: 'missing', reference: '/x.seb' }],
     [

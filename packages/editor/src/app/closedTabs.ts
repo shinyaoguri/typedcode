@@ -12,7 +12,7 @@ import type { EditorMode } from '../core/mode.js';
 import { t } from '../i18n/index.js';
 import type { ArchivedTabSummary } from '../services/SessionStorageService.js';
 import { showClosedTabsDialog } from '../ui/dialogs/ClosedTabsDialog.js';
-import type { ClosedTabPolicy } from '../ui/tabs/TabManager.js';
+import type { ClosedTabPolicy, TabState } from '../ui/tabs/TabManager.js';
 import { hideWelcomeScreen } from './WelcomeScreenHandler.js';
 
 /** 閉じたタブの IndexedDB の行を残すか消すか。exam だけ消す (#317 の D4) */
@@ -30,8 +30,8 @@ export function shouldClearScreenshotsWhenAllTabsClosed(mode: EditorMode): boole
 
 export interface ClosedTabsButtonDeps {
   notify: (message: string) => void;
-  /** 開き直したタブの表示を整える (ログビューアの初期化と、復元で証明と食い違った編集の通知) */
-  afterReopen: () => void;
+  /** 開き直したタブの記録と表示を整える (SEB の記録・ログビューアの初期化・復元で証明と食い違った編集の通知) */
+  afterReopen: (tab: TabState) => void;
 }
 
 /**
@@ -67,7 +67,7 @@ export function setupClosedTabsButton(ctx: AppContext, deps: ClosedTabsButtonDep
         hideWelcomeScreen(ctx);
         ctx.trackers.screenshot?.setCaptureEnabled(true);
         ctx.tabUIController?.updateUI();
-        deps.afterReopen();
+        deps.afterReopen(tab);
         return true;
       },
     });

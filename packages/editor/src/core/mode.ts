@@ -290,15 +290,15 @@ export function capabilitiesWithPolicy(mode: EditorMode, policy: ClassPolicy | n
 // ========================================
 
 /**
- * 開いた試験と SEB の関係。起動時に 1 回だけ決め、起動後に変えない (方針 #645 / #646 と同じ。違うファイルを選んだら
+ * 開いた試験・授業・課題と SEB の関係。起動時に 1 回だけ決め、起動後に変えない (方針 #645 / #646 と同じ。違うファイルを選んだら
  * ページを読み込み直して決め直す)。
- * - `off`: 問題パッケージが SEB を求めない (または試験でない)
- * - `inside`: SEB を求める試験を、SEB の中で開いた (SEB モード)
- * - `outside`: SEB を求める試験を、SEB の外で開いた。警告して `sebAbsent` を記録する
+ * - `off`: 配布物が SEB を求めない (または配布物の作業スペースでない)
+ * - `inside`: SEB を求める問題を、SEB の中で開いた (SEB モード)
+ * - `outside`: SEB を求める問題を、SEB の外で開いた。警告して `sebAbsent` を記録する
  */
 export type SebMode = 'off' | 'inside' | 'outside';
 
-/** 問題パッケージの SEB の指定と、SEB の中か (`app/browserSupport.ts` の `isInsideSafeExamBrowser`) から決める */
+/** 配布物の SEB の指定 (授業・課題は作業スペースの URL から。#1051) と、SEB の中か (`app/browserSupport.ts` の `isInsideSafeExamBrowser`) から決める */
 export function decideSebMode(sebRequired: boolean, insideSeb: boolean): SebMode {
   if (!sebRequired) return 'off';
   return insideSeb ? 'inside' : 'outside';

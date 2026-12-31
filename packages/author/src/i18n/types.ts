@@ -118,6 +118,7 @@ export interface TranslationKeys {
       noteAccommodation: string;
       noteAccommodationClass: string;
       noteSebSeparate: string;
+      noteSebOmitsRecording: string;
       variant: string;
       variantHint: string;
       variantInvalid: string;

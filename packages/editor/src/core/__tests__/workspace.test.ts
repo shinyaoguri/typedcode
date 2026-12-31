@@ -2,7 +2,6 @@ import { CLASS_POLICY_PRESETS, type AnyClassPackage, type ClassPolicy } from '@t
 import { describe, expect, it } from 'vitest';
 import { ALL_EDITOR_MODES, modeNamespace, resolveEditorLocation } from '../mode.js';
 import {
-  assistOfPackage,
   classPolicyFromName,
   classPolicyName,
   classWorkspaceFor,
@@ -12,6 +11,7 @@ import {
   examWorkspaceFromPath,
   examWorkspacePath,
   policyForPackage,
+  settingsOfPackage,
   workspaceNamespace,
 } from '../workspace.js';
 
@@ -118,7 +118,7 @@ describe('typing aids of a class workspace (#1315)', () => {
   it('returns to the same policy and typing aids from the URL, for every combination', () => {
     for (const policy of ALL_POLICIES) {
       for (const assist of assists) {
-        const workspace = classWorkspaceFor('week-1', policy, assist)!;
+        const workspace = classWorkspaceFor('week-1', policy, { assist })!;
         expect(classWorkspaceFromPath(classWorkspacePath(workspace, ''))).toEqual(workspace);
         expect([workspace.policy, workspace.assist]).toEqual([policy, assist]);
       }
@@ -126,7 +126,9 @@ describe('typing aids of a class workspace (#1315)', () => {
   });
 
   it('names what is turned off after the policy', () => {
-    const workspace = classWorkspaceFor('week-1', takeHome, { completion: false, brackets: true, indent: true })!;
+    const workspace = classWorkspaceFor('week-1', takeHome, {
+      assist: { completion: false, brackets: true, indent: true },
+    })!;
     expect(classWorkspacePath(workspace, '')).toBe('/w/class/week-1/take-home-assist-011');
     expect(workspace.namespace).toBe('-w:class:week-1:take-home-assist-011');
   });
@@ -134,7 +136,8 @@ describe('typing aids of a class workspace (#1315)', () => {
   it('keeps the URL and the storage of a package that turns nothing off', () => {
     const before = classWorkspaceFor('week-1', takeHome);
     expect(before).toMatchObject({ settingsName: 'take-home', assist: null });
-    expect(classWorkspaceFor('week-1', takeHome, { completion: true, brackets: true, indent: true })).toEqual(before);
+    const assist = { completion: true, brackets: true, indent: true };
+    expect(classWorkspaceFor('week-1', takeHome, { assist })).toEqual(before);
   });
 
   it.each([
@@ -147,14 +150,57 @@ describe('typing aids of a class workspace (#1315)', () => {
     expect(classWorkspaceFromPath(`/w/class/week-1/${name}`)).toBeNull();
   });
 
-  it('takes the typing aids only from the package, not from the open workspace', () => {
+  it('takes the typing aids and the SEB setting only from the package, not from the open workspace', () => {
     const pkg = { classId: 'week-1', allowed: { languages: ['c'] }, bundle: { schema: 'tcexam-exam/1', problems: [] } };
     const assist = { completion: true, brackets: false, indent: true };
+    const seb = { configKeys: ['a'.repeat(64)] };
     expect([
-      assistOfPackage({ ...pkg, schema: 'tcclass/3', assist } as AnyClassPackage),
-      assistOfPackage({ ...pkg, schema: 'tcclass/1' } as AnyClassPackage),
-    ]).toEqual([assist, null]);
+      settingsOfPackage({ ...pkg, schema: 'tcclass/1' } as AnyClassPackage),
+      settingsOfPackage({ ...pkg, schema: 'tcclass/3', assist } as AnyClassPackage),
+      settingsOfPackage({ ...pkg, schema: 'tcclass/4', seb } as AnyClassPackage),
+      settingsOfPackage({ ...pkg, schema: 'tcclass/4', seb, assist } as AnyClassPackage),
+    ]).toEqual([
+      { assist: null, seb: false },
+      { assist, seb: false },
+      { assist: null, seb: true },
+      { assist, seb: true },
+    ]);
   });
+});
+
+describe('Safe Exam Browser of a class workspace (#1051)', () => {
+  it('returns to the same settings from the URL, with and without typing aids, for every policy', () => {
+    for (const policy of ALL_POLICIES) {
+      for (const assist of [null, { completion: false, brackets: true, indent: false }]) {
+        const workspace = classWorkspaceFor('week-1', policy, { assist, seb: true })!;
+        expect(classWorkspaceFromPath(classWorkspacePath(workspace, ''))).toEqual(workspace);
+        expect([workspace.policy, workspace.assist, workspace.seb]).toEqual([policy, assist, true]);
+      }
+    }
+  });
+
+  it('is named last, and is a different workspace from the one without it', () => {
+    const assist = { completion: false, brackets: true, indent: true };
+    const workspace = classWorkspaceFor('week-1', takeHome, { assist, seb: true })!;
+    expect(classWorkspacePath(workspace, '/seb')).toBe('/seb/w/class/week-1/take-home-assist-011-seb');
+    expect(workspace.namespace).not.toBe(classWorkspaceFor('week-1', takeHome, { assist })?.namespace);
+    expect(classWorkspaceFor('week-1', takeHome, { seb: true })?.settingsName).toBe('take-home-seb');
+  });
+
+  it('keeps the URL and the storage of a package that does not ask for it', () => {
+    expect(classWorkspaceFor('week-1', takeHome)).toMatchObject({
+      settingsName: 'take-home',
+      seb: false,
+      namespace: '-w:class:week-1:take-home',
+    });
+  });
+
+  it.each(['seb', '-seb', 'take-home-seb-seb', 'take-home-seb-assist-011', 'take-home-assist-111-seb'])(
+    'refuses the settings %s, which no package leads to',
+    (name) => {
+      expect(classWorkspaceFromPath(`/w/class/week-1/${name}`)).toBeNull();
+    }
+  );
 });
 
 describe('exam workspace (#889)', () => {

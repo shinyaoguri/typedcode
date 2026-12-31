@@ -92,7 +92,7 @@ export const ja: TranslationKeys = {
       policyTakeHomeHint: '画面共有を求めず、全画面かどうかも記録しません。',
       seb: '設定ファイル（.seb）',
       sebHint:
-        '受験者が開くファイルを選びます。Moodle の小テストで使うときは、小テストの画面からダウンロードしたものを選びます。',
+        '受験者や学生が開くファイルを選びます。Moodle の小テストで使うときは、小テストの画面からダウンロードしたものを選びます。',
       sebNone: '指定しない',
       sebImport: '設定ファイルを読み込む…',
       sebMissing: 'このファイルが教材フォルダにありません。選び直すか、読み込んでください。',
@@ -117,6 +117,7 @@ export const ja: TranslationKeys = {
         '補助を切ると、打鍵の負担が大きくなる学生がいます。配慮が要る学生には、試験をもう 1 つ作り、補助を残したものを渡してください。',
       noteSebSeparate:
         'Safe Exam Browser で実施する試験でも、貼り付けの条件はここで別に指定します。Safe Exam Browser の設定だけでは、この試験で禁止したことになりません。',
+      noteSebOmitsRecording: 'Safe Exam Browser の中で開いたときは、画面共有を求めず、全画面かどうかも記録しません。',
       variant: '区分の名前',
       variantHint:
         '同じ試験 ID で条件の違う配布物を作るときだけ、A・B のような意味の無い名前を付けます。区分は URL と証明に残るので、配慮や障害を示す語は使わないでください。',
@@ -138,12 +139,12 @@ export const ja: TranslationKeys = {
       },
       warnings: {
         legacyWebview:
-          '旧式の WebView を使う設定です（browserWindowWebView が 3 ではない）。C / C++ と Python が動かず、Safe Exam Browser で受けた記録も残りません。',
+          '旧式の WebView を使う設定です（browserWindowWebView が 3 ではない）。C / C++ と Python が動かず、Safe Exam Browser で開いた記録も残りません。',
         contentFilter:
           'ページの中身を絞り込む設定です（URLFilterEnableContentFilter）。旧式の WebView に戻るため、C / C++ と Python が動きません。',
         downloads:
           'ダウンロードを許可していません（allowDownloads か allowDownUploads）。答案の ZIP を保存できません。',
-        uploads: 'アップロードを許可していません（allowUploads）。答案の添付も、試験ファイルの選択もできません。',
+        uploads: 'アップロードを許可していません（allowUploads）。答案の添付も、問題のファイルの選択もできません。',
         screenCapture:
           '画面の取得を許可しています（allowScreenCapture か browserMediaCaptureScreen）。macOS のアセスメントモードが使われず、端末の封じ方が変わります。',
         startUrl: '開始 URL のパスが /seb で始まりません（startURL）。C / C++ と Python が動きません。',

@@ -16,6 +16,8 @@
  *   教材の規則は実行系と同じ `checkInputFiles` (`inputFiles.ts`) に、配布物の上限を足したもの (`checkClassMaterials`)。
  * - **入力の補助の指定 (`assist`、ADR-1315 / #1315)**: 指定があるときだけ `tcclass/3` で書き、無ければバイト列を変えない。
  *   `tcclass/1`・`tcclass/2` の `assist` は構造の誤りとして断る (指定を黙って落として開かないように)。
+ * - **SEB の指定 (`seb`、ADR-1051)**: 指定があるときだけ `tcclass/4` で書き、無ければバイト列を変えない。Config Key の規則は
+ *   `exam-package@2` の `seb` と同じ。`tcclass/1` 〜 `tcclass/3` の `seb` は構造の誤りとして断る。
  */
 
 import { sha256 } from '@noble/hashes/sha2.js';
@@ -27,9 +29,12 @@ import type {
   ClassPackage,
   ClassPolicy,
   ClassPolicyPreset,
+  ClassSebSetting,
   ExamBundle,
   TypingAssistSetting,
 } from '../types/exam.js';
+import { SHA256_HEX_V1 } from '../specs/typingProofV1/constants.js';
+import { MAX_SEB_CONFIG_KEYS_V2 } from '../specs/typingProofV2/constants.js';
 import { base64ToBytes, bytesToBase64 } from '../utils/base64.js';
 import { encodeExamBundle, parseExamBundle } from './examBundle.js';
 import { checkInputFiles, type InputFileIssueCode } from './inputFiles.js';
@@ -42,6 +47,9 @@ export const CLASS_PACKAGE_WITH_MATERIALS_SCHEMA = 'tcclass/2' as const;
 
 /** 入力の補助の指定を持つ class 配布パッケージの schema 識別子 (ADR-1315)。 */
 export const CLASS_PACKAGE_WITH_ASSIST_SCHEMA = 'tcclass/3' as const;
+
+/** SEB の指定を持つ class 配布パッケージの schema 識別子 (ADR-1051)。 */
+export const CLASS_PACKAGE_WITH_SEB_SCHEMA = 'tcclass/4' as const;
 
 /** 配布物 1 つに入れられる教材の中身の合計の上限 (バイト。5 MiB)。ちょうどは通し、1 バイトでも超えたら断る */
 export const MAX_CLASS_MATERIALS_TOTAL_BYTES = 5 * 1024 * 1024;
@@ -92,6 +100,16 @@ function parseTypingAssist(input: unknown): TypingAssistSetting | null {
   const { completion, brackets, indent } = input;
   if (typeof completion !== 'boolean' || typeof brackets !== 'boolean' || typeof indent !== 'boolean') return null;
   return { completion, brackets, indent };
+}
+
+/** untrusted な `seb` を検証する。`exam-package@2` の `seb` と同じ規則 (1〜8 個・小文字の hex 64 桁・重複なし) で、合わなければ null */
+function parseClassSeb(input: unknown): ClassSebSetting | null {
+  if (!isObj(input) || !Array.isArray(input.configKeys)) return null;
+  const configKeys: unknown[] = input.configKeys;
+  if (configKeys.length === 0 || configKeys.length > MAX_SEB_CONFIG_KEYS_V2) return null;
+  const keys = configKeys.filter((key): key is string => typeof key === 'string' && SHA256_HEX_V1.test(key));
+  if (keys.length !== configKeys.length || new Set(keys).size !== keys.length) return null;
+  return { configKeys: keys };
 }
 
 /** 教材を断る理由。実行系の入力ファイルの規則 (`InputFileIssueCode`) に、配布物だけの理由を足したもの */
@@ -195,9 +213,9 @@ function decodeCanonicalBase64(base64: string): Uint8Array | null {
 /** `readClassPackage` の結果 */
 export type ClassPackageReadResult =
   | { ok: true; package: AnyClassPackage }
-  /** このアプリより新しい版 (`tcclass/4` 以降)。`schema` はファイルが名乗る値 */
+  /** このアプリより新しい版 (`tcclass/5` 以降)。`schema` はファイルが名乗る値 */
   | { ok: false; reason: 'newer-version'; schema: string }
-  /** 形が違う (schema・classId・allowed・policy・assist・bundle・materials の構造) */
+  /** 形が違う (schema・classId・allowed・policy・assist・seb・bundle・materials の構造) */
   | { ok: false; reason: 'invalid-structure' }
   /** 教材が規則に合わない。どの教材の何かを全部持つ (1 件以上) */
   | { ok: false; reason: 'invalid-materials'; issues: ClassMaterialIssue[] };
@@ -214,12 +232,12 @@ function parseMaterialShape(raw: unknown): { problemId: string; path: string; ba
 }
 
 /**
- * untrusted な JSON を class 配布パッケージ (`tcclass/1` 〜 `tcclass/3`) として検証し、断るときは理由を分けて返す。
+ * untrusted な JSON を class 配布パッケージ (`tcclass/1` 〜 `tcclass/4`) として検証し、断るときは理由を分けて返す。
  *
- * - `tcclass/4` 以降は `newer-version`
+ * - `tcclass/5` 以降は `newer-version`
  * - 構造 (`tcclass/1` の形・`materials` の配列と要素の形) が違えば `invalid-structure`。`materials` を持つ
- *   `tcclass/1` と、`materials` の無い・空の `tcclass/2`、`materials` が空の `tcclass/3` もここ。`assist` は `tcclass/3` に必須で、
- *   ほかの版にあれば断る
+ *   `tcclass/1` と、`materials` の無い・空の `tcclass/2`、`materials` が空の `tcclass/3`・`tcclass/4` もここ。`assist` は `tcclass/3` に
+ *   必須・`tcclass/4` では任意で、`seb` は `tcclass/4` に必須。どちらも、ほかの版にあれば断る
  * - 教材が規則 (`checkClassMaterials`・Base64・SHA-256) に合わなければ `invalid-materials`。1 つでも当たれば全体を断り、
  *   一部だけを読み込まない。合計の大きさは復号する前に文字数から確かめる
  */
@@ -228,11 +246,14 @@ export function readClassPackage(input: unknown): ClassPackageReadResult {
   if (!isObj(input) || typeof input.schema !== 'string') return invalid;
   const version = CLASS_SCHEMA_VERSION.exec(input.schema);
   if (!version) return invalid;
-  if (Number(version[1]) > 3) return { ok: false, reason: 'newer-version', schema: input.schema };
-  const withAssist = input.schema === CLASS_PACKAGE_WITH_ASSIST_SCHEMA;
-  const withMaterials = input.schema === CLASS_PACKAGE_WITH_MATERIALS_SCHEMA || (withAssist && 'materials' in input);
+  if (Number(version[1]) > 4) return { ok: false, reason: 'newer-version', schema: input.schema };
+  const withSeb = input.schema === CLASS_PACKAGE_WITH_SEB_SCHEMA;
+  const withAssist = input.schema === CLASS_PACKAGE_WITH_ASSIST_SCHEMA || (withSeb && 'assist' in input);
+  const withMaterials =
+    input.schema === CLASS_PACKAGE_WITH_MATERIALS_SCHEMA || ((withSeb || withAssist) && 'materials' in input);
   if (!withMaterials && 'materials' in input) return invalid;
   if (!withAssist && 'assist' in input) return invalid;
+  if (!withSeb && 'seb' in input) return invalid;
 
   if (!isNonEmptyStr(input.classId)) return invalid;
   const allowed = parseAllowed(input.allowed);
@@ -244,10 +265,18 @@ export function readClassPackage(input: unknown): ClassPackageReadResult {
   }
   const assist = withAssist ? parseTypingAssist(input.assist) : null;
   if (withAssist && !assist) return invalid;
+  const seb = withSeb ? parseClassSeb(input.seb) : null;
+  if (withSeb && !seb) return invalid;
   const bundle = parseExamBundle(input.bundle);
   if (!bundle) return invalid;
   const base = { classId: input.classId, allowed, ...(policy ? { policy } : {}), bundle };
   if (!withMaterials) {
+    if (seb) {
+      return {
+        ok: true,
+        package: { schema: CLASS_PACKAGE_WITH_SEB_SCHEMA, ...base, seb, ...(assist ? { assist } : {}) },
+      };
+    }
     return {
       ok: true,
       package: assist
@@ -278,6 +307,12 @@ export function readClassPackage(input: unknown): ClassPackageReadResult {
     else materials.push({ problemId, path, bytes, sha256: hash });
   }
   if (issues.length > 0) return { ok: false, reason: 'invalid-materials', issues };
+  if (seb) {
+    return {
+      ok: true,
+      package: { schema: CLASS_PACKAGE_WITH_SEB_SCHEMA, ...base, seb, ...(assist ? { assist } : {}), materials },
+    };
+  }
   return {
     ok: true,
     package: assist
@@ -291,7 +326,7 @@ export function readClassPackage(input: unknown): ClassPackageReadResult {
  * `bundle` の検証は examBundle.ts の `parseExamBundle` を再利用する (exam と共通の平文構造)。
  * `policy` (#645) は任意。キーが無ければ方針なし (入口の能力のまま) で、あれば `parseClassPolicy` に通らないと全体を拒否する。
  *
- * `readClassPackage` の薄い入口で、`tcclass/2` (教材入り) と `tcclass/3` (補助の指定) も null に畳む: 教材や指定を扱わない
+ * `readClassPackage` の薄い入口で、`tcclass/2` (教材入り)・`tcclass/3` (補助の指定)・`tcclass/4` (SEB の指定) も null に畳む: 教材や指定を扱わない
  * 読み手は、黙って落として開かずに「未対応のファイル」として断る (ADR-0715)。理由を出し分けたい読み手は `readClassPackage` を使う
  */
 export function parseClassPackage(input: unknown): ClassPackage | null {
@@ -299,8 +334,12 @@ export function parseClassPackage(input: unknown): ClassPackage | null {
   return result.ok && result.package.schema === CLASS_PACKAGE_SCHEMA ? result.package : null;
 }
 
-/** `encodeClassPackage` の入力。`assist` があれば `tcclass/3`、無くて `materials` が 1 件以上なら `tcclass/2`、どちらも無ければ `tcclass/1` で書く */
+/**
+ * `encodeClassPackage` の入力。`seb` があれば `tcclass/4`、無くて `assist` があれば `tcclass/3`、無くて `materials` が 1 件以上なら
+ * `tcclass/2`、どれも無ければ `tcclass/1` で書く
+ */
 export interface ClassPackageInput extends Omit<ClassPackage, 'schema'> {
+  seb?: ClassSebSetting;
   assist?: TypingAssistSetting;
   materials?: readonly ClassMaterialInput[];
 }
@@ -313,24 +352,31 @@ export class ClassMaterialsError extends Error {
   }
 }
 
+/** 指定の有無から、書く版を決める (`ClassPackageInput`) */
+function classPackageSchemaFor(pkg: ClassPackageInput): AnyClassPackage['schema'] {
+  if (pkg.seb) return CLASS_PACKAGE_WITH_SEB_SCHEMA;
+  if (pkg.assist) return CLASS_PACKAGE_WITH_ASSIST_SCHEMA;
+  return pkg.materials?.length ? CLASS_PACKAGE_WITH_MATERIALS_SCHEMA : CLASS_PACKAGE_SCHEMA;
+}
+
 /**
  * class 配布パッケージを決定的に符号化する (authoring 用)。`bundle` は `encodeExamBundle` で
  * 正準化 (改行正規化・キー決定化) してから埋め込むので、同一内容は常に同一文字列になる。
  *
- * 補助の指定 (`assist`) があれば `tcclass/3` で、`policy` の次にキーの順を固定して書く。
+ * 補助の指定 (`assist`) があれば `tcclass/3` で、`policy` の次にキーの順を固定して書く。SEB の指定 (`seb`) があれば
+ * `tcclass/4` で、`assist` の次に書く (`configKeys` の順は渡されたまま)。
  * 教材 (`materials`) が 1 件以上なら (指定が無いとき) `tcclass/2` で、`bundle` の問題の順・同じ問題の中では `path` の UTF-16 コード単位の
  * 昇順に並べ、中身を Base64 と SHA-256 にして書く。無ければ `tcclass/1` で、教材より前と 1 バイトも変わらない。
+ * @throws Error SEB の指定が規則に合わないとき (読み手が断る配布物を作らない)
  * @throws ClassMaterialsError 教材が `checkClassMaterials` に通らないとき (黙って落とした配布物を作らない)
  */
 export function encodeClassPackage(pkg: ClassPackageInput): string {
   const canonicalBundle = JSON.parse(encodeExamBundle(pkg.bundle)) as ExamBundle;
   const materials = pkg.materials ?? [];
+  const seb = pkg.seb ? parseClassSeb(pkg.seb) : null;
+  if (pkg.seb && !seb) throw new Error('Invalid SEB config keys for a class package');
   const head = {
-    schema: pkg.assist
-      ? CLASS_PACKAGE_WITH_ASSIST_SCHEMA
-      : materials.length > 0
-        ? CLASS_PACKAGE_WITH_MATERIALS_SCHEMA
-        : CLASS_PACKAGE_SCHEMA,
+    schema: classPackageSchemaFor(pkg),
     classId: pkg.classId,
     allowed: { languages: [...pkg.allowed.languages] },
     // 方針 (#645) は持つときだけ書く (方針の無いファイルは #645 より前と同じバイト列)。キーの順は固定する
@@ -352,6 +398,7 @@ export function encodeClassPackage(pkg: ClassPackageInput): string {
           },
         }
       : {}),
+    ...(seb ? { seb } : {}),
     bundle: canonicalBundle,
   };
   if (materials.length === 0) return JSON.stringify(head, null, 2);

@@ -5,7 +5,7 @@
  * (エディタの位置は動かさない)。帯の文と操作は、この一覧の先頭の知らせから作る。
  *
  * - `save-failed`・`external-text-refused`・`external-text-inserted` (#1326 / ADR-1027): 試験の途中で起きたこと。直ると消える
- * - `seb-outside` (#1054 / ADR-0064 の Decision 5): Safe Exam Browser (SEB) で受ける指定の試験を、SEB の外で開いた
+ * - `seb-outside` (#1054 / ADR-0064 の Decision 5): Safe Exam Browser (SEB) で開く指定の試験・授業・課題を、SEB の外で開いた (#1051)
  * - `input-conditions-unknown` (#1322 / ADR-1017 の決定 4): 再開した試験の問題パッケージを読めず、入力条件を確かめられない
  * - `fullscreen-warning` (ADR-0008): 試験をフルスクリーンの外で受けている
  * - `screen-share-opt-out`: 画面共有なしで使っている

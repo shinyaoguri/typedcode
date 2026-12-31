@@ -252,6 +252,22 @@ describe('exporting an exam definition', () => {
     });
   });
 
+  it('writes the Config Key into a class package as tcclass/4, and does not drop a missing one (#1051)', async () => {
+    const definition = 'format: tc-exam/1\nexamId: c\nkind: class\nlanguages: [c]\nproblems: [合計.problem.yaml]\n';
+    const { workspace } = await setup({ ...material(), 'c.exam.yaml': definition });
+    const bundle = await workspace.buildExamBundle('c.exam.yaml');
+    if (bundle.status !== 'ok') throw new Error('cannot export');
+    const exam = { ...bundle.exam, seb: 'quiz.seb' };
+    const options = { classPolicy: 'classroom', now: new Date('2026-06-10T01:00:00.000Z') } as const;
+    const sebConfigKey = 'c'.repeat(64);
+    const distribution = await createDistribution(exam, bundle.problems, { ...options, sebConfigKey });
+    expect(readClassPackage(JSON.parse(distribution.content))).toMatchObject({
+      ok: true,
+      package: { schema: 'tcclass/4', seb: { configKeys: [sebConfigKey] } },
+    });
+    await expect(createDistribution(exam, bundle.problems, options)).rejects.toThrow();
+  });
+
   it('refuses to create a class package without a chosen policy', async () => {
     const exam = 'format: tc-exam/1\nexamId: c\nkind: class\nlanguages: [c]\nproblems: [合計.problem.yaml]\n';
     const { workspace } = await setup({ ...material(), 'c.exam.yaml': exam });

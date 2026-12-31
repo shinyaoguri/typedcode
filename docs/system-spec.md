@@ -404,7 +404,7 @@ interface SignedCheckpointEnvelope {
 - **タブ展開**: 各問を 1 タブで開く (1問1タブ)。class タブは **casual タブ** (`examContext` なし → 通常の genesis、**root 束縛なし**)。スターターコードは `templateInjectionEvent` で「与えられた雛形」として注入し、`templateName='tcclass/${classId}/${problemId}'` が **self-asserted problemId を proof に残す**。`mode:'class'` は自己申告で記録される。**新イベント型/proof フィールドは増えず `PROOF_FORMAT_VERSION` は据え置き** (完全後方互換)。
 - **能力差** (`core/mode.ts`): casual に対し問題表示 (`problemPanel`) と**受動的 fullscreen 記録** (`fullscreenTracking` だが要求バナーは出さない = `fullscreenBanner:false`) を足す。タブは緩 (`tabLock:false`)、汎用 DL も残す。教室・多人数・不安定網ゆえ export は best-effort。
 - **方針 (`policy`, #645)**: 教員が配布物で決める能力。`{ screenshots, fullscreenTracking, preExportBestEffort }` の 3 つで、**ある場合は全て boolean で必須**。欠け・型違い (`'false'`・`0`・`null` など)・`policy` 自体が object でないものは補完も変換もせず、`parseClassPackage` がファイルごと拒否する (知らないキーは落とす)。`policy` の無いファイル (#645 より前のもの) は従来どおり読め、読み込んだ場所の方針で開く (`/class` は教室で実施、`/assignment` と練習 (`/`) は持ち帰り、作業スペースの中ならその方針)。方針は作業スペース (下記) の URL が持ち、起動時に能力へ重ねる (`capabilitiesWithPolicy`: 3 つを上書きし、起動時の画面共有の勧誘は `screenshots` に従う)。#646 より前の版が `/class` `/assignment` で覚えた方針 (`typedcode-class-policy-<mode>`) は、従来の URL で開いたときに読むだけで、新しくは書かない。schema は `tcclass/1` のまま、proof の形式は変わらない。試験 (`.tcexam`) は方針を見ない。
-- **作業スペース (#646 / ADR-0062)**: `.tcclass` は classId と方針の組ごとの作業スペースで開く。URL は `/w/class/<encodeURIComponent(classId)>/<方針>` で、`<方針>` は `classroom` (3 つとも true)・`take-home` (3 つとも false)、それ以外は `custom-<3 ビット>` (`screenshots`・`fullscreenTracking`・`preExportBestEffort` の順。`custom-111` と `custom-000` は不正)。入力の補助を切る配布物では、その後ろに `-assist-<3 ビット>` が付く (§4.8.2)。mode・能力・storage 名前空間 (§5.1) は、タブを作る前に URL だけから決まる。
+- **作業スペース (#646 / ADR-0062)**: `.tcclass` は classId と方針の組ごとの作業スペースで開く。URL は `/w/class/<encodeURIComponent(classId)>/<方針>` で、`<方針>` は `classroom` (3 つとも true)・`take-home` (3 つとも false)、それ以外は `custom-<3 ビット>` (`screenshots`・`fullscreenTracking`・`preExportBestEffort` の順。`custom-111` と `custom-000` は不正)。入力の補助を切る配布物では、その後ろに `-assist-<3 ビット>` が付く (§4.8.2)。SEB で開く配布物では、最後に `-seb` が付く (§4.8.3)。mode・能力・storage 名前空間 (§5.1) は、タブを作る前に URL だけから決まる。
   - `mode` は方針から決まる: `screenshots` が true なら `class`、false なら `assignment`。新形式では root に束縛される (§4.11)。検証は `mode` を信頼の判定に使わない (ADR-0020)
   - 練習 (`/`)・`/class`・`/assignment`・別の作業スペースで読み込むと、移動先の名前空間の sessionStorage (`typedcode-pending-class-package<名前空間>`) へ配布物を書き、記録の計算を待ち、いまの作業を保存してからページごと移る。どれかに失敗すると移らない
   - 同じ classId・同じ方針の改訂版は同じ作業スペースで開く。既にあるファイル名のタブは作り直さず (コード・記録・初期コードはそのまま)、問題文と入出力例だけを差し替え、無いファイル名だけタブを足す
@@ -427,7 +427,7 @@ interface SignedCheckpointEnvelope {
 }
 ```
 
-- **版の使い分け**: 補助の指定 (§4.8.2) があれば `tcclass/3`。無ければ、教材が 1 件以上あるときだけ `tcclass/2`、教材も無ければ `tcclass/1` で書く (教材も指定も無い配布物のバイト列は変わらない)。`materials` の無い・空の `tcclass/2` と、`materials` のある `tcclass/1` は断る。教材より前 (#1257 より前) の editor は、`tcclass/2` を「形式が不正」として断る (教材を黙って捨てて開かない)
+- **版の使い分け**: SEB の指定 (§4.8.3) があれば `tcclass/4`、無くて補助の指定 (§4.8.2) があれば `tcclass/3`。どちらも無ければ、教材が 1 件以上あるときだけ `tcclass/2`、教材も無ければ `tcclass/1` で書く (教材も指定も無い配布物のバイト列は変わらない)。`materials` の無い・空の `tcclass/2` と、`materials` のある `tcclass/1` は断る。教材より前 (#1257 より前) の editor は、`tcclass/2` を「形式が不正」として断る (教材を黙って捨てて開かない)
 - **並び**: 書き手は、`bundle` の問題の順、同じ問題の中では `path` の UTF-16 コード単位の昇順に並べる。読み手は順を問わない
 - **検査** (作問画面と editor が、shared の同じ関数を通る)。1 つでも当たれば配布物全体を断り、一部だけを読み込まない
   - `problemId` が `bundle` にある
@@ -435,7 +435,7 @@ interface SignedCheckpointEnvelope {
   - `base64` は標準のアルファベットで、`=` の詰めがあり、改行を含まない。復号して符号化し直すと同じ文字列になる。空のファイルは空文字列
   - `sha256` が復号した中身と一致する
   - 1 つの問題に 32 件まで、配布物全体の中身の合計は 5 MiB (5,242,880 バイト) まで。合計は復号する前に、文字数から求めて確かめる
-- **断る理由**は、新しい版 (`tcclass/4` 以降)・構造の誤り・教材の誤り (どの教材の何か) に分けて画面に出す (`readClassPackage` の `newer-version` / `invalid-structure` / `invalid-materials`。editor の問題ローダは `#class-loader-error[data-reason]` と、教材の誤りの `li[data-code][data-problem][data-path]` に出す。教材の誤りの理由コードは `ClassMaterialIssueCode`: 入力ファイルの規則の理由に `unknown-problem`・`path-not-normalized`・`materials-too-large`・`invalid-base64`・`sha256-mismatch` を足したもの)
+- **断る理由**は、新しい版 (`tcclass/5` 以降)・構造の誤り・教材の誤り (どの教材の何か) に分けて画面に出す (`readClassPackage` の `newer-version` / `invalid-structure` / `invalid-materials`。editor の問題ローダは `#class-loader-error[data-reason]` と、教材の誤りの `li[data-code][data-problem][data-path]` に出す。教材の誤りの理由コードは `ClassMaterialIssueCode`: 入力ファイルの規則の理由に `unknown-problem`・`path-not-normalized`・`materials-too-large`・`invalid-base64`・`sha256-mismatch` を足したもの)
 - **言語**: 実行に渡せるのは C / C++ だけ。作問画面は、言語 (`starter.language`、無ければ許可言語の先頭。中身が空の初期コードは配らないので、そのときも許可言語の先頭) が C / C++ でない問題に教材があれば書き出さない
 - **作問画面** (#1256): 問題定義の `materials` (§4.10) の参照先をバイト列のまま読み、`path` は参照先の basename (NFC)。書き出しと同じ規則で、一括検証とターミナルの実行にも入力ファイルとして渡す (規則に合わない・欠けているときは走らせない)。問題のコピーは教材もバイト列のまま写す
 - **試験は対象外**: `.tcexam` と `exam-package@2` は教材を持たない。作問画面は、教材のある問題を含む試験を `.tcexam` に書き出さない
@@ -458,6 +458,23 @@ interface SignedCheckpointEnvelope {
 - **効かせ方**: 作業スペースの URL と名前空間の `<方針>` に `-assist-<3 ビット>` を付け (`completion`・`brackets`・`indent` の順。`0` = 切る)、起動時に 1 回だけ決める。例は `take-home-assist-010`。どれも切らない指定は、付けない (指定が無いのと同じ作業スペース)。`-assist-111` は不正な URL
 - 切った状態は、試験と同じく `environmentProbe` の `editorAssist` に残る。切っている間は、問題パネルに切ってある補助を出し続ける
 - `.tcclass` には署名が無いので、書き換えは防げない。採点側は、原本の指定と証明の宣言を照合できる (§5.2.2)
+
+#### 4.8.3. SEB で開く配布物 `tcclass/4` (ADR-1051)
+
+教員は、Safe Exam Browser (SEB) で開く指定を持つ `.tcclass` を配れる (#1051)。形と規則は、試験の `exam-package@2` の `seb` (§4.12) と同じである。
+
+```json
+{
+  "schema": "tcclass/4",
+  "seb": { "configKeys": ["<Config Key。小文字の hex 64 桁>"] }
+}
+```
+
+- ほかのキーは `tcclass/1` と同じ。補助の指定があれば `assist` (§4.8.2)、教材があれば `materials` (§4.8.1) も持つ (無ければキーごと無い)
+- `seb` は必須で、`configKeys` は 1〜8 個、重複なし。合わなければ断る (`invalid-structure`)。`tcclass/1`〜`/3` にある `seb` も、落とさずに断る
+- 指定の無い配布物は `tcclass/1`〜`/3` のままで、バイト列は変わらない。#1051 より前の editor は、`tcclass/4` を「新しい版」として断る
+- **効かせ方**: 作業スペースの URL と名前空間の最後に `-seb` を付け (例: `classroom-seb`・`take-home-assist-010-seb`)、起動時に 1 回だけ決める。SEB の中か外かでの振る舞いは試験と同じ (§4.12 の「editor の SEB モード」)。URL に入れるのは指定の有無だけで、Config Key は入れない。Config Key だけを変えた改訂版は、同じ作業スペースで開く
+- `.tcclass` には署名が無いので、指定を外して開くことは防げない。答案の記録と `configKeys` の照合はまだ無い (#1639)
 
 ### 4.9. 問題の入出力例 (ADR-0048)
 
@@ -545,23 +562,23 @@ input:
 classPolicy: take-home                                    # classroom / take-home。授業だけ
 variant: B                                                # 配布物の区分。試験だけ
 proctorCode: false                                        # 監督コードを使わない。試験だけ。キーが無い・true = 使う
-# seb: 中間試験.seb    # Safe Exam Browser の設定ファイル。試験だけ。書くと format は tc-exam/3
+# seb: 中間試験.seb    # Safe Exam Browser の設定ファイル。試験と授業。書くと format は tc-exam/3
 ```
 
-- **条件のキー** (#1445、[ADR-1445](adr/1445-exam-conditions-in-the-definition-file.md)): `input` は `exam-package@2` の `input` と `tcclass/3` の `assist`、`variant` は `exam-package@2` の `variant`、`classPolicy` は `.tcclass` の `policy` になる。`seb` は下の「SEB の指定」。`assist` の中で省いた項目は `true` (使える)。`input: {}` は指定なしと同じ。`input` と `assist` の中の知らないキー・知らない値・型の違う値は誤りとして開かない
+- **条件のキー** (#1445、[ADR-1445](adr/1445-exam-conditions-in-the-definition-file.md)): `input` は `exam-package@2` の `input` と `.tcclass` の `assist` (§4.8.2)、`variant` は `exam-package@2` の `variant`、`classPolicy` は `.tcclass` の `policy` になる。`seb` は下の「SEB の指定」。`assist` の中で省いた項目は `true` (使える)。`input: {}` は指定なしと同じ。`input` と `assist` の中の知らないキー・知らない値・型の違う値は誤りとして開かない
 - **監督コード** (#1624、[ADR-1624](adr/1624-exam-without-a-proctor-code.md)): `proctorCode` は `false` のときだけ監督コードを省く (§4.7)。真偽値以外は誤りとして開かない。アプリは省くときだけ `false` を書き、使うときはキーごと消す。このキーは条件のキーに数えず、`format` を上げない。知らない前の版の作問画面は監督コードを求める試験を書き出すので、問題が漏れる側には倒れない
-- **種類に合わないキー** (授業の `externalText`・`variant`・`seb`・`proctorCode`、試験の `classPolicy`) は誤りにせず、ファイルに残したまま、書き出しには使わない。条件を持てない形式 (legacy の `.tcexam`) の試験でも使わない
+- **種類に合わないキー** (授業の `externalText`・`variant`・`proctorCode`、試験の `classPolicy`) は誤りにせず、ファイルに残したまま、書き出しには使わない。条件を持てない形式 (legacy の `.tcexam`) の試験でも使わない
 - **`variant` の使える文字**は配布物と同じ (英数字と `-` `_` の 32 文字まで。正本は `packages/author/src/inputConditions.ts` の `parseVariant`)。使えない値を書いたファイルも読めるが、書き出しは止める。授業で `classPolicy` が無いときも書き出さない (既定は当てない)
 - **版**: `tc-exam/1`・`tc-exam/2`・`tc-exam/3` を同じ規則で読む (`/1` や `/2` に、後の版のキーを手で書いても読む)。アプリは、書き戻す結果に `seb` があれば `format` を `tc-exam/3` に、条件のキーが 1 つでもあれば `tc-exam/2` 以上にする。上げるだけで、キーが無くなっても前の版へは戻さない。どちらも無い `/1` のファイルは `/1` のまま。キーを知らない前の版の作問画面は新しい版を開かないので、指定を黙って落とした配布物を作らない
-- **SEB の指定** (#1605、[ADR-1605](adr/1605-exam-definition-points-at-the-seb-file.md)): `seb` は、受験者が開く `.seb` ファイルへの参照。空文字は誤りとして開かない。書き出すたびに `.seb` を読み、Config Key (計算は §6.4) 1 つを `exam-package@2` の `seb.configKeys` に入れる。キーが無ければ `seb: null`。ファイルが無い・読めない・暗号化されている・壊れている・大きすぎるときは、理由を出して書き出さない。`.seb` は配布物に入れない
-- **`.seb` の設定の警告** (この表が正本。判定は `packages/author/src/seb/sebWarnings.ts`): 受験か提出に困ると実機で分かった設定だけを知らせる。書き出しは止めない。ファイルに無いキーは、SEB (macOS 版) の既定値で考える
+- **SEB の指定** (#1605、[ADR-1605](adr/1605-exam-definition-points-at-the-seb-file.md)。授業は #1051、[ADR-1051](adr/1051-class-package-asks-for-seb.md)): `seb` は、受験者や学生が開く `.seb` ファイルへの参照。空文字は誤りとして開かない。書き出すたびに `.seb` を読み、Config Key (計算は §6.4) 1 つを、試験は `exam-package@2` の、授業は `tcclass/4` (§4.8.3) の `seb.configKeys` に入れる。キーが無ければ、試験は `seb: null`、授業は `seb` を持たない版で書く。ファイルが無い・読めない・暗号化されている・壊れている・大きすぎるときは、理由を出して書き出さない。`.seb` は配布物に入れない
+- **`.seb` の設定の警告** (この表が正本。判定は `packages/author/src/seb/sebWarnings.ts`): 解答か提出に困ると実機で分かった設定だけを知らせる (試験と授業で同じ)。書き出しは止めない。ファイルに無いキーは、SEB (macOS 版) の既定値で考える
 
   | 警告 | 出る条件 | 困ること |
   |---|---|---|
   | `legacy-webview` | `browserWindowWebView` が 3 でない (キーが無いときも) | 旧式の WebView になり、C / C++ と Python が動かず、SEB の記録も残らない |
   | `content-filter` | `URLFilterEnableContentFilter` が true | 旧式の WebView に戻る |
   | `downloads` | `allowDownloads` か `allowDownUploads` が false | 答案の ZIP を保存できない |
-  | `uploads` | `allowUploads` が true でない (キーが無いときも。既定は不許可) | 答案の添付も、試験ファイルの選択もできない |
+  | `uploads` | `allowUploads` が true でない (キーが無いときも。既定は不許可) | 答案の添付も、問題のファイルの選択もできない |
   | `screen-capture` | `allowScreenCapture` か `browserMediaCaptureScreen` が true | macOS のアセスメントモードが使われない |
   | `start-url` | `startURL` が editor と同じ origin で、パスが `/seb` でも `/seb/…` でもない | C / C++ と Python が動かない |
   | `url-filter` | `URLFilterEnable` が true で、要るホストのどれかを許す規則が無い | 実行か人間確認が止まる |
@@ -795,7 +812,7 @@ SEB の JS API は、Config Key そのものではなく `SHA-256(ページの U
 
 **`/api/seb/attest` の検査**: 本文の形 → `session-token@2` (形・署名・鍵の環境・30 日の期限。§4.11 と同じ。ほかの種類の token は拒む) → 要求の頻度 → nonce (形・今の署名鍵のものか・署名・期限) → nonce と token の `sessionId` が一致 → URL の origin が CORS の許可リストにあり、資格情報 (`user:pass@`) を含まない → クエリの `sebNonce` がちょうど 1 つで、送られた nonce と同じ。記録の `sessionId` は token の、`chainHash` は nonce の、`environment` は署名した鍵の registry のエントリの値で、`serverTimestamp` は workers の時計。**期限は発行から 2 分** (`SEB_NONCE_TTL_MS`)。発行の時刻が 5 秒より先の未来なら拒む。
 
-**記録する時**: SEB を指定した試験を SEB の中で開いたとき (`inside`)、試験のタブを開き終えた起動のたびに、タブごとに 1 回。URL はページに 1 つなので、タブを 1 つずつ順に進める。届かない・5xx・429 のときは間隔を延ばして取り直し、送り直しても通らない拒否ならその起動ではやめる。**受験・解錠・入力・書き出しは待たせず、画面にも出さない** (ADR-0006。記録が付かなければ、採点側で `seb-not-recorded` になる)。nonce を URL に残したまま読み込み直したときは、起動のはじめに外す。
+**記録する時**: SEB を指定した試験・授業・課題を SEB の中で開いたとき (`inside`)、起動のたびに、そのときあるタブごとに 1 回。授業・課題 (§4.8.3) では、起動の後に作ったタブと、開き直した「削除したファイル」にも 1 回ずつ。URL はページに 1 つなので、タブを 1 つずつ順に進める。届かない・5xx・429 のときは間隔を延ばして取り直し、送り直しても通らない拒否ならその起動ではやめる。**受験・解錠・入力・書き出しは待たせず、画面にも出さない** (ADR-0006。記録が付かなければ、採点側で `seb-not-recorded` になる)。nonce を URL に残したまま読み込み直したときは、起動のはじめに外す。
 
 **この記録で言えないこと**:
 
@@ -845,11 +862,11 @@ legacy の `.tcexam` (§4.7) の後継で、SEB の指定 `seb` と入力条件 
 - **`seb` と `input` は暗号化しない側にあるので、監督コードを入れる前 (解錠の前) に読める**。Config Key は .seb ファイルから誰でも計算できる値で、秘密ではない。読み取り (`parseExamPackageV2`) は署名を見ないので、どちらも使う前に `verifyExamPackageFileV2WithRegistry` で出題者の署名を確かめる
 - **版の違うファイルは「壊れたファイル」と分ける**: 読み手は、違う版のファイル (`exam-package@1` を含む) を `code: "spec-version-mismatch"` で拒否し、ファイルが名乗る版を `unsupportedVersion` (1 以上の整数) に載せる。`specVersion` が無い・整数でないなど、版の形をしていないファイルは壊れているので、`code` は同じでも `unsupportedVersion` は付かない。案内を分けるときは `code` ではなく `unsupportedVersion` の有無を見る
 - **/author の書き出しと editor の取込 (#1144)**: /author の既定の出力で (#1402)、`seb`・`input`・`variant` は試験定義に書かれたとおりに入れる (#1605・#1321・§4.10。キーが無ければどれも null。`seb` は、指した `.seb` の Config Key 1 つ)。`exam-package@2` を開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。知らない版 (3 以上) は「対応するより新しい形式」、読むのをやめた `exam-package@1` は「対応していない古い形式」と案内し、壊れたファイルと分ける (#1403)。`seb` が null でないファイルも開く (#1054。次の「editor の SEB モード」)
-- **editor の SEB モード** (#1054、[ADR-0064](adr/0064-seb-mode-with-config-key-attestation.md) 決定 4・5): 試験の作業スペースで開く `exam-package@2` の `seb` が null でないとき、SEB の中か外かで振る舞いを変える。
+- **editor の SEB モード** (#1054、[ADR-0064](adr/0064-seb-mode-with-config-key-attestation.md) 決定 4・5): 試験の作業スペースで開く `exam-package@2` の `seb` が null でないときと、`-seb` の付いた授業・課題の作業スペース (§4.8.3) で、SEB の中か外かで振る舞いを変える。
   - **SEB の中か**: UA の `SEB/<版>` と、SEB の JS API (`window.SafeExamBrowser`) の両方があるとき (`app/browserSupport.ts` の `isInsideSafeExamBrowser`。エンジンは見ない)。どちらも偽装できるので、SEB で受けたことの保証にはしない (設定の値の照合は、署名つきの記録 `sebAttestation` = #1052 と §6.4 が受け持つ)
-  - **決める時**: 起動時に 1 回だけ決め、起動後に変えない (授業の方針と同じ。#646)。見るのは、入口から届いたファイル (解錠の前)、無ければ前に開いたファイル (再開) で、どちらもゲートが開けるものだけを数える。作業スペースの URL を直に開いたゲートで指定の違うファイルを選んだら、解錠の前に読み込み直して決め直す
+  - **決める時**: 起動時に 1 回だけ決め、起動後に変えない (授業の方針と同じ。#646)。授業・課題では URL だけを見る。試験で見るのは、入口から届いたファイル (解錠の前)、無ければ前に開いたファイル (再開) で、どちらもゲートが開けるものだけを数える。作業スペースの URL を直に開いたゲートで指定の違うファイルを選んだら、解錠の前に読み込み直して決め直す
   - **SEB の中 (SEB モード)**: `sebAttestation` を付ける (上の「SEB の中で受けた記録の手順」)。撮影・画面共有・フルスクリーンを求めず、記録もしない (能力で落とす。フォーカスと可視性の記録は残る)。別のページへ移る導線 (検証アプリ・GitHub・作者へのリンク、文の中のリンク) を出さない (SEB には戻るボタンが無い。SEB 用の入口 `/seb/…` でも同じ)
-  - **SEB の外**: 締め出さない (ADR-0008 の「止めない」)。常時の警告を出し、能力は `seb` が null のときと同じ。`sebAbsent` を、試験のタブを開き終えた起動のたび (初めて開いたときと、再開するたび) に記録する。§6.4 は 1 件でもあれば `seb-opened-outside` にするので、重ねても判定は変わらない
+  - **SEB の外**: 締め出さない (ADR-0008 の「止めない」)。常時の警告を出し、能力は指定が無いときと同じ。`sebAbsent` を、上の「記録する時」と同じ機会に記録する。§6.4 は 1 件でもあれば `seb-opened-outside` にするので、重ねても判定は変わらない
   - 記録するのは SEB の記録を持つ仕様 (`typing-proof@2`) のタブだけ。`seb` を持てる `exam-package@2` のタブは常に `typing-proof@2` なので、legacy のタブが SEB を指定した試験を開くことは無い
 
 #### editor の入力条件 (#1322・#1323、[ADR-1017](adr/1017-signed-exam-input-conditions.md))
@@ -913,7 +930,7 @@ legacy の `.tcexam` (§4.7) の後継で、SEB の指定 `seb` と入力条件 
 |---|---|---|
 | 練習 (`/`・`/casual`) | なし | `typedcode-session` |
 | `/class`・`/assignment`・`/exam` | `-<mode>` | `typedcode-session-class` |
-| 授業・課題の配布物の作業スペース `/w/class/<classId>/<方針>` (補助を切る配布物は `<方針>-assist-<3 ビット>`。§4.8.2) | `-w:class:<encodeURIComponent(classId)>:<方針>` | `typedcode-session-w:class:week-1:classroom` |
+| 授業・課題の配布物の作業スペース `/w/class/<classId>/<方針>` (補助を切る配布物は `<方針>-assist-<3 ビット>` = §4.8.2。SEB で開く配布物は最後に `-seb` = §4.8.3) | `-w:class:<encodeURIComponent(classId)>:<方針>` | `typedcode-session-w:class:week-1:classroom` |
 | 試験の作業スペース `/w/exam/<examId>[/<variant>]` | `-w:exam:<encodeURIComponent(examId)>[:<encodeURIComponent(variant)>]` | `typedcode-session-w:exam:final-2026:B` |
 
 SEB 用の入口 (`/seb/<上の URL>`。#1049 / ADR-0064) は、`/seb` を外した URL と同じ名前空間を使う。
@@ -1886,7 +1903,7 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | **入口 / `/`** | `/` と `/casual` は練習 (casual) のエディタを直接開く (ADR-0046。学生にモードを選ばせない)。`/class` `/assignment` `/exam` は教員が配る直リンクの入口。macOS の Safe Exam Browser で開くときは、どの URL も前に `/seb` を付けられる (`/seb/casual` など。文書の COEP だけが違い、モードと保存領域は同じ。#1049 / ADR-0064)。それ以外のパスは not-found 画面 (入口へのリンクだけ。エディタは初期化せず chunk も読まない) に落とし、タイポ (`/exsm` 等) を黙って練習にしない。ADR-0015 の 4 モード比較カードと「続きから」バッジは撤去した |
 | **(練習) 練習モード / `/casual`** | 素のエディタ・お試し/個人・最低保証 (ADR-0015。表示名「練習/Demo」、内部 id/ルートは `casual`)。利用規約モーダルなし (同意は入口で一度)・画面共有は既定オフでバナーからオプトイン。Turnstile `#0` は維持。proof 整合は不変 |
 | **モード表示** | エディタの下のバーの左端に、試験のときだけ「TypedCode 試験」と出す。ほかのモードでは「TypedCode」(ADR-0046・#1548・#1554。練習・授業・課題の名前は出さない)。別モードへ移るメニューは持たない (ADR-0015 のドロップダウンを撤去)。他モードのセッションへは配られたリンクで戻る |
-| **(授業) 授業モード / `.tcclass`** | URL パス `/class` で入る封印なしモード (ADR-0014)。平文問題ファイル `.tcclass` (`{schema:'tcclass/1', classId, allowed, policy?, bundle}`、暗号・署名なし。`policy` は教員が決める方針 = #645。教材があれば `tcclass/2`、入力の補助を切る指定があれば `tcclass/3` = §4.8.1・§4.8.2) を読み込み問題表示 + N タブ展開。tier ① 自己申告 (root 束縛なし)。fullscreen は受動記録 (要求バナーなし) |
+| **(授業) 授業モード / `.tcclass`** | URL パス `/class` で入る封印なしモード (ADR-0014)。平文問題ファイル `.tcclass` (`{schema:'tcclass/1', classId, allowed, policy?, bundle}`、暗号・署名なし。`policy` は教員が決める方針 = #645。教材があれば `tcclass/2`、入力の補助を切る指定があれば `tcclass/3`、SEB の指定があれば `tcclass/4` = §4.8.1〜§4.8.3) を読み込み問題表示 + N タブ展開。tier ① 自己申告 (root 束縛なし)。fullscreen は受動記録 (要求バナーなし) |
 | **(試験) 封印問題パッケージ / `.tcexam`** | 出題者が Argon2id + AES-256-GCM で封印し ECDSA-P256 署名した問題ファイル。Moodle で事前配布 |
 | **(試験) 監督コード / `startToken`** | T0 に監督が解禁する 8 文字 Crockford Base32 (40bit)。封印を解錠しチェーン根に焼かれる |
 | **(試験) 監督コードなしの試験** | 公開の固定値を監督コードにして封印した試験 (§4.7、ADR-1624)。受け取った人は誰でも開ける。答案は T0 以降に始めたことを示さない |

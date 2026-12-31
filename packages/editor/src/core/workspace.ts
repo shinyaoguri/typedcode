@@ -1,9 +1,9 @@
 /**
  * 配布物ごとの作業スペース (#646 / ADR-0062、試験は #889 / ADR-0063)。
  *
- * 授業・課題の配布物 (`.tcclass`) は `classId`・方針・入力の補助の指定 (#1315) の組ごとに、試験の問題パッケージ (`.tcexam`) は `examId` と
+ * 授業・課題の配布物 (`.tcclass`) は `classId`・方針・入力の補助の指定 (#1315)・SEB の指定の有無 (#1051) の組ごとに、試験の問題パッケージ (`.tcexam`) は `examId` と
  * `variant` の組ごとに、1 つの作業スペースで開く。作業スペースは URL
- * (`/w/class/<encodeURIComponent(classId)>/<方針>[-assist-<3 ビット>]`・`/w/exam/<encodeURIComponent(examId)>[/<variant>]`) で決まり、
+ * (`/w/class/<encodeURIComponent(classId)>/<方針>[-assist-<3 ビット>][-seb]`・`/w/exam/<encodeURIComponent(examId)>[/<variant>]`) で決まり、
  * mode・方針・保存領域の名前空間はすべて URL から同期的に導く (typing-proof@2 は `mode` を root に束縛するので、
  * タブを作る前に決まっていないといけない)。
  *
@@ -50,12 +50,14 @@ export interface ClassWorkspace {
   classId: string;
   /**
    * 名前空間と URL に入れる設定の名前。方針 (`classroom` / `take-home` / `custom-<3 ビット>`) に、切る補助があれば
-   * `-assist-<3 ビット>` を足す (#1315)
+   * `-assist-<3 ビット>` を、SEB で開く指定があれば最後に `-seb` を足す (#1315・#1051)
    */
   settingsName: string;
   policy: ClassPolicy;
   /** 入力の補助の指定。何も切らなければ null */
   assist: TypingAssistSetting | null;
+  /** SEB で開く指定があるか (#1051)。Config Key は入れない (照合は答案の検証で行い、エディタは使わない) */
+  seb: boolean;
   /** proof に束縛する mode。スクリーンショットを撮る方針なら class、撮らないなら assignment */
   mode: 'class' | 'assignment';
   namespace: StorageNamespace;
@@ -104,24 +106,33 @@ function assistSuffix(assist: TypingAssistSetting | null): string {
   return `-assist-${[assist.completion, assist.brackets, assist.indent].map((on) => (on ? '1' : '0')).join('')}`;
 }
 
-/** 設定の名前を方針と補助に戻す。知らない名前と、同じ設定の別の名前 (`-assist-111`) は null */
-function classSettingsFromName(name: string): Pick<ClassWorkspace, 'policy' | 'assist'> | null {
+/** SEB で開く指定があるときに、設定の名前の最後に付けるもの (ADR-1051) */
+const SEB_SUFFIX = '-seb';
+
+/** 作業スペースを分ける設定 */
+type ClassSettings = Pick<ClassWorkspace, 'policy' | 'assist' | 'seb'>;
+
+/** 設定の名前を方針・補助・SEB の指定の有無に戻す。知らない名前と、同じ設定の別の名前 (`-assist-111`) は null */
+function classSettingsFromName(settingsName: string): ClassSettings | null {
+  const seb = settingsName.endsWith(SEB_SUFFIX);
+  const name = seb ? settingsName.slice(0, -SEB_SUFFIX.length) : settingsName;
   const bits = ASSIST_SUFFIX.exec(name);
   const assist = bits && { completion: bits[1] === '1', brackets: bits[2] === '1', indent: bits[3] === '1' };
   const suffix = assistSuffix(assist);
   if (bits && suffix === '') return null;
   const policy = classPolicyFromName(name.slice(0, name.length - suffix.length));
-  return policy && { policy, assist };
+  return policy && { policy, assist, seb };
 }
 
-function classWorkspace(classId: string, policy: ClassPolicy, assist: TypingAssistSetting | null): ClassWorkspace {
+function classWorkspace(classId: string, { policy, assist, seb }: ClassSettings): ClassWorkspace {
   const suffix = assistSuffix(assist);
-  const settingsName = classPolicyName(policy) + suffix;
+  const settingsName = classPolicyName(policy) + suffix + (seb ? SEB_SUFFIX : '');
   return {
     classId,
     settingsName,
     policy: { ...policy },
     assist: assist && suffix !== '' ? { ...assist } : null,
+    seb,
     mode: policy.screenshots ? 'class' : 'assignment',
     namespace: workspaceNamespace('class', classId, settingsName),
   };
@@ -137,7 +148,7 @@ export function classWorkspaceFromPath(pathname: string): ClassWorkspace | null 
   const [encodedId, settingsName] = segments as [string, string];
   const settings = classSettingsFromName(settingsName.toLowerCase());
   const classId = decodeSegment(encodedId);
-  return settings && classId !== null ? classWorkspace(classId, settings.policy, settings.assist) : null;
+  return settings && classId !== null ? classWorkspace(classId, settings) : null;
 }
 
 /** 作業スペースの URL パスのうち、種別より後の部分 (末尾の `/` は 1 つまで無視する)。その種別の URL でなければ null */
@@ -170,10 +181,10 @@ export function classWorkspacePath(
 export function classWorkspaceFor(
   classId: string,
   policy: ClassPolicy,
-  assist: TypingAssistSetting | null = null
+  { assist = null, seb = false }: Partial<Omit<ClassSettings, 'policy'>> = {}
 ): ClassWorkspace | null {
   return ifUrlReturns(
-    () => classWorkspace(classId, policy, assist),
+    () => classWorkspace(classId, { policy, assist, seb }),
     (w) => classWorkspacePath(w, ''),
     classWorkspaceFromPath
   );
@@ -239,9 +250,12 @@ export function examWorkspaceFor(examId: string, variant: string | null): ExamWo
   );
 }
 
-/** 配布物の補助の指定。無ければ null (方針と違い、読み込んだ場所の指定は引き継がない。指定の無い配布物は今と同じに動く) */
-export function assistOfPackage(pkg: AnyClassPackage): TypingAssistSetting | null {
-  return 'assist' in pkg ? pkg.assist : null;
+/**
+ * 配布物の補助の指定と、SEB で開く指定の有無 (`classWorkspaceFor` に渡す分)。方針と違い、読み込んだ場所の指定は引き継がない
+ * (指定の無い配布物は今と同じに動く)
+ */
+export function settingsOfPackage(pkg: AnyClassPackage): Pick<ClassWorkspace, 'assist' | 'seb'> {
+  return { assist: ('assist' in pkg && pkg.assist) || null, seb: 'seb' in pkg };
 }
 
 /** 読み込む場所。作業スペースの中か、入口 (`/` `/class` `/assignment`) か */

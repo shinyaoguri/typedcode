@@ -34,9 +34,10 @@ export interface ExportCenterHost {
   onTargetChange(exam: IndexedExam | undefined): void;
 }
 
-/** 選んだ `.seb` の警告の数。SEB を持てない形式では、指定を使わないので 0 */
+/** 選んだ `.seb` の警告の数。SEB を持てない形式 (legacy の試験) では、指定を使わないので 0 */
 function sebWarningCount(exam: IndexedExam, workspace: AuthorWorkspace, format: ExamPackageFormat): number {
-  if (exam.status !== 'ok' || !CAN_SET_INPUT_CONDITIONS[format]) return 0;
+  if (exam.status !== 'ok') return 0;
+  if (exam.definition.kind === 'exam' && !CAN_SET_INPUT_CONDITIONS[format]) return 0;
   const seb = examSeb(exam.path, exam.definition, workspace.index, import.meta.env.VITE_EDITOR_URL);
   return seb.state === 'ok' ? seb.warnings.length : 0;
 }

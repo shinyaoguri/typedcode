@@ -12,7 +12,7 @@ import type { ExamDefinition } from './definitions.js';
 import { resolveWorkspaceReference } from './paths.js';
 
 export type ExamSeb =
-  /** 指定していない (授業の指定も、使わないので同じ) */
+  /** 指定していない */
   | { readonly state: 'none' }
   /** 参照の先にファイルが無い (参照が解決できない場合を含む)。`reference` は書かれたまま */
   | { readonly state: 'missing'; readonly reference: string }
@@ -28,11 +28,11 @@ export type ExamSeb =
 
 export function examSeb(
   examPath: string,
-  { kind, seb: reference, languages }: Pick<ExamDefinition, 'kind' | 'seb' | 'languages'>,
+  { seb: reference, languages }: Pick<ExamDefinition, 'seb' | 'languages'>,
   index: WorkspaceIndex,
   editorOrigin: string
 ): ExamSeb {
-  if (kind !== 'exam' || reference === undefined) return { state: 'none' };
+  if (reference === undefined) return { state: 'none' };
   const resolved = resolveWorkspaceReference(examPath, reference);
   const target = resolved.ok ? resolved.path.normalize('NFC') : null;
   const path = index.files.find((file) => file.normalize('NFC') === target);

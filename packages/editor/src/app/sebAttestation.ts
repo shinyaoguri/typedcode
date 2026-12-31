@@ -1,9 +1,8 @@
 /**
- * SEB の中で受験したことの記録 (#1052) の、ページ・SEB の JS API・タブへの配線。手順は
+ * SEB の中で開いたことの記録 (#1052) の、ページ・SEB の JS API・タブへの配線。手順は
  * `services/SebAttestationRecorder.ts`。
  */
 
-import { recordsSebEvidence } from '../config/proofSpec.js';
 import type { EventRecorder } from '../core/EventRecorder.js';
 import { t } from '../i18n/index.js';
 import { SebAttestationClient } from '../services/SebAttestationClient.js';
@@ -37,12 +36,10 @@ export function removeStaleSebNonce(): string | null {
 }
 
 /**
- * いまあるタブのそれぞれに、SEB の中で受験したことの記録を付け始める (起動のたびに 1 回ずつ)。待たずに返る。
- *
- * 試験のタブはこの時点で開き終えていて、始まった後に足したり開き直したりする経路は無い (`TabManager.setExamLock`)
- * ので、後から来るタブは見ない。署名を頼む先が無い構成 (VITE_API_URL 未設定) では null
+ * SEB の中で開いたことの記録を付けるもの。ページに 1 つだけ作り、記録するタブは `start` に渡す (起動時にあるタブと、
+ * 授業・課題 (#1051) で後から作った・開き直したタブ)。署名を頼む先が無い構成 (VITE_API_URL 未設定) では null
  */
-export function startSebAttestation(
+export function createSebAttestation(
   tabManager: TabManager,
   eventRecorder: EventRecorder,
   staleConfigKey: string | null
@@ -82,11 +79,5 @@ export function startSebAttestation(
   );
   tabManager.setOnSigningTokenAdopted(() => recorder.resume());
   window.addEventListener('online', () => recorder.notifyOnline());
-  recorder.start(
-    tabManager
-      .getAllTabs()
-      .filter((tab) => recordsSebEvidence(tab.typingProof.spec))
-      .map((tab) => tab.id)
-  );
   return recorder;
 }

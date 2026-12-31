@@ -20,6 +20,7 @@ describe('terms version', () => {
   it.each([
     ['1.0', 'the terms before typing-proof@2 became the default (#1386)'],
     ['1.1', 'the terms without the Safe Exam Browser record (#1602)'],
+    ['1.2', 'the terms that kept the Safe Exam Browser record to exams (#1051)'],
   ])('asks again someone who accepted %s, %s', (version) => {
     storeAcceptance(version);
     expect(hasAcceptedTerms()).toBe(false);

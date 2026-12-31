@@ -15,7 +15,7 @@
  *   `policy` / `seb` / `input` / `variant`)、目次は `button[data-exam-toc]` (同じ値)。入力欄は `[data-field]` = `exam-id` / `kind` /
  *   `languages` / `proctor-code` (`required` / `none`) / `seb` / `external-text` / `assist` / `class-policy` / `variant` と、補助の項目 `input[data-assist]`
  *   (`completion` / `brackets` / `indent`)。使えない値の欄は `aria-invalid="true"`。案内は `[data-note]`
- *   (`no-proctor-code` / `accommodation` / `accommodation-class` / `seb-separate`)。`seb` の値は `.seb` のパス (指定しないなら空文字、
+ *   (`no-proctor-code` / `accommodation` / `accommodation-class` / `seb-separate` / `seb-omits-recording`)。`seb` の値は `.seb` のパス (指定しないなら空文字、
  *   見つからない参照は `missing:<参照>`)、取り込むボタンは `data-action="import-seb"`、読めた `.seb` の
  *   `[data-seb-summary]` に `data-config-key` (先頭 8 桁)・`data-start-host`、警告は `li[data-seb-warning]`
  *   (`SebWarningKind`。`url-filter` は `data-hosts` も)。先頭の `data-action="open-export"` は配布のビューを開く。
@@ -290,9 +290,10 @@ export function mountExamForm(context: ViewContext): ViewInstance {
   const policyEffect = hint('');
   sections.policy.append(setting(t('author.exam.policy'), t('author.exam.policyHint'), classPolicy, policyEffect));
 
-  // Safe Exam Browser (試験だけ。#1605)
+  // Safe Exam Browser (#1605。授業は #1051)
   const seb = choice('seb', []);
   const sebError = fieldError(seb);
+  const sebOmitsRecording = hint(t('author.exam.noteSebOmitsRecording'), 'seb-omits-recording');
   const importSeb = el('button', 'btn btn-secondary', t('author.exam.sebImport'));
   importSeb.type = 'button';
   importSeb.dataset.action = 'import-seb';
@@ -319,7 +320,7 @@ export function mountExamForm(context: ViewContext): ViewInstance {
       sebError.element,
       importSeb,
       sebFile,
-      live(sebSummary, sebWarnings)
+      live(sebSummary, sebOmitsRecording, sebWarnings)
     )
   );
 
@@ -613,7 +614,7 @@ export function mountExamForm(context: ViewContext): ViewInstance {
       basic: true,
       problems: true,
       policy: !isExam,
-      seb: isExam && conditions,
+      seb: conditions,
       input: conditions,
       variant: isExam && conditions,
     };
@@ -648,6 +649,8 @@ export function mountExamForm(context: ViewContext): ViewInstance {
     for (const { name, box } of assistBoxes) box.checked = input.assist === 'unspecified' || input.assist[name];
     const notes = inputConditionNotes(toPackageInput(input), isExam && exam.seb !== undefined);
     sebSeparate.hidden = !notes.sebSeparate;
+    // 実施のしかたの説明 (画面共有と全画面の記録) は、SEB の中では当てはまらない
+    sebOmitsRecording.hidden = isExam || exam.seb === undefined || exam.classPolicy !== 'classroom';
     accommodation.hidden = !(isExam && notes.accommodation);
     accommodationClass.hidden = isExam || !toClassAssist(input);
   };
