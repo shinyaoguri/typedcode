@@ -120,6 +120,23 @@ describe('exam-package@2 file: round trip', () => {
   });
 });
 
+describe('exam-package@2 file: a large exam', () => {
+  // 形式の検査が例外を投げていた長さ (#1633)
+  it('writes, reads back, verifies and decrypts a file with more than 5,000,000 characters of ciphertext', async () => {
+    const [first, ...rest] = BUNDLE.problems;
+    const bundle: ExamBundle = {
+      ...BUNDLE,
+      problems: [{ ...first!, statement: '0123456789abcdef'.repeat(250_000) }, ...rest],
+    };
+    const file = reread(await buildExamPackageV2(NO_SEB_INPUT, bundle, START_TOKEN, signer));
+    expect(file.cipher.ciphertext.length).toBeGreaterThan(5_000_000);
+    expect(await verifyExamPackageFileSignatureV2(file, publicKey)).toBe(true);
+    const decrypted = await decryptExamPackageV2(file, START_TOKEN);
+    // 食い違ったときに数 MB の差分を出さないよう、真偽で比べる
+    expect(decrypted.ok && decrypted.plaintext === encodeExamBundle(bundle)).toBe(true);
+  });
+});
+
 describe('exam-package@2 file: the SEB requirement before the proctor code', () => {
   it.each([
     ['null when SEB is not required', () => noSebFile, null],

@@ -8,6 +8,9 @@ import { waitDialogClosed, waitDialogOpen } from './scenario.js';
  * `.closed-tab-item` の data-*) だけ。
  */
 
+/** 開いている一覧。閉じた一覧は、消える動きの間 `.hidden` のまま DOM に残るので除く */
+export const CLOSED_TABS_DIALOG = '[data-dialog="closed-tabs"]:not(.hidden)';
+
 /** 一覧の 1 行 (`.closed-tab-item` の data-*) */
 export interface ClosedTabRow {
   id: string;
@@ -25,7 +28,7 @@ export async function openClosedTabs(app: EditorApp): Promise<void> {
 
 /** 開いている一覧の行 (表示順 = 閉じた時刻の新しい順) */
 export function closedTabRows(app: EditorApp): Promise<ClosedTabRow[]> {
-  return app.page.locator('[data-dialog="closed-tabs"] .closed-tab-item').evaluateAll((els) =>
+  return app.page.locator(`${CLOSED_TABS_DIALOG} .closed-tab-item`).evaluateAll((els) =>
     (els as HTMLElement[]).map((el) => ({
       id: el.dataset.tabId ?? '',
       filename: el.dataset.filename ?? '',
@@ -38,7 +41,7 @@ export function closedTabRows(app: EditorApp): Promise<ClosedTabRow[]> {
 
 /** 一覧を閉じる (`data-action="close"`) */
 export async function closeClosedTabs(app: EditorApp): Promise<void> {
-  await app.page.locator('[data-dialog="closed-tabs"] .modal-footer [data-action="close"]').click();
+  await app.page.locator(`${CLOSED_TABS_DIALOG} .modal-footer [data-action="close"]`).click();
   await waitDialogClosed(app, 'closed-tabs');
 }
 
@@ -66,7 +69,7 @@ export async function openClosedTabsUntilListed(app: EditorApp, tabId: string): 
 /** 開いている一覧で `tabId` の「開き直す」を押し、一覧が閉じてそのタブがアクティブになるまで待つ */
 export async function reopenClosedTab(app: EditorApp, tabId: string): Promise<void> {
   await app.page
-    .locator(`[data-dialog="closed-tabs"] .closed-tab-item[data-tab-id="${tabId}"] [data-action="reopen"]`)
+    .locator(`${CLOSED_TABS_DIALOG} .closed-tab-item[data-tab-id="${tabId}"] [data-action="reopen"]`)
     .click();
   await waitDialogClosed(app, 'closed-tabs');
   await expect(app.page.locator(`#editor-tabs .editor-tab[data-tab-id="${tabId}"]`)).toHaveAttribute(

@@ -3,6 +3,7 @@ import { EditorApp, readAllProofEvents } from '../helpers/app.js';
 import { clickExplorerAction, deleteFile } from '../helpers/explorer.js';
 import { runVerifyCli } from '../helpers/verifyCli.js';
 import {
+  CLOSED_TABS_DIALOG,
   closeClosedTabs,
   closedTabRows,
   openClosedTabs,
@@ -59,7 +60,7 @@ test('削除したファイルは閉じたタブとして新しい順に一覧�
     { id: a.id, filename: a.filename, language: a.language, eventCount: aBefore.totalEvents },
   ]);
   expect(rows[0]!.archivedAt).toBeGreaterThanOrEqual(rows[1]!.archivedAt);
-  await expect(page.locator('[data-dialog="closed-tabs"]')).toHaveAttribute('data-count', '2');
+  await expect(page.locator(CLOSED_TABS_DIALOG)).toHaveAttribute('data-count', '2');
 
   // 閉じたタブはリロードで開いたタブとして蘇らない (#145)
   await closeClosedTabs(app);

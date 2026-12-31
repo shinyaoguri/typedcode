@@ -192,7 +192,7 @@ test('c: @nightly 選んだ add.c と add.h のコンパイルエラーは、そ
   const brokenAddC = 'int add(int a, int b) { return a + b }';
   await setTabCode(app, addC, `#include "add.h"\n${brokenAddC}\n`);
   expect(await runEntry(main), `terminal:\n${await terminalText(page)}`).toBe('failure');
-  expect(await terminalText(page)).toMatch(/add\.c:2:\d+: error: expected ';'/);
+  await expect.poll(() => terminalText(page)).toMatch(/add\.c:2:\d+: error: expected ';'/);
   await expect.poll(() => errorLinesIn(addC)).toEqual([brokenAddC]);
   expect(await errorLinesIn(main)).toEqual([]);
   expect(await errorLinesIn(addH)).toEqual([]);
@@ -203,7 +203,9 @@ test('c: @nightly 選んだ add.c と add.h のコンパイルエラーは、そ
   const brokenAddH = 'static inline int twice(int x) { return x * undefined_factor; }';
   await setTabCode(app, addH, `${ADD_H}${brokenAddH}\n`);
   expect(await runEntry(main, 60_000), `terminal:\n${await terminalText(page)}`).toBe('failure');
-  expect(await terminalText(page)).toMatch(/add\.h:2:\d+: error: use of undeclared identifier 'undefined_factor'/);
+  await expect
+    .poll(() => terminalText(page))
+    .toMatch(/add\.h:2:\d+: error: use of undeclared identifier 'undefined_factor'/);
   await expect.poll(() => errorLinesIn(addH)).toEqual([brokenAddH]);
   expect(await errorLinesIn(main)).toEqual([]);
   expect(await errorLinesIn(addC)).toEqual([]);
@@ -237,7 +239,7 @@ test('c: @nightly 改名とタブを閉じることは次の run で効き、実
   await setTabCode(app, addC, ADD_C.replace('a + b', 'a * b'));
   await page.locator('#stdin-eof-btn').click();
   expect(await waitOutcome(page, first, 60_000), `terminal:\n${await terminalText(page)}`).toBe('success');
-  expect(await terminalLines()).toContain('sum=5');
+  await expect.poll(terminalLines).toContain('sum=5');
 
   // 実行中に書き換えてから止め、もう一度動かすと、今の中身 (a - b) で動く
   await app.switchToTab(main);
@@ -252,7 +254,7 @@ test('c: @nightly 改名とタブを閉じることは次の run で効き、実
   await expect(page.locator(TERMINAL)).toHaveAttribute('data-stdin-state', 'open', { timeout: FIRST_RUN_TIMEOUT_MS });
   await page.locator('#stdin-eof-btn').click();
   expect(await waitOutcome(page, third, 60_000), `terminal:\n${await terminalText(page)}`).toBe('success');
-  expect(await terminalLines()).toContain('sum=-1');
+  await expect.poll(terminalLines).toContain('sum=-1');
 
   // 改名は次の run の名前に効く (選んだ集合はタブの ID で持つので、選び直さなくてよい)
   await setTabCode(app, main, MAIN);
@@ -262,7 +264,7 @@ test('c: @nightly 改名とタブを閉じることは次の run で効き、実
   await expect(page.locator('#program-sources-btn')).toHaveAttribute('data-program-sources-count', '2');
   expect(await runEntry(main, 60_000), `terminal:\n${await terminalText(page)}`).toBe('success');
   expect(await typedSources()).toEqual(['main.c', 'plus.c']);
-  expect(await terminalLines()).toContain('sum=5');
+  await expect.poll(terminalLines).toContain('sum=5');
 
   // 選んだタブを閉じると、次の run には入らない (定義が無くなってリンクに失敗する)
   await closeTab(addC);
@@ -290,6 +292,6 @@ test('c: @nightly docs/examples の count-lines (3 ファイル) が、入力フ
     await setRunFiles(page, [textFile('sample.txt', content)]);
     expect(await runEntry(main), `terminal:\n${await terminalText(page)}`).toBe('success');
     expect(await typedSources()).toEqual(['main.c', 'lines.c']);
-    expect(await terminalLines(), JSON.stringify(content)).toContain(expected);
+    await expect.poll(terminalLines, { message: JSON.stringify(content) }).toContain(expected);
   }
 });
