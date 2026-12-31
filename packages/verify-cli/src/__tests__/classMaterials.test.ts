@@ -19,12 +19,14 @@ import {
   sourceSha256,
   type ClassAttachmentTabInput,
   type ClassPackageWithMaterials,
+  type ClassSebEvidence,
   type TypingAssistCheck,
 } from '@typedcode/shared';
 import { formatClassMaterials } from '../output.js';
 import { createDirNamer } from '../extractSources.js';
 import { createInputRecords, verifyInput, type InputOptions, type InputRecords } from '../verifyInput.js';
 import { templatedClassProof } from './helpers/classProof.js';
+import { frozenPath } from './helpers/frozenV2.js';
 import { fixture, runSourceCli } from './helpers/runCli.js';
 
 /** 実 PoSW 付きの有効 proof (`filename: valid`・`content: ok`・`language: javascript`)。同梱ソースの期待名は `valid.js` */
@@ -130,6 +132,7 @@ describe('verifyInput with a class package (#1258)', () => {
       problemId: 'sum',
       outputs: { status: 'included', files: [{ path: 'output/result.txt', size: 7 }], source: 'same' },
       assist: { code: 'assist-not-specified', turnedOff: [], differences: [] },
+      seb: { status: 'not-applicable', code: 'seb-not-specified' },
     });
     expect(logged.join('\n')).toMatch(/^Materials:\s+MATCH: /m);
   });
@@ -283,6 +286,81 @@ describe('the typing aids in the text output (#1315)', () => {
       'Typing aids: DIFFERS: the class package turns off completion, but the proof records them as on',
       ...[1, 2, 3, 4, 5].map((n) => `  on:        completion @ event ${n}`),
       '  (+2 more)',
+    ]);
+  });
+});
+
+// 鍵の要る結果 (一致・合わない) と、検証 Web と同じ結果になることは verify の `classSebParity.test.ts` が見る
+describe('the SEB records compared with the class package (#1639)', () => {
+  /** SEB を指定した授業の原本 */
+  const SEB_PACKAGE_JSON = encodeClassPackage({
+    classId: 'week-5',
+    allowed: { languages: ['c'] },
+    bundle: { schema: EXAM_BUNDLE_SCHEMA, problems: [{ problemId: 'sum', statement: '# 合計' }] },
+    seb: { configKeys: ['a'.repeat(64)] },
+  });
+
+  it.each([
+    ['a typing-proof@2 without a SEB record', frozenPath('casual.proof.json'), 'seb-not-recorded'],
+    ['a legacy proof', fixture('proofs', 'valid.json'), 'seb-unsupported-spec'],
+  ])('keeps exit 0 for %s, and tells the reason in the result', (_label, proof, code) => {
+    const [original, out] = [tempPath('week-5.tcclass'), tempPath('result.json')];
+    writeFileSync(original, SEB_PACKAGE_JSON);
+
+    const res = runSourceCli([proof, '--mode', 'fast', '--class-package', original, '--result-json', out]);
+
+    expect(res.exitCode, res.stderr).toBe(0);
+    expect(JSON.parse(readFileSync(out, 'utf-8'))[0]).toMatchObject({
+      valid: true,
+      policyViolations: [],
+      classMaterials: { seb: { code } },
+    });
+  });
+
+  const lines = (seb: ClassSebEvidence): string[] =>
+    plain(formatClassMaterials({ code: 'unidentified', listing: 'no-list', seb }))
+      .split('\n')
+      .filter((line) => /^SEB:|@ event/.test(line));
+
+  it('has a sentence of its own for every result', () => {
+    const none = {
+      matchedEventIndexes: [],
+      mismatchedEventIndexes: [],
+      absentEventIndexes: [],
+      untrustedEnvironmentEventIndexes: [],
+    };
+    const evaluated = ['seb-match', 'seb-config-key-mismatch', 'seb-opened-outside', 'seb-not-recorded'] as const;
+    const notApplicable = ['seb-not-specified', 'seb-unsupported-spec', 'seb-other-package'] as const;
+
+    expect([
+      ...evaluated.flatMap((code) => lines({ status: 'evaluated', code, ...none })),
+      ...notApplicable.flatMap((code) => lines({ status: 'not-applicable', code })),
+    ]).toEqual([
+      'SEB:         MATCH: every SEB record that counts matches a Config Key of the class package',
+      'SEB:         MISMATCH: a SEB record does not match any Config Key of the class package',
+      'SEB:         OPENED OUTSIDE SEB: the proof records that it was opened outside SEB',
+      'SEB:         NO RECORD: the class package asks for SEB, but the proof has no SEB record that counts',
+      'SEB:         NOT SPECIFIED: the class package does not ask for SEB',
+      'SEB:         NOT COMPARED: the spec of this proof does not record SEB',
+      'SEB:         NOT COMPARED: the proof is not confirmed as an answer to this class package',
+    ]);
+  });
+
+  it('names the events by kind, only the first ones of a long list', () => {
+    expect(
+      lines({
+        status: 'evaluated',
+        code: 'seb-opened-outside',
+        matchedEventIndexes: [1],
+        mismatchedEventIndexes: [2],
+        absentEventIndexes: [3, 4, 5, 6, 7, 8, 9],
+        untrustedEnvironmentEventIndexes: [10],
+      }).slice(1)
+    ).toEqual([
+      '  match:          @ event 1',
+      '  does not match: @ event 2',
+      '  opened outside: @ event 3, 4, 5, 6, 7 (+2 more)',
+      '  not counted (key of an untrusted environment): @ event 10',
     ]);
   });
 });

@@ -24,6 +24,7 @@ import {
 } from '@typedcode/shared';
 import { templatedClassProof } from '../../../../verify-cli/src/__tests__/helpers/classProof.js';
 import { t } from '../../i18n/index.js';
+import { classMaterialsView } from '../classMaterials.js';
 import { closeSubmissions, openSubmission, type OpenedSubmission } from '../../ui/__tests__/submissionWorkerStack.js';
 
 // happy-dom 環境では import.meta.url が file: にならないので、パッケージルート (= cwd) から引く
@@ -102,12 +103,14 @@ async function open(name: string, submission: Uint8Array): Promise<OpenedSubmiss
   return openSubmission(new File([submission as BlobPart], name), {}, 'fast');
 }
 
-/** 検証 Web のタブの照合の結果 (proof の名前 → 結果)。`name` は JSON 単体のときの proof の名前 */
+/** 検証 Web のカードに出す照合の結果 (proof の名前 → 結果)。`name` は JSON 単体のときの proof の名前 */
 function webComparisons(web: OpenedSubmission, name: string): Record<string, Comparison | undefined> {
   return Object.fromEntries(
-    web.proofTabs().map(({ id, classMaterials }) => {
-      const { proofPath: _path, ...check } = classMaterials ?? {};
-      return [web.pathOf(id) ?? name, classMaterials && (check as Comparison)];
+    web.proofTabs().map((tab) => {
+      const view = classMaterialsView(tab);
+      if (view?.state !== 'compared') return [web.pathOf(tab.id) ?? name, undefined];
+      const { proofPath: _path, ...check } = view.check;
+      return [web.pathOf(tab.id) ?? name, check];
     })
   );
 }

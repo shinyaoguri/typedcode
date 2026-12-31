@@ -1,13 +1,15 @@
 /**
- * SEB (Safe Exam Browser) の記録と、問題パッケージの SEB の指定 (Config Key) の照合、その opt-in の受理要件
- * (#1053 / ADR-0064 決定 3 の 5・ADR-0069 決定 5、system-spec §6.4)。
+ * SEB (Safe Exam Browser) の記録と、配布物の SEB の指定 (Config Key) の照合、その opt-in の受理要件
+ * (#1053 / ADR-0064 決定 3 の 5・ADR-0069 決定 5、system-spec §6.4)。配布物は、試験の問題パッケージと、授業・課題の `.tcclass`
+ * (#1639 / ADR-1051、system-spec §5.2.2)。
  *
  * 検証 Web と verify-cli が同じ結果を出すための純関数で、**照合するのはここだけ**。受理に使うのは採点者が verify-cli の
  * `--require-seb` を立てたときだけで、Web は表示だけ (ADR-0061 の監視証拠の要件と同じ形)。
  *
  * 守ること:
  * - **材料は検証を通った値だけ**: 記録は署名・鍵・`chainHash` の検査を通ったもの (`detail.sebAttestations`)、Config Key は
- *   束縛の検査をすべて通った問題パッケージのもの (`detail.examBinding.seb`)。渡されただけのパッケージの値は使わない
+ *   束縛の検査をすべて通った問題パッケージのもの (`detail.examBinding.seb`)。渡されただけのパッケージの値は使わない。授業の
+ *   配布物には署名も束縛も無いので、採点者が渡した原本の値をそのまま使い、結果はいつも参考 (`--require-seb` の材料にしない)
  * - **信頼しない環境の鍵の記録は数えない** (#987。時刻アンカーと同じ扱い)。番号だけを添える
  * - **「合わない」と「照合の対象外」を分ける**: 対象外 (SEB の指定が無い・パッケージが無い・束縛を確かめていない・記録しない
  *   仕様) は記録について何も言わない。`--require-seb` を立てたら、対象外も受理しない (SEB で受けたと確かめられないので)
@@ -23,8 +25,10 @@ import type {
   SebPolicy,
   SebViolationCode,
 } from './acceptancePolicy.js';
+import type { ClassAttachmentCheck } from './exam/classAttachments.js';
 import type { SpecId, SpecVerificationResult } from './specs/types.js';
 import type { SebAttestationPayloadV1 } from './specs/typingProofV2/payloads.js';
+import type { AnyClassPackage } from './types/exam.js';
 import type { StoredEvent } from './types/proof.js';
 import { iterateSha256HexSync } from './utils/hashUtils.js';
 
@@ -66,15 +70,43 @@ export interface EvaluatedSebEvidence {
 
 export type SebEvidence = EvaluatedSebEvidence | { status: 'not-applicable'; code: SebNotApplicableCode };
 
-export interface SebEvidenceInput {
+/** 授業の配布物で、照合の対象にならない理由。並びは優先順 */
+export type ClassSebNotApplicableCode =
+  /** 配布物が SEB を指定していない (`tcclass/4` でない) */
+  | 'seb-not-specified'
+  /** SEB を記録しない仕様の proof (typing-proof@2 でない) */
+  | 'seb-unsupported-spec'
+  /** 渡された配布物の答案ではない */
+  | 'seb-other-package';
+
+export type ClassSebEvidence = EvaluatedSebEvidence | { status: 'not-applicable'; code: ClassSebNotApplicableCode };
+
+/**
+ * 検証を通った proof から取り出した、照合の材料。**受験者が書ける値 (URL とハッシュ) を含む**ので、このまま画面や出力に出さない
+ */
+export type SebRecords =
+  /** SEB を記録しない仕様の proof */
+  | { recordedBySpec: false }
+  | {
+      recordedBySpec: true;
+      /** 署名・鍵・`chainHash` の検査を通って数える `sebAttestation` */
+      attestations: { eventIndex: number; url: string; configKeyHash: string }[];
+      absentEventIndexes: number[];
+      untrustedEnvironmentEventIndexes: number[];
+    };
+
+export interface SebRecordsInput {
   /** `verifyProofBySpec` の結果 */
   verification: SpecVerificationResult;
   /** 整合性が通ったか (`projectSpecResult` の `result.integrityValid`。問題束縛の失敗は含まない) */
   integrityValid: boolean;
-  /** 検証器に問題パッケージを渡したか */
-  examPackageProvided: boolean;
   /** 検証した proof のイベント */
   events: readonly StoredEvent[];
+}
+
+export interface SebEvidenceInput extends SebRecordsInput {
+  /** 検証器に問題パッケージを渡したか */
+  examPackageProvided: boolean;
 }
 
 /** 仕様が SEB を記録するか。仕様を足して書き忘れると tsc が落ちる */
@@ -111,33 +143,105 @@ function matchCodeOf(evidence: Omit<EvaluatedSebEvidence, 'status' | 'code'>): S
 }
 
 /**
- * SEB の記録を、問題パッケージの Config Key と照合する (純関数)。整合性が通らなかった proof と、検査を実施していない proof は
- * null: 記録の中身を信用できないので、何も言わない。
+ * 検証を通った proof から SEB の記録を取り出す (純関数)。整合性が通らなかった proof と、検査を実施していない proof は null:
+ * 記録の中身を信用できないので、何も言わない。
  */
-export function summarizeSebEvidence(input: SebEvidenceInput): SebEvidence | null {
-  const { verification, integrityValid, examPackageProvided, events } = input;
+export function collectSebRecords({ verification, integrityValid, events }: SebRecordsInput): SebRecords | null {
   const { support, detail } = verification;
   // 検査を実施していない proof (対応していない版・上限・中断) も integrityValid は false
   if (!integrityValid || support.spec === undefined) return null;
-  if (!SPEC_RECORDS_SEB[support.spec]) return { status: 'not-applicable', code: 'seb-unsupported-spec' };
-  if (!examPackageProvided) return { status: 'not-applicable', code: 'seb-package-not-provided' };
+  if (!SPEC_RECORDS_SEB[support.spec]) return { recordedBySpec: false };
   if (!detail || !('sebAttestations' in detail) || detail.sebAttestations === null) return null;
-  const seb = detail.examBinding?.seb;
-  if (seb === undefined) return { status: 'not-applicable', code: 'seb-binding-not-verified' };
-  if (seb === null) return { status: 'not-applicable', code: 'seb-not-specified' };
-
   const { verifiedEventIndexes, untrustedEnvironmentEventIndexes } = detail.sebAttestations;
-  const matches = (index: number): boolean => {
-    const { url, configKeyHash } = (events[index]!.data as unknown as { payload: SebAttestationPayloadV1 }).payload;
-    return seb.configKeys.some((key) => sebConfigKeyHash(url, key) === configKeyHash);
-  };
-  const records = {
-    matchedEventIndexes: verifiedEventIndexes.filter((index) => matches(index)),
-    mismatchedEventIndexes: verifiedEventIndexes.filter((index) => !matches(index)),
+  return {
+    recordedBySpec: true,
+    attestations: verifiedEventIndexes.map((eventIndex) => {
+      const { url, configKeyHash } = (events[eventIndex]!.data as unknown as { payload: SebAttestationPayloadV1 })
+        .payload;
+      return { eventIndex, url, configKeyHash };
+    }),
     absentEventIndexes: events.flatMap((event, index) => (event.type === 'sebAbsent' ? [index] : [])),
     untrustedEnvironmentEventIndexes: [...untrustedEnvironmentEventIndexes],
   };
-  return { status: 'evaluated', code: matchCodeOf(records), ...records };
+}
+
+function matchRecords(
+  records: Extract<SebRecords, { recordedBySpec: true }>,
+  configKeys: readonly string[]
+): EvaluatedSebEvidence {
+  const matched: number[] = [];
+  const mismatched: number[] = [];
+  for (const { eventIndex, url, configKeyHash } of records.attestations) {
+    const matches = configKeys.some((key) => sebConfigKeyHash(url, key) === configKeyHash);
+    (matches ? matched : mismatched).push(eventIndex);
+  }
+  const indexes = {
+    matchedEventIndexes: matched,
+    mismatchedEventIndexes: mismatched,
+    absentEventIndexes: [...records.absentEventIndexes],
+    untrustedEnvironmentEventIndexes: [...records.untrustedEnvironmentEventIndexes],
+  };
+  return { status: 'evaluated', code: matchCodeOf(indexes), ...indexes };
+}
+
+/**
+ * SEB の記録を、問題パッケージの Config Key と照合する (純関数)。記録を取り出せない proof (`collectSebRecords` が null) は null
+ */
+export function summarizeSebEvidence(input: SebEvidenceInput): SebEvidence | null {
+  const records = collectSebRecords(input);
+  if (!records) return null;
+  if (!records.recordedBySpec) return { status: 'not-applicable', code: 'seb-unsupported-spec' };
+  if (!input.examPackageProvided) return { status: 'not-applicable', code: 'seb-package-not-provided' };
+  const { detail } = input.verification;
+  const seb = detail && 'sebAttestations' in detail ? detail.examBinding?.seb : undefined;
+  if (seb === undefined) return { status: 'not-applicable', code: 'seb-binding-not-verified' };
+  if (seb === null) return { status: 'not-applicable', code: 'seb-not-specified' };
+  return matchRecords(records, seb.configKeys);
+}
+
+/** 授業・課題の作業スペースの URL (`[/seb]/w/class/<classId>/<設定>`。ADR-0062) の classId。その形でなければ null */
+function classIdOfUrl(url: string): string | null {
+  try {
+    const encoded = /^(?:\/seb)?\/w\/class\/([^/]+)\//i.exec(new URL(url).pathname)?.[1];
+    return encoded === undefined ? null : decodeURIComponent(encoded);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * SEB の記録を、授業・課題の配布物 (`.tcclass`) の Config Key と照合する (純関数。#1639)。`check` は同じ proof の
+ * `checkClassAttachments` の結果で、どの配布物の答案かはそこから決める。
+ *
+ * どの問題の答案か分からない proof (`unidentified`。雛形も教材も無い問題と、学生が足したタブ) も照合する (指定は配布物に
+ * 1 つで、問題によらない。補助の照合と同じ)。ただし、記録の URL が別の classId の作業スペースなら、別の配布物の答案とする。
+ */
+export function summarizeClassSebEvidence(
+  records: SebRecords | null,
+  check: Pick<ClassAttachmentCheck, 'code'>,
+  classPackage: AnyClassPackage
+): ClassSebEvidence | null {
+  if (!records) return null;
+  if (!('seb' in classPackage)) return { status: 'not-applicable', code: 'seb-not-specified' };
+  if (!records.recordedBySpec) return { status: 'not-applicable', code: 'seb-unsupported-spec' };
+  const recordedInOtherClass = records.attestations.some(({ url }) => {
+    const classId = classIdOfUrl(url);
+    return classId !== null && classId !== classPackage.classId;
+  });
+  if (check.code === 'problem-mismatch' || (check.code === 'unidentified' && recordedInOtherClass)) {
+    return { status: 'not-applicable', code: 'seb-other-package' };
+  }
+  return matchRecords(records, classPackage.seb.configKeys);
+}
+
+/** `checkClassAttachments` の結果に、SEB の照合の結果を添える (検証 Web と verify-cli が、検証の後に通る) */
+export function withClassSebEvidence(
+  check: ClassAttachmentCheck,
+  records: SebRecords | null,
+  classPackage: AnyClassPackage
+): ClassAttachmentCheck {
+  const seb = summarizeClassSebEvidence(records, check, classPackage);
+  return seb ? { ...check, seb } : check;
 }
 
 /** SEB の要件を立てたか。 */

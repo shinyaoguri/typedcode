@@ -178,7 +178,8 @@ export interface ResultJsonEntry {
   inputConditions?: InputConditionsEvidence;
   /**
    * 授業の教材の一覧と `.tcclass` の原本の照合 (ADR-0715 / #1258。shared の `checkClassAttachments`)。`--class-package` を
-   * 渡したときだけ付く (渡さなければ要素の形を変えない)。**参考で、`valid` にも終了コードにも効かない**。`classId`・
+   * 渡したときだけ付く (渡さなければ要素の形を変えない)。`seb` は SEB の記録と Config Key の照合 (#1639) で、上の `seb`
+   * (`--require-seb`) とは別。**参考で、`valid` にも終了コードにも効かない**。`classId`・
    * `problemId`・教材と生成物の名前は提出物の自己申告 (未信頼) をそのまま含む。
    */
   classMaterials?: Omit<ClassAttachmentCheck, 'proofPath'>;

@@ -82,6 +82,7 @@ import {
 import { hideAutomationSigns } from './helpers/automationSigns.js';
 import { loseSavedExamPackage, sealExam, START_TOKEN } from './helpers/sealedExam.js';
 import { chooseSebExamFile, installSebWithConfigKey, SEB_TOKENS } from './helpers/seb.js';
+import { writeClassSebSubmissions } from './helpers/sebSubmission.js';
 
 /**
  * 見た目・動きの証跡 (`@shots`, #391 / ADR-0036)。**何も assert しない**。人が見るための画像を吐くだけ。
@@ -815,6 +816,15 @@ const SHOTS = [
     caption:
       'エディタ (課題): Safe Exam Browser を指定した課題を、その外で開いたところ。上端に案内が出る。base ではこの配布物を開けない (#1051)',
   },
+  {
+    file: '120-verify-class-seb.png',
+    caption:
+      '検証 Web: Config Key と合わない SEB の記録がある答案を、SEB を指定した授業の配布物と照合したカード (参考の表示)。base では SEB の行が無い (#1639)',
+  },
+  {
+    file: '120-verify-class-seb-en.png',
+    caption: '検証 Web: 120 と同じカードを英語で (#1639)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -1472,6 +1482,20 @@ async function shootVerifyClassAssist(page: Page, file: ShotFile): Promise<void>
   const web = new VerifyWebApp(page);
   await web.open('fast');
   await web.load([zipPath]);
+  await web.loadClassPackage(packagePath);
+  const card = page.locator('#card-class-materials');
+  await expect(card).toHaveAttribute('data-state', 'compared');
+  await web.growPanel();
+  await shoot(card, file);
+}
+
+/** Config Key と合わない SEB の記録がある答案を、SEB を指定した配布物と照合したカード (#1639)。行の無い版 (base) でもそのまま撮る */
+async function shootVerifyClassSeb(page: Page, file: ShotFile): Promise<void> {
+  const { packagePath, proofs } = await writeClassSebSubmissions(page, test.info().outputPath('class-seb'));
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  await web.load([proofs['other-config-key']]);
+  await web.readVerdict(basename(proofs['other-config-key']));
   await web.loadClassPackage(packagePath);
   const card = page.locator('#card-class-materials');
   await expect(card).toHaveAttribute('data-state', 'compared');
@@ -2361,6 +2385,11 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await shootVerifyClassAssist(page, '69-verify-class-assist.png');
   });
 
+  // 120 (#1639): 授業の答案の SEB の記録との照合
+  test('検証 Web の授業の SEB の照合を撮る @shots', async ({ page }) => {
+    await shootVerifyClassSeb(page, '120-verify-class-seb.png');
+  });
+
   // 70 (#1324): 試験の入力条件との照合
   test('検証 Web の入力条件の照合を撮る @shots', async ({ page }) => {
     await shootVerifyExamInput(page, '70-verify-exam-input.png');
@@ -2508,6 +2537,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
     test('検証 Web の補助の照合を英語で撮る @shots', async ({ page }) => {
       await shootVerifyClassAssist(page, '69-verify-class-assist-en.png');
+    });
+
+    test('検証 Web の授業の SEB の照合を英語で撮る @shots', async ({ page }) => {
+      await shootVerifyClassSeb(page, '120-verify-class-seb-en.png');
     });
 
     test('検証 Web の入力条件の照合を英語で撮る @shots', async ({ page }) => {

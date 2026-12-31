@@ -127,6 +127,7 @@ function proofSnapshot(input: ImportInput, reading: ProofReading): Omit<VerifyTa
     associatedSourceMismatch: undefined,
     classSubmission: input.classSubmission,
     classMaterials: undefined,
+    classPackage: undefined,
   };
   if (!reading.ok) {
     return {
@@ -370,7 +371,7 @@ export class FileController {
     });
     checks.forEach((check, i) => {
       const { id } = tabs[i]!;
-      this.deps.tabManager.updateTab(id, { classMaterials: check });
+      this.deps.tabManager.updateTab(id, { classMaterials: check, classPackage: input.classPackage });
       this.deps.onClassMaterialsChange?.(id);
     });
   }
@@ -1023,6 +1024,7 @@ export class FileController {
     if (tab.classSubmission?.attachments !== classAttachments) {
       updates.classSubmission = { path, attachments: classAttachments };
       updates.classMaterials = undefined;
+      updates.classPackage = undefined;
     }
     if (Object.keys(updates).length === 0) return;
     const classSubmission = updates.classSubmission ?? tab.classSubmission;

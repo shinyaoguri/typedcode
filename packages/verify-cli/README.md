@@ -71,7 +71,7 @@ typedcode-verify ALL_TC.zip --extract-sources graded/
 | `--mode <full\|fast\|audit>` | 検証モード (既定 `full`)。`fast` は PoSW 反復をスキップ、`audit` は現状 `full` と同等 |
 | `--exam-package <file>` | 試験束縛を完全検証 (ADR-0006)。legacy の `.tcexam` と、新仕様の `exam-package@2` (`kind` を持つ JSON) を渡せる。`typing-proof@2` の proof には `exam-package@2` を、legacy の proof には `.tcexam` を渡す (組み合わせが違えば束縛の失敗で exit 1) |
 | `--submitted-at <ISO>` | 提出時刻。time-box (提出期間内か) を判定 |
-| `--class-package <file>` | 授業・課題の配布物の原本 (`.tcclass`) を渡し、提出 ZIP の教材の一覧 (`attachments.json`) を proof ごとに照合する (ADR-0715 / #1258)。結果は `--- Class materials (advisory) ---` の節と `--result-json` の `classMaterials` に出る (`match` / `mismatch` / `unlisted` / `problem-mismatch` / `not-applicable` / `unidentified`)。一覧は学生のエディタの自己申告で、照合は参考。補完・括弧・字下げを切った配布物 (#1315) では、証明に残った補助の状態が指定どおりだったかも `Typing aids:` の行に出す (`classMaterials.assist`)。合否も終了コードも変えない。原本が読めなければ exit 1 |
+| `--class-package <file>` | 授業・課題の配布物の原本 (`.tcclass`) を渡し、提出 ZIP の教材の一覧 (`attachments.json`) を proof ごとに照合する (ADR-0715 / #1258)。結果は `--- Class materials (advisory) ---` の節と `--result-json` の `classMaterials` に出る (`match` / `mismatch` / `unlisted` / `problem-mismatch` / `not-applicable` / `unidentified`)。一覧は学生のエディタの自己申告で、照合は参考。補完・括弧・字下げを切った配布物 (#1315) では、証明に残った補助の状態が指定どおりだったかも `Typing aids:` の行に出す (`classMaterials.assist`)。SEB を指定した配布物 (#1051) では、証明に残った SEB の記録が Config Key と合うかも `SEB:` の行に出す (`classMaterials.seb`。#1639。code は [SEB の要件](#seb-の要件---require-seb)と同じ 4 つと、対象外の `seb-not-specified` / `seb-unsupported-spec` / `seb-other-package`)。合否も終了コードも変えない。原本が読めなければ exit 1 |
 | `--require-anchor-density` | アンカー密度が疎な proof を exit 1 にする (ADR-0016) |
 | `--require-root-anchor` | root 未アンカーの proof を exit 1 にする (ADR-0017) |
 | `--require-signed-checkpoints` | 署名 cp が 1 件も無い proof を exit 1 にする (#296) |
@@ -330,7 +330,7 @@ typedcode-verify submission.zip --exam-package exam.tcexam --require-seb
 - staging / beta の鍵で署名された記録は、既定では数えません (件数だけ出します)。数えるには `--allow-staging-keys` / `--allow-beta-keys` を付けます
 - **一致は、SEB で受けたことの証明ではありません。** Config Key は .seb ファイルから計算できるので、.seb ファイルを持つ人は SEB の外でも合う記録を作れます。監督や席の確認と合わせて使ってください
 - **違反は不正の認定ではありません。** SEB を終えずに別の .seb ファイルを開いた、通信が切れていた、でも起きます。採点者が学生と確かめてください (出力にも 1 行添えます)
-- SEB の中で受けた記録は、エディタが試験を開くたびに、サーバの署名を受け取って残します (#1052)。サーバに届かなかった受験と、この機能より前のエディタの提出物には記録が無く、`seb-not-recorded` になります。作問画面には、SEB を指定する欄がまだありません
+- SEB の中で受けた記録は、エディタが試験を開くたびに、サーバの署名を受け取って残します (#1052)。サーバに届かなかった受験と、この機能より前のエディタの提出物には記録が無く、`seb-not-recorded` になります
 - Web の検証画面は、同じ code の結果を試験束縛のカードに表示するだけで、受理の判定はしません
 
 ### 入力条件の要件 (`--require-input-conditions`)

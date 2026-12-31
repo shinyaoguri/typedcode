@@ -1,4 +1,5 @@
 import type {
+  AnyClassPackage,
   ClassAttachmentCheck,
   ClassAttachmentsFileInput,
   ExportedProof,
@@ -16,6 +17,7 @@ import type {
   RecordedOperations,
   RootAnchorFailure,
   SebEvidence,
+  SebRecords,
   InputConditionsEvidence,
   SubmissionPairStatus,
   UntrustedEnvironmentKey,
@@ -218,6 +220,11 @@ export interface VerificationResultData {
    * 判定 (verify-cli の `--require-seb`) は持たない。検査を実施していない proof と、整合性が通らなかった proof には付かない。
    */
   sebEvidence?: SebEvidence;
+  /**
+   * 検証を通った SEB の記録 (shared の `collectSebRecords`。授業の配布物との照合の材料。#1639)。受験者が書ける URL とハッシュを含む
+   * ので、画面には出さない (出すのは照合の結果だけ)。付かない条件は `sebEvidence` と同じ
+   */
+  sebRecords?: SebRecords;
   /** 問題パッケージの入力条件と記録の照合 (shared の `summarizeInputConditions` の値そのもの。#1324)。扱いは `sebEvidence` と同じ */
   inputConditions?: InputConditionsEvidence;
   /**
@@ -338,6 +345,8 @@ export interface VerifyTabState {
   classSubmission?: { path?: string; attachments: readonly ClassAttachmentsFileInput[] };
   /** 採点者が渡した `.tcclass` の原本との照合の結果 (参考の表示。status・信頼度には入れない)。渡していなければ無い */
   classMaterials?: ClassAttachmentCheck;
+  /** `classMaterials` の照合に使った原本。SEB の記録 (#1639) は検証の結果と合わせて照合するので、表示を組むときに使う */
+  classPackage?: AnyClassPackage;
 }
 
 /**

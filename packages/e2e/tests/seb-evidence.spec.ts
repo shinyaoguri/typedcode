@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { writeSebSubmissions, type SebRecord } from './helpers/sebSubmission.js';
+import { writeClassSebSubmissions, writeSebSubmissions, type SebRecord } from './helpers/sebSubmission.js';
 import { runVerifyCliWithResult } from './helpers/verifyCli.js';
 import { VerifyWebApp, type VerifyVerdict } from './helpers/verifyWeb.js';
 
@@ -10,6 +10,7 @@ import { VerifyWebApp, type VerifyVerdict } from './helpers/verifyWeb.js';
  * - 検証 Web の試験束縛カードが、verify-cli の `--require-seb` と同じ code を出す。出すのは問題パッケージを渡した後だけで、
  *   合否の表示は変えない (受理の判定は CLI だけが持つ)
  * - `--require-seb` を付けた CLI は一致だけを受理し、付けなければどれも受理する
+ * - 授業の配布物 (`.tcclass`) の指定とも同じ code で照合し、どちらも合否を変えない (#1639)
  *
  * 記録だけが違う 4 つを揃えるために、提出物は shared のテスト用の記録器で作る (helpers/sebSubmission.ts)。editor の実物は、
  * SEB の中で受けた記録を seb-attestation.spec.ts が、SEB の外で開いた記録を seb-mode.spec.ts が通す。
@@ -74,5 +75,33 @@ test('--require-seb を付けた CLI は一致だけを受理し、付けなけ�
       failedCheck: record === 'matching' ? null : 'policy',
       policyViolations: record === 'matching' ? [] : [CODES[record]],
     });
+  }
+});
+
+test('授業の配布物の指定との照合は、検証 Web と verify-cli で同じ code になり、合否を変えない (#1639)', async ({
+  page,
+}) => {
+  const { packagePath, proofs, cliTrust } = await writeClassSebSubmissions(page, test.info().outputPath('class-seb'));
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  await web.load(Object.values(proofs));
+
+  for (const record of RECORDS) {
+    const before = await web.readVerdict(nameOf(record));
+    expect(await web.classSebCode(), '配布物を渡すまでは何も出さない').toBeNull();
+    await web.loadClassPackage(packagePath);
+    await expect.poll(() => web.classSebCode(), record).toBe(CODES[record]);
+    expect(await web.readVerdict(nameOf(record))).toEqual(before);
+
+    const plain = runVerifyCliWithResult(proofs[record], ['--mode', 'fast'], cliTrust);
+    const compared = runVerifyCliWithResult(
+      proofs[record],
+      ['--mode', 'fast', '--class-package', packagePath],
+      cliTrust
+    );
+    expect(compared.exitCode, compared.stdout).toBe(0);
+    const [{ classMaterials, ...conclusion }] = compared.results as [(typeof compared.results)[number]];
+    expect(classMaterials?.seb?.code, `${record}: verify-cli`).toBe(CODES[record]);
+    expect(conclusion).toEqual(plain.results[0]);
   }
 });

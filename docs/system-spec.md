@@ -474,7 +474,7 @@ interface SignedCheckpointEnvelope {
 - `seb` は必須で、`configKeys` は 1〜8 個、重複なし。合わなければ断る (`invalid-structure`)。`tcclass/1`〜`/3` にある `seb` も、落とさずに断る
 - 指定の無い配布物は `tcclass/1`〜`/3` のままで、バイト列は変わらない。#1051 より前の editor は、`tcclass/4` を「新しい版」として断る
 - **効かせ方**: 作業スペースの URL と名前空間の最後に `-seb` を付け (例: `classroom-seb`・`take-home-assist-010-seb`)、起動時に 1 回だけ決める。SEB の中か外かでの振る舞いは試験と同じ (§4.12 の「editor の SEB モード」)。URL に入れるのは指定の有無だけで、Config Key は入れない。Config Key だけを変えた改訂版は、同じ作業スペースで開く
-- `.tcclass` には署名が無いので、指定を外して開くことは防げない。答案の記録と `configKeys` の照合はまだ無い (#1639)
+- `.tcclass` には署名が無いので、指定を外して開くことは防げない。採点側は、原本の `configKeys` と答案の SEB の記録を照合できる (§5.2.2。参考の表示)
 
 ### 4.9. 問題の入出力例 (ADR-0048)
 
@@ -1077,6 +1077,15 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
   | `assist-as-specified` | すべての宣言で、切る項目が切れている |
 
   使えるとした項目は比べない (学生が使わなくてよいもので、証明からは違反にならない)。`valid`・受理・終了コードは変えない
+- **SEB の記録 (`seb`。#1639)**: 結果には、`tcclass/4` の `seb.configKeys` と、proof の SEB の記録 (`sebAttestation` / `sebAbsent`。§4.12) の照合も付く。規則は shared の `summarizeClassSebEvidence` (`sebEvidence.ts`)。照合の式と、数える記録、照合した結果の code (`seb-match`・`seb-opened-outside`・`seb-config-key-mismatch`・`seb-not-recorded`) は、試験 (§6.4 の「SEB の記録の照合」) と同じ関数を通る。照合の対象にならないときは、上から順に見た理由の code だけを返し、「合わない」とは言わない
+
+  | `seb.code` (対象外) | 条件 |
+  |---|---|
+  | `seb-not-specified` | 原本が SEB を指定していない (`tcclass/4` でない) |
+  | `seb-unsupported-spec` | proof の仕様が SEB を記録しない (`typing-proof@2` でない) |
+  | `seb-other-package` | 別の配布物の答案。教材のコードが `problem-mismatch` か、`unidentified` で、署名を確かめた記録の URL が別の `classId` の作業スペース (`/w/class/<classId>/…`) のもの |
+
+  問題を決められない proof (`unidentified`。雛形も教材も無い問題と、学生が足したタブ) も照合する (指定は配布物に 1 つで、問題によらない)。Config Key を変えた改訂版は、同じ `classId` なので別の配布物とは見なさない (合わなければ `seb-config-key-mismatch`)。整合性が通らなかった proof と、検査していない proof には付かない。`valid`・受理・終了コードは変えない。原本に署名も束縛も無いので、`--require-seb` の材料にはしない。`seb-match` も一致以外も、言えることの限界は §6.4 と同じ
 - 検証 Web は、結果のカード「授業の配布物との照合」で原本を受け取り、同じ提出物 (ZIP・JSON 単体・フォルダ) の proof すべてを 1 回で照合する。カードを出すのは、`mode` (自己申告) が `class` / `assignment` の proof か、一覧のある提出物の proof だけ (`mode` は照合には使わない)。フォルダに読めていないファイルがある間は、照合できない旨を出す。原本が読めなければエラーを出し、前の結果を残す
 
 ### 5.3. `proof.json` (単一ファイル形式)
@@ -1458,7 +1467,7 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
 
 **監督コードなしの試験** (#1624、[ADR-1624](adr/1624-exam-without-a-proctor-code.md)): `exam.startToken` が固定値 (§4.7) の proof には、limitation `exam-start-not-bound` を付ける。`startToken` だけで決まり、パッケージの有無・束縛の合否によらない。legacy の試験の proof でも同じ値なら付ける。束縛の検査と `valid`・`integrity` は変えない。verify (Web) と verify-cli はこの limitation を見て、三層保証の時刻アンカーを `exam-t0` にせず (§6.3)、監督コードなしの試験であることと、いつ始めたかはこの記録から分からないので配った側の記録 (Moodle の受験開始など) で確かめることを出す。`--result-json` に専用の項目は無い (`temporal` が `exam-t0` にならない)。
 
-**SEB の記録の照合** (#1053、[ADR-0064](adr/0064-seb-mode-with-config-key-attestation.md) 決定 3 の 5): `typing-proof@2` の proof に残った SEB の記録 (`sebAttestation` / `sebAbsent`。§4.12) を、問題パッケージの `seb.configKeys` と照合する。shared の純関数 `summarizeSebEvidence` (`sebEvidence.ts`) 1 か所で、verify-cli と verify (Web) が同じものを使う。材料は検証を通った値だけで、記録は署名・鍵・`chainHash` の検査を通って数えたもの (`detail.sebAttestations.verifiedEventIndexes`)、Config Key は束縛の検査をすべて通ったパッケージのもの (`detail.examBinding.seb`)。信頼しない環境の鍵の記録は数えない (#987)。
+**SEB の記録の照合** (#1053、[ADR-0064](adr/0064-seb-mode-with-config-key-attestation.md) 決定 3 の 5): `typing-proof@2` の proof に残った SEB の記録 (`sebAttestation` / `sebAbsent`。§4.12) を、問題パッケージの `seb.configKeys` と照合する。shared の純関数 `summarizeSebEvidence` (`sebEvidence.ts`) 1 か所で、verify-cli と verify (Web) が同じものを使う。材料は検証を通った値だけで、記録は署名・鍵・`chainHash` の検査を通って数えたもの (`detail.sebAttestations.verifiedEventIndexes`)、Config Key は束縛の検査をすべて通ったパッケージのもの (`detail.examBinding.seb`)。信頼しない環境の鍵の記録は数えない (#987)。授業・課題の配布物 (`tcclass/4`) の指定との照合は §5.2.2 (#1639)。
 
 式は SEB の `SafeExamBrowser.security.configKey` と同じ (実機で確かめた。ADR-0064)。`configKeys` のどれか 1 つで等しければ、その記録は合う:
 

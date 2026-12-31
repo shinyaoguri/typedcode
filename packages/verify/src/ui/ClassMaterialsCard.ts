@@ -1,5 +1,6 @@
 /**
- * ClassMaterialsCard - 授業の配布物との照合のカード (`#card-class-materials`。教材 = ADR-0715 / #1258、入力の補助 = #1315)
+ * ClassMaterialsCard - 授業の配布物との照合のカード (`#card-class-materials`。教材 = ADR-0715 / #1258、入力の補助 = #1315、
+ * SEB の記録 = #1639)
  *
  * 採点者が配布物の原本 (`.tcclass`) を渡すと、提出物の教材の一覧と原本の照合の結果 (shared の `checkClassAttachments` の値) を
  * 出す。verify-cli の `--- Class materials (advisory) ---` の節と同じ値になる。参考の表示で、総合判定には効かない。
@@ -11,6 +12,7 @@
 import { escapeHtml, type ClassAttachmentCheck, type ClassAttachmentOutputsCheck } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
 import type { ClassMaterialsView } from '../services/classMaterials.js';
+import { classSebRows, sebNeedsAttention } from './classSebRows.js';
 import { setCardExpanded } from './resultCards.js';
 import { assistRows, needsAttention, resultRow as row } from './inputConditionsRows.js';
 
@@ -86,22 +88,25 @@ export class ClassMaterialsCard {
   }
 }
 
-/** バッジの色と文言。教材に知らせることが無くても、補助の記録が指定と違う・確かめられないなら、そちらを出す (#1315) */
+/** バッジの色と文言。教材に知らせることが無くても、補助 (#1315) か SEB (#1639) の記録に知らせることがあれば、そちらを出す */
 function statusOf(view: ClassMaterialsView): [BadgeStatus, string] {
   if (view.state !== 'compared') {
     const key = view.state === 'unavailable' ? 'badgeUnavailable' : 'badgeNotCompared';
     return ['pending', t(`classMaterials.${key}`)];
   }
-  const { code, assist } = view.check;
+  const { code, assist, seb } = view.check;
   const status = CODE_STATUS[code];
   if (status !== 'warning' && assist && needsAttention(assist)) {
     return ['warning', t(`inputConditions.assistCodes.${assist.code}`)];
+  }
+  if (status !== 'warning' && seb && sebNeedsAttention(seb)) {
+    return ['warning', t(`classMaterials.seb.badges.${seb.code}`)];
   }
   return [status, t(`classMaterials.codes.${code}`)];
 }
 
 function comparison(check: ClassAttachmentCheck): string {
-  const { classId, problemId, code, listing, differences, outputs, assist } = check;
+  const { classId, problemId, code, listing, differences, outputs, assist, seb } = check;
   return [
     problemId === undefined ? '' : row(t('classMaterials.problem'), `${classId ?? ''} / ${problemId}`),
     note(t(`classMaterials.descriptions.${code}`)),
@@ -120,6 +125,7 @@ function comparison(check: ClassAttachmentCheck): string {
       : '',
     outputs ? outputsSection(outputs) : '',
     assist ? assistRows(assist, 'class-materials-assist') : '',
+    seb ? classSebRows(seb) : '',
     note(t('classMaterials.advisory')),
   ].join('');
 }

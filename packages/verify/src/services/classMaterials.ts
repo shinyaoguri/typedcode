@@ -7,8 +7,13 @@
  * 照合は参考の表示で、検証の結果 (`valid`)・信頼度・タブの status には入れない。
  */
 
-import { readClassPackage, type ClassAttachmentCheck, type AnyClassPackage } from '@typedcode/shared';
-import type { VerifyTabState } from '../types.js';
+import {
+  readClassPackage,
+  withClassSebEvidence,
+  type ClassAttachmentCheck,
+  type AnyClassPackage,
+} from '@typedcode/shared';
+import type { VerificationResultData, VerifyTabState } from '../types.js';
 import { normalizeProofMode } from './proofMode.js';
 
 export type ClassPackageErrorKey = 'errors.classInvalidPackage' | 'errors.classPackageNewerFormat';
@@ -43,12 +48,22 @@ export type ClassMaterialsView =
 
 /**
  * タブに出すカードの中身。授業・課題の証明 (自己申告の mode) か、一覧 (`attachments.json`) のある提出物の証明にだけ出す
- * (どちらでもなければ undefined)。mode は出すかどうかだけに使い、照合には渡さない
+ * (どちらでもなければ undefined)。mode は出すかどうかだけに使い、照合には渡さない。
+ *
+ * SEB の記録の照合 (#1639) は、検証を通った記録が要るので、原本を渡した時ではなくここで添える (原本を渡すのと検証が終わるのは、
+ * どちらが先でもよい)
  */
 export function classMaterialsView(
-  tab: Pick<VerifyTabState, 'proofData' | 'classSubmission' | 'classMaterials'>
+  tab: Pick<VerifyTabState, 'proofData' | 'classSubmission' | 'classMaterials' | 'classPackage'> & {
+    verificationResult?: Pick<VerificationResultData, 'sebRecords'> | null;
+  }
 ): ClassMaterialsView | undefined {
-  if (tab.classMaterials) return { state: 'compared', check: tab.classMaterials };
+  const { classMaterials, classPackage } = tab;
+  if (classMaterials) {
+    const records = tab.verificationResult?.sebRecords ?? null;
+    const check = classPackage ? withClassSebEvidence(classMaterials, records, classPackage) : classMaterials;
+    return { state: 'compared', check };
+  }
   const mode = normalizeProofMode(tab.proofData?.mode);
   const isClassProof = mode === 'class' || mode === 'assignment';
   if (!isClassProof && !tab.classSubmission?.attachments.length) return undefined;

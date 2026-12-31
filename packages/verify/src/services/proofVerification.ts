@@ -23,6 +23,7 @@ import {
   summarizeRecordedOperations,
   summarizeInputConditions,
   summarizeSebEvidence,
+  collectSebRecords,
 } from '@typedcode/shared';
 import type {
   AnalysisReport,
@@ -263,6 +264,12 @@ async function resultDataOf(
     examPackageProvided: examPackage !== undefined,
     events,
   });
+  // 授業の配布物は検証の後に渡されるので、照合の材料だけを結果に載せる (#1639)
+  const sebRecords = collectSebRecords({
+    verification: specResult,
+    integrityValid: result.integrityValid,
+    events,
+  });
   // 問題パッケージの入力条件と記録の照合 (#1324)。verify-cli の `--require-input-conditions` と同じ関数。上と同じく表示だけ
   const inputConditions = summarizeInputConditions({
     verification: specResult,
@@ -346,6 +353,7 @@ async function resultDataOf(
     ...(checkpointReceipts ? { checkpointReceipts } : {}),
     ...(coverageIntervals ? { coverageIntervals } : {}),
     ...(sebEvidence ? { sebEvidence } : {}),
+    ...(sebRecords ? { sebRecords } : {}),
     ...(inputConditions ? { inputConditions } : {}),
     ...(poswCheck ? { poswCheck } : {}),
   };

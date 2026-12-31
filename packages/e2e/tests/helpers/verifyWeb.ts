@@ -1040,6 +1040,16 @@ export class VerifyWebApp {
     });
   }
 
+  /**
+   * 同じカードの、SEB の記録と配布物の Config Key の照合の code (`#class-materials-seb[data-code]`。#1639)。
+   * 行を出していない (配布物を渡していない・SEB を指定していない) ときは null
+   */
+  async classSebCode(): Promise<string | null> {
+    return this.page
+      .locator('#card-class-materials')
+      .evaluate((card) => card.querySelector('#class-materials-seb')?.getAttribute('data-code') ?? null);
+  }
+
   /** ステータスバーの集約 (失敗を含むときだけ押せる) を押す。失敗した proof のタブが開く。 */
   async clickProofSummary(): Promise<void> {
     await this.page.locator('#queue-status').click({ timeout: 10_000 });
