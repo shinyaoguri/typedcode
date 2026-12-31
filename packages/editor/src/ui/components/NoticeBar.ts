@@ -173,8 +173,8 @@ function ensureBar(): void {
     </button>
     <div id="notice-list"></div>
   `;
-  const layout = document.querySelector('#app > .main-layout');
-  if (layout) layout.before(bar);
+  const titlebar = document.querySelector('#app > .titlebar');
+  if (titlebar) titlebar.before(bar);
   else (document.getElementById('app') ?? document.body).append(bar);
 
   // 一覧にある同じボタンを押す。処理中で押せない間は、何も起きない

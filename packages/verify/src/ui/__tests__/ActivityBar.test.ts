@@ -80,3 +80,20 @@ describe('the parts shared with the other apps (#1551)', () => {
     expect(explorer.getAttribute('aria-expanded')).toBe('false');
   });
 });
+
+describe('the two buttons for the Explorer (#1636)', () => {
+  it('open and close it together, and both say whether it is open', () => {
+    const onExplorerToggle = vi.fn();
+    new ActivityBar({ onThemeToggle: () => {}, onExplorerToggle });
+    const side = document.getElementById('explorer-toggle-btn')!;
+    const top = document.getElementById('sidebar-toggle')!;
+    const states = () => [side.getAttribute('aria-expanded'), top.getAttribute('aria-pressed')];
+
+    expect(states()).toEqual(['true', 'true']);
+    top.click();
+    expect(states()).toEqual(['false', 'false']);
+    side.click();
+    expect(states()).toEqual(['true', 'true']);
+    expect(onExplorerToggle).toHaveBeenCalledTimes(2);
+  });
+});

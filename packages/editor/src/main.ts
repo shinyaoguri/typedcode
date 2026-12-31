@@ -207,6 +207,7 @@ import {
 import { initializeApp, type InitialTabs, type PreviousSession, type StartupStages } from './app/initializeApp.js';
 import { initializeCodeExecution } from './app/codeExecution.js';
 import { setupExplorer } from './app/explorer.js';
+import { setupQuickOpen } from './app/quickOpen.js';
 
 // shared ライブラリのトレースログは dev サーバ時のみ有効化 (本番は no-op)。
 setSharedDebug(import.meta.env.DEV);
@@ -626,6 +627,7 @@ async function initializeTabManager(
     basePath: import.meta.env.BASE_URL,
     canDelete: !ctx.capabilities.tabLock,
   });
+  const recentFiles = setupQuickOpen(ctx.tabManager, () => ctx.editor.focus());
 
   // 閉じるタブで描いているスケッチ (#1295) は止める。タブがまだあるうちに止めて、aborted をそのタブに記録する
   ctx.tabManager.setOnTabClosing((tabId) => stopSketch(ctx.codeExecution, tabId));
@@ -660,6 +662,7 @@ async function initializeTabManager(
   // タブ変更コールバックを設定
   ctx.tabManager.setOnTabChange((tab, previousTab) => {
     console.log('[TypedCode] Tab switched:', previousTab?.filename, '->', tab.filename);
+    recentFiles.touch(tab.id);
     if (hideNoOpenTab()) ctx.trackers.screenshot?.setCaptureEnabled(true);
     handleTabChange(ctx, tab);
 

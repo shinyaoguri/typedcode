@@ -1,37 +1,58 @@
-/* 上端のバー。使うのは作問画面だけ (editor は #1554 でなくした。検証 Web には無い) */
+/* 上端のバー (#1636)。3 つのアプリで同じ。中央にファイルを探す欄、右端にサイドバーとパネルの開閉を置く (VS Code の並び)。
+   欄を出さない間も、開閉のボタンが動かないように列を決めておく。左右の列は、ボタン 3 つ分より狭めない (狭い画面でも欄が中央に残る) */
 .titlebar {
-  position: relative;
-  display: flex;
-  justify-content: space-between;
+  position: relative; /* ファイル名で開く一覧の位置の基準 */
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) minmax(0, 360px) minmax(90px, 1fr);
+  flex-shrink: 0;
   align-items: center;
+  box-sizing: border-box;
   height: 35px;
-  padding: 0 12px;
+  border-bottom: 1px solid var(--border-color);
   background: var(--titlebar-bg);
   color: var(--titlebar-text);
-  flex-shrink: 0;
-  border-bottom: 1px solid var(--border-color);
 }
 
-.titlebar-left {
+/* ファイルを探す欄 (VS Code の Command Center)。押すと quickOpen.ts の一覧を出す */
+.command-center {
   display: flex;
+  grid-column: 2;
   align-items: center;
-}
-
-.titlebar-title {
-  margin: 0; /* h1 (ページの見出し。#738)。UA の h1 の余白を消して div のときと同じ箱にする */
-  font-weight: 400;
-  font-size: 13px;
-  display: flex;
-  align-items: center;
+  justify-content: center;
   gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 22px;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.titlebar-title i {
-  color: var(--accent-primary);
+.command-center:hover {
+  background: var(--toolbar-hover-bg);
+  color: var(--text-primary);
+}
+
+.command-center:focus-visible {
+  outline: 1px solid var(--focus-border);
+  outline-offset: -1px;
+}
+
+.command-center[hidden] {
+  display: none;
 }
 
 .titlebar-actions {
   display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
+  grid-column: 3;
+  justify-self: end;
+  gap: 4px;
+  padding: 0 8px;
 }

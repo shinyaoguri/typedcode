@@ -2,6 +2,7 @@
 
 export const EXPLORER_HTML = `
   <button id="toggle-explorer-btn"></button>
+  <button id="toggle-sidebar-btn"></button>
   <aside id="explorer" data-open="false">
     <button data-action="close"></button>
     <div class="explorer-body">

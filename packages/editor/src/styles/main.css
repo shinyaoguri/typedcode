@@ -15,6 +15,7 @@
 @import "./base/_reset.css";
 
 /* Layout */
+@import "@typedcode/app-ui/styles/layout/_titlebar.css";
 @import "@typedcode/app-ui/styles/layout/_main.css";
 @import "./layout/_workbench.css";
 
@@ -25,6 +26,7 @@
 @import "@typedcode/app-ui/styles/components/_statusbar.css";
 @import "@typedcode/app-ui/styles/components/_strip.css";
 @import "@typedcode/app-ui/styles/components/_beta-notice.css";
+@import "@typedcode/app-ui/styles/components/_quick-open.css";
 @import "@typedcode/app-ui/styles/components/_pane.css";
 @import "@typedcode/app-ui/styles/components/_tabs.css";
 @import "./components/_tab-rename.css";

@@ -54,7 +54,9 @@ test('four reasons at once stay in one line, and the list over the editor has th
   expect(bar.height).toBe(34);
   const workbench = page.locator('.main-layout');
   const top = (await workbench.boundingBox())!.y;
-  expect(top).toBe(bar.y + bar.height);
+  const titlebar = (await page.locator('.titlebar').boundingBox())!;
+  expect(titlebar.y).toBe(bar.y + bar.height);
+  expect(top).toBe(titlebar.y + titlebar.height);
   await expect(page.locator('#block-notification')).toBeVisible();
   const toast = (await page.locator('#block-notification').boundingBox())!;
   expect(toast.y).toBeGreaterThan(bar.y + bar.height + 35);

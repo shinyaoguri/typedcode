@@ -53,16 +53,20 @@ export class ExplorerPanel {
   static fromDocument(deps: ExplorerPanelDeps): ExplorerPanel | null {
     const panel = document.getElementById('explorer');
     const toggleButton = document.getElementById('toggle-explorer-btn');
+    const titlebarToggle = document.getElementById('toggle-sidebar-btn');
     const sash = document.getElementById('explorer-sash');
     const workbench = document.querySelector<HTMLElement>('.workbench');
-    return panel && toggleButton && sash && workbench
-      ? new ExplorerPanel(panel, toggleButton, { sash, rest: workbench }, deps)
+    return panel && toggleButton && titlebarToggle && sash && workbench
+      ? new ExplorerPanel(panel, toggleButton, titlebarToggle, { sash, rest: workbench }, deps)
       : null;
   }
 
   private constructor(
     private readonly panel: HTMLElement,
+    /** 左のバーのボタン */
     private readonly toggleButton: HTMLElement,
+    /** タイトルバーの開閉 (#1636) */
+    private readonly titlebarToggle: HTMLElement,
     border: { sash: HTMLElement; rest: HTMLElement },
     private readonly deps: ExplorerPanelDeps
   ) {
@@ -78,7 +82,9 @@ export class ExplorerPanel {
       onAction: (id, action) => this.act(this.items.get(id), action),
     });
 
-    toggleButton.addEventListener('click', () => this.setOpen(!this.isOpen));
+    for (const button of [toggleButton, titlebarToggle]) {
+      button.addEventListener('click', () => this.setOpen(!this.isOpen));
+    }
     panel.querySelector('[data-action="close"]')?.addEventListener('click', () => {
       this.setOpen(false);
       toggleButton.focus();
@@ -234,6 +240,7 @@ export class ExplorerPanel {
     this.panel.dataset.open = String(open);
     this.toggleButton.classList.toggle('active', open);
     this.toggleButton.setAttribute('aria-expanded', String(open));
+    this.titlebarToggle.setAttribute('aria-pressed', String(open));
     this.sash.refresh();
   }
 }

@@ -81,6 +81,12 @@ export interface TranslationKeys {
   };
 
   // Activity bar tooltips
+  /** タイトルバーの欄と Ctrl/Cmd+P (#1636) */
+  quickOpen: {
+    label: string;
+    placeholder: string;
+    empty: string;
+  };
   activityBar: {
     toggleTerminal: string;
     toggleLogPanel: string;

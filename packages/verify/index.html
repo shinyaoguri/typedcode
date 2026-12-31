@@ -26,6 +26,25 @@
 </head>
 <body>
   <div id="app">
+    <!-- タイトルバー (#1636)。中央にファイルを探す欄、右端にサイドバーとパネルの開閉。3 つのアプリで同じ並び -->
+    <header class="titlebar">
+      <button type="button" class="command-center" id="quick-open-btn">
+        <i class="codicon codicon-search" aria-hidden="true"></i> <span data-i18n="quickOpen.label">ファイル名で開く</span>
+      </button>
+      <!-- 開いているかは JS が aria-pressed で示す。下のパネルと右のサイドバーは、結果を出している間だけ押せる (#1442) -->
+      <div class="titlebar-actions">
+        <button type="button" class="icon-btn layout-toggle" id="sidebar-toggle" aria-pressed="true" data-i18n-title="activityBar.toggleSidebar">
+          <i class="codicon codicon-layout-sidebar-left-off" aria-hidden="true"></i><i class="codicon codicon-layout-sidebar-left" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="icon-btn layout-toggle" id="result-panel-toggle" aria-controls="result-panel" aria-pressed="true" disabled>
+          <i class="codicon codicon-layout-panel-off" aria-hidden="true"></i><i class="codicon codicon-layout-panel" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="icon-btn layout-toggle" id="result-side-toggle" aria-controls="result-side" aria-pressed="true" disabled>
+          <i class="codicon codicon-layout-sidebar-right-off" aria-hidden="true"></i><i class="codicon codicon-layout-sidebar-right" aria-hidden="true"></i>
+        </button>
+      </div>
+    </header>
+
     <!-- Main Layout -->
     <div class="main-layout">
       <!-- Activity Bar -->
@@ -118,15 +137,6 @@
         <!-- Tab Bar -->
         <div class="editor-tabs-container" id="tabbar-container" style="display: none;">
           <div class="editor-tabs" id="tabbar"></div>
-          <!-- 下のパネルと右のサイドバーの開閉 (結果を出している間だけ。#1442) -->
-          <div class="tabbar-actions" id="tabbar-actions" hidden>
-            <button type="button" class="icon-btn" id="result-panel-toggle" aria-controls="result-panel" aria-expanded="true">
-              <svg class="layout-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><path d="M1.5 9.5h13" /><rect class="layout-icon-area" x="2" y="10" width="12" height="3" /></svg>
-            </button>
-            <button type="button" class="icon-btn" id="result-side-toggle" aria-controls="result-side" aria-expanded="true">
-              <svg class="layout-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><path d="M10 2.5v11" /><rect class="layout-icon-area" x="10.5" y="3" width="3.5" height="10" /></svg>
-            </button>
-          </div>
         </div>
 
         <!-- Content Area -->

@@ -254,7 +254,8 @@ test('結果の無い画面では枠を出さず、別の答案へ移ると前�
   await expect(timeline).toBeHidden();
   await expect(page.locator('#result-panel')).toBeHidden();
   await expect(page.locator('#result-side')).toBeHidden();
-  await expect(page.locator('#tabbar-actions')).toBeHidden();
+  await expect(page.locator('#result-panel-toggle')).toBeDisabled();
+  await expect(page.locator('#result-side-toggle')).toBeDisabled();
 });
 
 test('対応していない版の答案では、画像・節目・書き方の数を、確かめたものに見せない (#1442)', async ({ page }) => {

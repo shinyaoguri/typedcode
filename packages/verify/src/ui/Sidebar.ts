@@ -472,6 +472,18 @@ export class Sidebar {
     return names;
   }
 
+  /** 全部のファイルと、一覧でのパス (フォルダの行の名前とファイル名)。読み込んだ順 */
+  getFilePaths(): { id: string; path: string }[] {
+    const folderPath = (id: string | undefined): string => {
+      const folder = id === undefined ? undefined : this.folders.get(id);
+      return folder ? `${folderPath(folder.parentId)}${folder.name}/` : '';
+    };
+    return [...this.files.values()].map(({ id, filename, folderId }) => ({
+      id,
+      path: folderPath(folderId) + filename,
+    }));
+  }
+
   /** 親の無いフォルダの行 (開いたフォルダのルートと、フォルダの外から入れた ZIP) の名前 */
   getRootFolderNames(): Set<string> {
     const names = new Set<string>();

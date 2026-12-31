@@ -19,7 +19,7 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  * - アイコンが VS Code の Codicons で、大きさが 16px (左端のバーだけ 24px)。動きを減らす設定では、回る印が止まる (#1446)
  * - 画面の上端の色の線と、色の付いた札 (`.feature-badge`) が無い
  *
- * エディタに上端のバーが無く、日時・アプリの名前・パネルの開閉が下のバーとタブの列にあること (#1554)。
+ * エディタの日時とアプリの名前が下のバーにあること (#1554)。上端のバーは titlebar.spec.ts (#1636)。
  *
  * ボタンと入力欄の高さ・角丸・文字・色と、キーボードのフォーカスの枠が、3 つのアプリで同じであること (#1558。下の `readControls`)。
  *
@@ -767,13 +767,12 @@ function isUncovered(target: Locator): Promise<boolean> {
 }
 
 for (const mode of ['casual', 'class', 'assignment', 'exam'] as const) {
-  test(`editor (${mode}): the red line is on the top only in an exam, the tabs start right below it, and the app name and the clock are in the status bar (#1554)`, async ({
+  test(`editor (${mode}): the red line is on the top only in an exam, the strips and the title bar start right below it, and the app name and the clock are in the status bar (#1554)`, async ({
     page,
   }) => {
     const app = new EditorApp(page);
     await app.openModeFresh(mode, { waitReady: false });
     await page.locator('#init-overlay').waitFor({ state: 'hidden' });
-    await expect(page.locator('.titlebar')).toHaveCount(0);
 
     // 上端の赤い線 (3px) と赤いステータスバーは試験だけ (#1565)。線は、最初の部品を覆わない
     const strip = mode === 'exam' ? 3 : 0;
@@ -795,8 +794,9 @@ for (const mode of ['casual', 'class', 'assignment', 'exam'] as const) {
         const boxes = inFlow.map((child) => child.getBoundingClientRect()).filter((box) => box.height > 0);
         return Math.min(...boxes.map((box) => box.top));
       });
-    // 帯は滑り込んで出るので、止まるまで待つ
     await expect.poll(firstTop).toBe(strip);
+    // 帯は、どれもタイトルバーより上 (#1636)
+    expect(await page.locator('.titlebar ~ :is(.strip, #notice-bar)').count()).toBe(0);
 
     await expect(page.locator('.statusbar-left > :first-child')).toHaveText(
       mode === 'exam' ? /^TypedCode \S+$/ : /^\s*TypedCode\s*$/
@@ -875,42 +875,48 @@ for (const width of [1280, 480]) {
     await app.openCasualFresh();
     for (let i = 0; i < 9; i++) await app.addTab();
     await settle(page);
+    const SIDEBAR = '#toggle-sidebar-btn';
     const TERMINAL = '#toggle-terminal-btn';
     const LOG = '#toggle-log-btn';
     const boxOf = async (selector: string) => (await page.locator(selector).boundingBox())!;
-    const corner = { terminal: await boxOf(TERMINAL), log: await boxOf(LOG) };
+    const boxes = async () => ({
+      sidebar: await boxOf(SIDEBAR),
+      terminal: await boxOf(TERMINAL),
+      log: await boxOf(LOG),
+    });
+    const corner = await boxes();
     expect(corner.log.x + corner.log.width).toBeGreaterThan(width - 12);
     const run = await boxOf('#run-code-btn');
-    expect(run.x + run.width).toBeLessThan(corner.terminal.x);
+    expect(run.y).toBeGreaterThan(corner.log.y + corner.log.height);
 
     // 同じ場所を 2 回押すと、開いて閉じる
-    for (const [box, panel] of [
-      [corner.terminal, '#terminal-panel'],
-      [corner.log, '#log-viewer'],
+    for (const [box, toggle] of [
+      [corner.sidebar, SIDEBAR],
+      [corner.terminal, TERMINAL],
+      [corner.log, LOG],
     ] as const) {
       const press = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-      await expect(page.locator(panel)).not.toHaveClass(/\bvisible\b/);
+      const pressed = (state: boolean) => expect(page.locator(toggle)).toHaveAttribute('aria-pressed', String(state));
+      await pressed(false);
       await press();
-      await expect(page.locator(panel)).toHaveClass(/\bvisible\b/);
+      await pressed(true);
       await settle(page);
-      expect({ terminal: await boxOf(TERMINAL), log: await boxOf(LOG) }).toEqual(corner);
+      expect(await boxes()).toEqual(corner);
       await press();
-      await expect(page.locator(panel)).not.toHaveClass(/\bvisible\b/);
+      await pressed(false);
       await settle(page);
     }
 
-    // ログの見出しの閉じる印とも重ならない
+    // 見出しの閉じる印で閉じても、開閉のボタンが追う
     await page.locator(LOG).click();
     await settle(page);
-    const close = await boxOf('#close-log-btn');
-    expect(close.x + close.width).toBeLessThan(corner.terminal.x);
     await page.locator('#close-log-btn').click();
     await expect(page.locator('#log-viewer')).not.toHaveClass(/\bvisible\b/);
     expect(await toggleState(page.locator(LOG))).toBe('layout-sidebar-right-off false');
   });
 }
 
-test('editor and /author: the icon of a panel toggle is an outline while the panel is closed and filled while it is open (#1613)', async ({
+test('editor, /author and verify: the icon of a panel toggle is an outline while the panel is closed and filled while it is open (#1613)', async ({
   page,
 }) => {
   const check = async (id: string, icon: string, open: boolean) => {
@@ -923,11 +929,19 @@ test('editor and /author: the icon of a panel toggle is an outline while the pan
     await expect.poll(() => toggleState(button)).toBe(state(open));
   };
   await new EditorApp(page).openCasualFresh();
+  await check('#toggle-sidebar-btn', 'layout-sidebar-left', false);
   await check('#toggle-terminal-btn', 'layout-panel', false);
   await check('#toggle-log-btn', 'layout-sidebar-right', false);
   await openAuthorFolder(page, 'layout-toggles', TWO_PROBLEMS);
   await check('#author-toggle-sidebar', 'layout-sidebar-left', true);
   await check('#author-toggle-panel', 'layout-panel', false);
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  await check('#sidebar-toggle', 'layout-sidebar-left', true);
+  await web.load([writeFrozenProof('casual', test.info().outputPath('v2'), 'v2_proof.json')]);
+  await web.readVerdict('v2_proof.json');
+  await check('#result-panel-toggle', 'layout-panel', true);
+  await check('#result-side-toggle', 'layout-sidebar-right', true);
 });
 
 for (const theme of ['dark', 'light'] as const) {
@@ -974,7 +988,7 @@ test('editor: every icon on the screen is a codicon, 16px in the workbench and 2
     );
   for (const scope of [
     '.editor-tabs-container',
-    '.layout-controls',
+    '.titlebar',
     '#explorer',
     '#terminal-panel',
     '#log-viewer',

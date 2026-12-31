@@ -18,6 +18,7 @@
     "./pane-sash": "./src/paneSash.ts",
     "./file-tree": "./src/fileTree.ts",
     "./context-menu": "./src/contextMenu.ts",
+    "./quick-open": "./src/quickOpen.ts",
     "./dropdown-menu": "./src/dropdownMenu.ts",
     "./third-party-licenses-path": "./src/thirdPartyLicensesPath.ts",
     "./styles/*": "./styles/*"

@@ -22,8 +22,14 @@ export const en: VerifyTranslationKeys = {
     verifyMode: 'Verification Mode',
   },
 
+  quickOpen: {
+    label: 'Go to file',
+    placeholder: 'Type part of a file name',
+    empty: 'No matching files.',
+  },
   activityBar: {
     explorer: 'Explorer',
+    toggleSidebar: 'Toggle Explorer',
     settings: 'Settings',
     themeToggle: 'Toggle Theme',
     openEditor: 'Open Editor',

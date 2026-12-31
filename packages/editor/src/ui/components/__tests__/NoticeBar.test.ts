@@ -21,7 +21,7 @@ const withButton = (name: NoticeName, onClick: () => void = () => {}) =>
 
 beforeEach(() => {
   document.body.innerHTML =
-    '<div id="app"><header class="beta-notice"></header><div class="main-layout"></div></div><button id="outside"></button>';
+    '<div id="app"><header class="titlebar"></header><div class="main-layout"></div></div><button id="outside"></button>';
 });
 
 describe('the bar', () => {
@@ -29,7 +29,7 @@ describe('the bar', () => {
     showNotice('input-conditions-unknown');
     showNotice('seb-outside');
     showNotice('seb-outside');
-    expect(document.querySelector('#app > #notice-bar + .main-layout')).not.toBeNull();
+    expect(document.querySelector('#app > #notice-bar + .titlebar')).not.toBeNull();
     expect(document.querySelectorAll('#app > *')).toHaveLength(3);
     expect(byId(bar().getAttribute('aria-labelledby')!).textContent).toMatch(/\S/);
     expect(document.querySelectorAll('[data-banner="seb-outside"]')).toHaveLength(1);

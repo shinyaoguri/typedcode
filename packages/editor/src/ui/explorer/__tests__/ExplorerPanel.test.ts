@@ -50,6 +50,21 @@ describe('ExplorerPanel', () => {
     ]);
   });
 
+  it('opens and closes from the title bar as well, and both buttons say whether it is open (#1636)', () => {
+    const explorer = create();
+    const top = document.getElementById('toggle-sidebar-btn')!;
+    const states = () => [explorer.isOpen, toggle().getAttribute('aria-expanded'), top.getAttribute('aria-pressed')];
+    const before = states();
+    top.click();
+    const after = states();
+    toggle().click();
+    expect([before, after, states()]).toEqual([
+      [false, 'false', 'false'],
+      [true, 'true', 'true'],
+      [false, 'false', 'false'],
+    ]);
+  });
+
   it('follows the sources on refresh and shows the empty message only when there are none', () => {
     const explorer = create();
     const empty = document.querySelector<HTMLElement>('[data-role="empty"]')!;

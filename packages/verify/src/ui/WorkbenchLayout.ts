@@ -1,7 +1,8 @@
 /**
  * 検証 1 件の画面の枠 (#1442): 下のパネル (`#result-panel`) とその 4 つのタブ、右のサイドバー (`#result-side`) の開閉と大きさ。
  *
- * - 開閉はタブの列の右端のボタンと、VS Code と同じ鍵 (Ctrl/Cmd+J・Ctrl/Cmd+Alt+B)。結果を出していない間はどちらも効かない
+ * - 開閉はタイトルバーの右端のボタンと、VS Code と同じ鍵 (Ctrl/Cmd+J・Ctrl/Cmd+Alt+B)。結果を出していない間はどちらも効かない
+ *   (ボタンは隠さずに押せなくし、並びの位置を変えない。#1636)
  * - 閉じるときにフォーカスが中にあれば、開閉のボタンへ戻す (隠れた要素にあると body へ落ちる)
  * - 開閉は localStorage に覚える。右は、自分で開閉するまでは画面の幅で決める
  * - 中身は知らない。タブが見えたことを `onViewShown` で知らせ、隠れている間に描けないもの (canvas) は受け手が描く
@@ -29,12 +30,11 @@ export class WorkbenchLayout {
   private readonly narrow = window.matchMedia(NARROW);
   private resultShown = false;
 
-  private readonly actions = byId('tabbar-actions');
   private readonly panel = byId('result-panel');
-  private readonly panelToggle = byId('result-panel-toggle');
+  private readonly panelToggle = byId('result-panel-toggle') as HTMLButtonElement;
   private readonly panelHandle = byId('result-panel-resize-handle');
   private readonly side = byId('result-side');
-  private readonly sideToggle = byId('result-side-toggle');
+  private readonly sideToggle = byId('result-side-toggle') as HTMLButtonElement;
   private readonly sideHandle = byId('result-resize-handle');
   private readonly tabs = [...this.panel.querySelectorAll<HTMLElement>('.panel-tab')];
 
@@ -63,7 +63,8 @@ export class WorkbenchLayout {
   /** 結果を出している間だけ、開閉のボタンと鍵を使えるようにする */
   setResultShown(shown: boolean): void {
     this.resultShown = shown;
-    this.actions.hidden = !shown;
+    this.panelToggle.disabled = !shown;
+    this.sideToggle.disabled = !shown;
   }
 
   /** 見えているタブ。パネルを閉じていれば null */
@@ -180,7 +181,7 @@ function setOpen(area: HTMLElement, handle: HTMLElement, toggle: HTMLElement, op
   area.dataset.open = String(open);
   area.hidden = !open;
   handle.hidden = !open;
-  toggle.setAttribute('aria-expanded', String(open));
+  toggle.setAttribute('aria-pressed', String(open));
 }
 
 /** 境目 `handle` をドラッグして `area` の大きさを変える。上限と下限は CSS (min-* / max-*) が決める */

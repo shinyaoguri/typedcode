@@ -12,7 +12,7 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  *
  * - editor は、練習 (`/casual`)・授業と試験と課題の作業スペース・SEB の入口 (`/seb/casual`。リンクは出さない) で見る
  * - 検証 Web と `/author` も同じ (検証 Web は、結果を出した後も残る)
- * - 広い画面・768・480 の幅で、はみ出さず、隣の部品 (/author では titlebar のボタン) と重ならず、何かに覆われてもいない
+ * - 広い画面・768・480 の幅で、はみ出さず、隣の部品 (下のタイトルバーやほかの帯) と重ならず、何かに覆われてもいない
  * - 明暗の両方のテーマで axe の違反が無く、文字のコントラスト (WCAG 1.4.3) が測れて通っている
  * - 正式版と、版の指定の無いビルドでは、要素そのものが無い
  *
@@ -44,7 +44,7 @@ function hiddenParts(page: Page): Promise<string[]> {
           problems.push(`${part.className} overlaps ${sibling.className}`);
         }
       }
-      // titlebar (editor と検証 Web では #app) の箱の中に収まっている
+      // 画面の枠 (#app。/author では #author-shell) の中に収まっている
       const box = notice.parentElement!.getBoundingClientRect();
       if (r.top < box.top || r.bottom > box.bottom) problems.push(`${part.className} sticks out of its bar`);
     }
