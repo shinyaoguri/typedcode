@@ -47,8 +47,17 @@ export interface ExamPackageCoreFields {
   algorithm: typeof SIGNATURE_ALGORITHM_V1;
 }
 
-/** 標準の base64 (パディング付き、空でない) */
-const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const NOT_BASE64_CHARACTER = /[^A-Za-z0-9+/]/;
+
+/**
+ * 標準の base64 (パディング付き、空でない) か。暗号文の長さに上限は無いので、4 文字の組を正規表現で繰り返さない
+ * (`(?:…{4})*` は繰り返しの数だけスタックを使い、長いと例外になる。#1633)
+ */
+function isBase64(value: string): boolean {
+  if (value.length === 0 || value.length % 4 !== 0) return false;
+  const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0;
+  return !NOT_BASE64_CHARACTER.test(value.slice(0, value.length - padding));
+}
 
 /** Argon2id の params を検査する (キー集合の完全一致と、各値が値域に入る整数であること) */
 export function validateExamKdfParamsV1(raw: unknown): ExamKdfParamsV1 {
@@ -90,7 +99,7 @@ export function requireExamPackageCore(
   requireExactKeys(cipher, ['algorithm', 'iv', 'ciphertext'], 'core.cipher');
   if (cipher.algorithm !== EXAM_CIPHER_ALGORITHM_V1) throw new SpecV1Error('field-invalid', 'core.cipher.algorithm');
   requirePattern(cipher.iv, EXAM_CIPHER_IV_HEX_V1, 'core.cipher.iv');
-  if (typeof cipher.ciphertext !== 'string' || cipher.ciphertext.length === 0 || !BASE64.test(cipher.ciphertext)) {
+  if (typeof cipher.ciphertext !== 'string' || !isBase64(cipher.ciphertext)) {
     throw new SpecV1Error('field-invalid', 'core.cipher.ciphertext');
   }
 

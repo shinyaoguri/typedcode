@@ -284,6 +284,57 @@ describe('validateExamPackageCoreV2', () => {
     });
   });
 
+  // 長い方は、繰り返しの数だけスタックを使う正規表現が例外を投げる長さ (#1633)
+  describe.each([
+    ['a short ciphertext', 8],
+    ['a ciphertext of 6,000,000 characters', 6_000_000],
+  ])('with %s', (_length, length) => {
+    /** 使う文字だけの、4 の倍数の長さの base64。末尾を `tail` に置き換える */
+    const endingWith = (tail: string): string => '+/9z'.repeat(length / 4 - 1) + tail;
+    const check = (ciphertext: string) =>
+      rejectionOf(() => validateExamPackageCoreV2(withField(NO_SEB_CORE, 'cipher.ciphertext', ciphertext)));
+
+    it.each([
+      ['no padding', 'AZaz'],
+      ['one padding character', 'AZa='],
+      ['two padding characters', 'AZ=='],
+    ])('accepts base64 with %s', (_name, tail) => {
+      expect(check(endingWith(tail))).toBe('accepted');
+    });
+
+    it.each([
+      ['three padding characters', 'A==='],
+      ['nothing but padding in the last group', '===='],
+      ['padding before the end', 'A=AA'],
+      ['a character after the padding', 'AA=A'],
+      ['one character left over', 'AZazA'],
+      ['two characters left over', 'AZazAA'],
+      ['three characters left over', 'AZazAAA'],
+      ['padding that does not complete a group', 'AZaz='],
+      ['a base64url character', 'AZ-_'],
+      ['a space', 'AZ z'],
+      ['a line break in place of the last character', 'AZa\n'],
+      ['a line break after the last group', 'AZaz\n'],
+      ['a non-ASCII character', 'AZaあ'],
+    ])('rejects %s', (_name, tail) => {
+      expect(check(endingWith(tail))).toEqual({ code: 'field-invalid', path: 'core.cipher.ciphertext' });
+    });
+
+    it('rejects padding and an unusable character at the start', () => {
+      const rest = endingWith('AZaz').slice(4);
+      expect(['AA==', 'AA A'].map((head) => check(head + rest))).toEqual(
+        Array(2).fill({ code: 'field-invalid', path: 'core.cipher.ciphertext' })
+      );
+    });
+  });
+
+  it('rejects an empty ciphertext', () => {
+    expect(rejectionOf(() => validateExamPackageCoreV2(withField(NO_SEB_CORE, 'cipher.ciphertext', '')))).toEqual({
+      code: 'field-invalid',
+      path: 'core.cipher.ciphertext',
+    });
+  });
+
   it('checks the fields that do not depend on the version', () => {
     expect(rejectionOf(() => validateExamPackageCoreV2(withField(SEB_CORE, 'kdf.params.memKiB', 255)))).toEqual({
       code: 'field-invalid',
