@@ -7,7 +7,12 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ClassAttachmentCheck, ClassAttachmentOutputsCheck, TypingAssistItem } from '@typedcode/shared';
+import type {
+  ClassAttachmentCheck,
+  ClassAttachmentOutputsCheck,
+  ClassSebEvidence,
+  TypingAssistItem,
+} from '@typedcode/shared';
 import { getI18n, t } from '../../i18n/index.js';
 import type { ClassMaterialsView } from '../../services/classMaterials.js';
 import { ClassMaterialsCard } from '../ClassMaterialsCard.js';
@@ -24,6 +29,19 @@ const outputs = (): HTMLElement | null => document.getElementById('class-materia
 const render = (view: ClassMaterialsView): void => new ClassMaterialsCard().render(view);
 const renderOutputs = (check: ClassAttachmentOutputsCheck): void =>
   render({ state: 'compared', check: { ...MATCH, outputs: check } });
+
+const SEB_NOT_COMPARED = ['seb-not-specified', 'seb-unsupported-spec', 'seb-other-package'] as const;
+const SEB_COMPARED = ['seb-match', 'seb-config-key-mismatch', 'seb-opened-outside', 'seb-not-recorded'] as const;
+const sebResult = (code: (typeof SEB_COMPARED)[number]): ClassSebEvidence => ({
+  status: 'evaluated',
+  code,
+  matchedEventIndexes: [1],
+  mismatchedEventIndexes: [2, 3],
+  absentEventIndexes: [4],
+  untrustedEnvironmentEventIndexes: [5],
+});
+const sebRow = (): HTMLElement | null => document.getElementById('class-materials-seb');
+const badge = (): HTMLElement => document.getElementById('class-materials-badge')!;
 
 beforeEach(() => {
   mountVerifyIndexHtml();
@@ -124,8 +142,7 @@ describe('ClassMaterialsCard (#1258)', () => {
       differences: '1',
     });
     expect(assist.textContent).toContain('#3 (自動インデント)');
-    const badge = document.getElementById('class-materials-badge')!;
-    expect([badge.textContent, badge.classList.contains('warning')]).toEqual([
+    expect([badge().textContent, badge().classList.contains('warning')]).toEqual([
       t('inputConditions.assistCodes.assist-differs'),
       true,
     ]);
@@ -137,7 +154,52 @@ describe('ClassMaterialsCard (#1258)', () => {
       check: { ...MATCH, assist: { code: 'assist-as-specified', turnedOff: ['brackets'], differences: [] } },
     });
 
-    expect(document.getElementById('class-materials-badge')?.textContent).toBe(t('classMaterials.codes.match'));
+    expect(badge().textContent).toBe(t('classMaterials.codes.match'));
+  });
+
+  it.each(['seb-config-key-mismatch', 'seb-opened-outside', 'seb-not-recorded'] as const)(
+    'warns with words of its own when the SEB records are %s (#1639)',
+    (code) => {
+      render({ state: 'compared', check: { ...MATCH, seb: sebResult(code) } });
+
+      expect({ ...sebRow()!.dataset }).toEqual({ code, matched: '1', mismatched: '2', absent: '1', untrusted: '1' });
+      expect(sebRow()!.querySelector('.text-warning')?.textContent).toBe(t(`classMaterials.seb.codes.${code}`));
+      expect(sebRow()!.textContent).toContain('#2, #3');
+      expect(sebRow()!.textContent).toContain(t('classMaterials.seb.attentionNote'));
+      expect([badge().textContent, badge().classList.contains('warning')]).toEqual([
+        t(`classMaterials.seb.badges.${code}`),
+        true,
+      ]);
+    }
+  );
+
+  it('says that a match of the SEB records is not a proof, and leaves the badge to the materials (#1639)', () => {
+    render({ state: 'compared', check: { ...MATCH, seb: sebResult('seb-match') } });
+
+    expect(sebRow()!.dataset.code).toBe('seb-match');
+    expect(sebRow()!.querySelector('.text-warning')).toBeNull();
+    expect(sebRow()!.textContent).toContain(t('classMaterials.seb.matchNote'));
+    expect(badge().textContent).toBe(t('classMaterials.codes.match'));
+  });
+
+  it.each(['seb-unsupported-spec', 'seb-other-package'] as const)(
+    'does not warn about SEB when there was nothing to compare: %s (#1639)',
+    (code) => {
+      render({ state: 'compared', check: { ...MATCH, seb: { status: 'not-applicable', code } } });
+
+      expect({ ...sebRow()!.dataset }).toEqual({ code });
+      expect(sebRow()!.querySelector('.text-warning')).toBeNull();
+      expect(badge().textContent).toBe(t('classMaterials.codes.match'));
+    }
+  );
+
+  it('does not mention SEB when the class package does not ask for it (#1639)', () => {
+    render({
+      state: 'compared',
+      check: { ...MATCH, seb: { status: 'not-applicable', code: 'seb-not-specified' } },
+    });
+
+    expect(sebRow()).toBeNull();
   });
 
   it('renders the values of the submission as text, never as HTML', () => {
@@ -187,6 +249,10 @@ describe('ClassMaterialsCard (#1258)', () => {
           },
         },
       })),
+      ...[
+        ...SEB_COMPARED.map(sebResult),
+        ...SEB_NOT_COMPARED.map((code): ClassSebEvidence => ({ status: 'not-applicable', code })),
+      ].map((seb) => ({ state: 'compared' as const, check: { ...MATCH, seb } })),
       ...(['none', 'included', 'omitted'] as const).map((status) => ({
         state: 'compared' as const,
         check: {

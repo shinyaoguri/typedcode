@@ -246,9 +246,12 @@ export type {
   MonitoringScreenshotInput,
 } from './monitoringEvidence.js';
 
-// SEB の記録と問題パッケージの Config Key の照合と、その opt-in の要件 (#1053 / ADR-0064)。CLI と Web が同じ結果を出す
+// SEB の記録と配布物の Config Key の照合 (試験 = #1053 / ADR-0064、授業 = #1639) と、その opt-in の要件。CLI と Web が同じ結果を出す
 export {
+  collectSebRecords,
   summarizeSebEvidence,
+  summarizeClassSebEvidence,
+  withClassSebEvidence,
   evaluateSebPolicy,
   applySebPolicy,
   hasSebPolicy,
@@ -260,6 +263,9 @@ export type {
   SebEvidenceInput,
   SebMatchCode,
   SebNotApplicableCode,
+  SebRecords,
+  ClassSebEvidence,
+  ClassSebNotApplicableCode,
 } from './sebEvidence.js';
 
 // 試験の入力条件と証明の記録の照合と、その opt-in の要件 (#1324 / ADR-1017)。CLI と Web が同じ結果を出す

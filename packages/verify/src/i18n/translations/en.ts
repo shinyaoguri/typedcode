@@ -639,7 +639,7 @@ export const en: VerifyTranslationKeys = {
     title: 'Comparison with the class package (advisory)',
     load: 'Load the class package (.tcclass)',
     howTo:
-      'Load the .tcclass you handed out to compare it with the materials listed in the submission (attachments.json) and the typing aids recorded in the proof. The result is shown for every proof of the same submission.',
+      'Load the .tcclass you handed out to compare it with the materials listed in the submission (attachments.json), and with the typing aids and the SEB (Safe Exam Browser) records in the proof. The result is shown for every proof of the same submission.',
     unavailable:
       'The materials cannot be compared yet, because some files in the folder could not be read. They can be compared once those files are readable.',
     badgeNotCompared: 'Not compared',
@@ -682,8 +682,31 @@ export const en: VerifyTranslationKeys = {
     more: '${count} more',
     omitted: 'The outputs were left out because they go over the size limit. Only their names and sizes are listed.',
     otherSource: 'These outputs were produced by another version of the source than the submitted one.',
+    seb: {
+      title: 'SEB record (compared with the Config Key of the class package)',
+      codes: {
+        'seb-match': 'Match',
+        'seb-config-key-mismatch': 'A record does not match the Config Key',
+        'seb-opened-outside': 'Recorded as opened outside SEB',
+        'seb-not-recorded': 'No record that counts',
+        'seb-not-specified': 'Not specified',
+        'seb-unsupported-spec': 'Not compared (this proof format does not record SEB)',
+        'seb-other-package': 'Not compared (not confirmed as an answer to this class package)',
+      },
+      badges: {
+        'seb-config-key-mismatch': 'SEB settings differ',
+        'seb-opened-outside': 'Opened outside SEB',
+        'seb-not-recorded': 'No SEB record',
+      },
+      mismatched: 'Records that do not match (event numbers)',
+      absent: 'Recorded as opened outside SEB (event numbers)',
+      untrusted: 'Records not counted (key of an environment this verifier does not trust; event numbers)',
+      matchNote: 'A match does not prove that SEB was used.',
+      attentionNote:
+        'This is not a finding of misconduct. Opening another .seb file without quitting SEB first, or a network failure, can also cause it.',
+    },
     advisory:
-      'The list and the outputs are self-reported by the editor of the student and not covered by the proof. The state of the typing aids is what the editor recorded in the proof. The comparison is advisory and does not change the verification result. A match does not prove that the program ran with these materials.',
+      'The list and the outputs are self-reported by the editor of the student and not covered by the proof. The state of the typing aids and the SEB records are what is recorded in the proof. The comparison is advisory and does not change the verification result. A match does not prove that the program ran with these materials.',
   },
 
   receipts: {

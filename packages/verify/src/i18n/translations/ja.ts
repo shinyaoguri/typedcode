@@ -629,7 +629,7 @@ export const ja: VerifyTranslationKeys = {
     title: '授業の配布物との照合 (参考)',
     load: '配布物 (.tcclass) を読み込む',
     howTo:
-      '配布した .tcclass を読み込むと、提出物の教材の一覧 (attachments.json) と、証明に残った入力の補助の状態を、配布物と照合します。結果は、同じ提出物の証明すべてに付きます。',
+      '配布した .tcclass を読み込むと、提出物の教材の一覧 (attachments.json) と、証明に残った入力の補助の状態・SEB (Safe Exam Browser) の記録を、配布物と照合します。結果は、同じ提出物の証明すべてに付きます。',
     unavailable:
       'フォルダに読めていないファイルがあるため、まだ照合できません。ファイルを読めると、照合できるようになります。',
     badgeNotCompared: '未照合',
@@ -671,8 +671,30 @@ export const ja: VerifyTranslationKeys = {
     more: '他 ${count} 個',
     omitted: '生成物の合計が上限を超えたため、提出物に入れていません。一覧に名前と大きさだけが残っています。',
     otherSource: 'この生成物は、提出したソースとは別の版のものです。',
+    seb: {
+      title: 'SEB の記録 (配布物の Config Key との照合)',
+      codes: {
+        'seb-match': '一致',
+        'seb-config-key-mismatch': 'Config Key と合わない記録がある',
+        'seb-opened-outside': 'SEB の外で開いた記録がある',
+        'seb-not-recorded': '数えられる記録が無い',
+        'seb-not-specified': '指定なし',
+        'seb-unsupported-spec': '照合の対象外 (この証明の形式は SEB を記録しない)',
+        'seb-other-package': '照合の対象外 (この配布物の答案と確かめられない)',
+      },
+      badges: {
+        'seb-config-key-mismatch': 'SEB の設定が合わない',
+        'seb-opened-outside': 'SEB の外で開いた',
+        'seb-not-recorded': 'SEB の記録が無い',
+      },
+      mismatched: '合わない記録 (イベントの番号)',
+      absent: 'SEB の外で開いた記録 (イベントの番号)',
+      untrusted: '数えていない記録 (この検証器が信頼しない環境の鍵。イベントの番号)',
+      matchNote: '一致しても、SEB で開いたことの証明にはなりません。',
+      attentionNote: '不正の認定ではありません。SEB を終えずに別の .seb を開いたときや、通信の失敗でも起こります。',
+    },
     advisory:
-      '一覧と生成物は学生のエディタの自己申告で、証明の対象外です。入力の補助の状態は、エディタが証明に残した記録です。照合は参考の表示で、検証の結果を変えません。一致しても、その教材で実行した証明にはなりません。',
+      '一覧と生成物は学生のエディタの自己申告で、証明の対象外です。入力の補助の状態と SEB の記録は、証明に残った記録です。照合は参考の表示で、検証の結果を変えません。一致しても、その教材で実行した証明にはなりません。',
   },
 
   receipts: {

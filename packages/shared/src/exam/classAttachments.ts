@@ -17,6 +17,7 @@
 
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
+import type { ClassSebEvidence } from '../sebEvidence.js';
 import { checkTypingAssist, type TypingAssistCheck } from '../typingAssist.js';
 import type { AnyClassPackage } from '../types/exam.js';
 
@@ -311,6 +312,11 @@ export interface ClassAttachmentCheck {
    * 問題を決められない (`unidentified`) proof には付ける: 教材も初期コードも無い問題の答案は、どれもこれになる
    */
   assist?: TypingAssistCheck;
+  /**
+   * SEB の記録と配布物の Config Key の照合 (#1639)。検証を通った記録が要るので `checkClassAttachments` は付けず、検証の後に
+   * `withClassSebEvidence` (`sebEvidence.ts`) が添える。整合性が通らなかった proof と、検査を実施していない proof には無い
+   */
+  seb?: ClassSebEvidence;
 }
 
 function splitPath(path: string): { dir: string; file: string } {

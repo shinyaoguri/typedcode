@@ -62,7 +62,7 @@
 - 入口の `/class` は、配布物を選ぶ前に画面共有を尋ねる。SEB では `/seb/assignment` を開始 URL にするよう、手順書で案内する
 
 ### Follow-ups / 残課題
-- 授業の答案の SEB の記録を、`.tcclass` の Config Key と照合する表示 (#1639)
+- 授業の答案の SEB の記録を、`.tcclass` の Config Key と照合する表示 (#1639 で足した。system-spec §5.2.2)
 - 実機の SEB で開く確認。SEB の中の振る舞いは試験と同じ部品を使い、E2E では模擬した SEB で確かめている
 
 ## References

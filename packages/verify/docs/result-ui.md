@@ -134,6 +134,7 @@
 
 - 試験束縛のカードの次の `#card-class-materials` (`ClassMaterialsCard`)。採点者が「配布物 (.tcclass) を読み込む」で原本を渡すと、提出物の一覧 (`attachments.json`) と照合した結果を出す。値は shared の `checkClassAttachments` だけで、**表示側でコードを決めない** (verify-cli の `--class-package` と同じ値になる。`services/__tests__/classMaterialsParity.test.ts` が固定)
 - **入力の補助の指定** (#1315 / ADR-1315) も同じカードに出す (`#class-materials-assist`)。値は `checkClassAttachments` が返す `assist` だけ。教材の結果とは別の行で、どちらかが食い違えばバッジは食い違いになる
+- **SEB の記録** (#1639) も同じカードに出す (`#class-materials-seb`。`classSebRows.ts`)。検証を通った記録が要るので、原本を渡した時ではなく、表示を組む `classMaterialsView` が shared の `withClassSebEvidence` で添える (原本を渡すのと検証の完了は、どちらが先でもよい)。合わない・外で開いた・記録が無い・対象外を別の言葉で出し、対象外は警告の色にしない。一致でも緑にしない (試験の行と同じ)。SEB を指定していない配布物では行を出さない。バッジに出すのは、教材と補助に知らせることが無いときだけ。CLI との一致は `services/__tests__/classSebParity.test.ts` が固定する
 - **表示だけ**: 再検証せず、`valid`・`TrustCalculator`・タブの status に効かせない。食い違いは警告の色までで、エラーの色にしない (一覧は学生のエディタの自己申告)
 - **1 回渡せば、同じ提出物の proof すべてに付ける** (`FileController.loadClassPackageForTab`)。同じ提出物かは、タブの `classSubmission.attachments` が同じ配列かで見る。取り込み直したタブでは結果を捨てる
 - **出すのは、`mode` が `class` / `assignment` の proof と、一覧のある提出物の proof だけ** (`services/classMaterials.ts` の `classMaterialsView`)。`mode` は自己申告なので、出すかどうかだけに使い、照合には渡さない

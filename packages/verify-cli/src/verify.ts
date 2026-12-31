@@ -40,6 +40,8 @@ import {
   applyMonitoringPolicy,
   hasMonitoringPolicy,
   type SebEvidence,
+  type SebRecords,
+  collectSebRecords,
   summarizeSebEvidence,
   applySebPolicy,
   summarizeInputConditions,
@@ -152,6 +154,11 @@ export interface CLIVerificationResult {
    * 立て、整合性が通った proof のときだけ付く (要件を立てなければ結果の形を変えない)。
    */
   seb?: SebEvidence;
+  /**
+   * 検証を通った SEB の記録 (授業の配布物との照合の材料。#1639)。受験者が書ける URL とハッシュを含むので、**どの出力にも載せない**。
+   * 整合性が通らなかった proof には付かない
+   */
+  sebRecords?: SebRecords;
   /**
    * 問題パッケージの入力条件と記録の照合 (#1324。shared の `summarizeInputConditions` の値そのもの)。照合できた proof と、
    * `--require-input-conditions` を立てた proof のときだけ付く。
@@ -496,6 +503,11 @@ export async function interpretVerifiedProof(
         events,
       })
     : null;
+  const sebRecords = collectSebRecords({
+    verification: specResult,
+    integrityValid: result.integrityValid,
+    events,
+  });
   // 入力条件 (#1324 / ADR-1017): 問題パッケージと照合できれば、要件を立てなくても参考として出す。合否に入れるのは立てたときだけ
   const inputRequirements = { requireInputConditions: options.requireInputConditions };
   const inputEvidence = summarizeInputConditions({
@@ -601,6 +613,7 @@ export async function interpretVerifiedProof(
     policy,
     ...(monitoring ? { monitoring } : {}),
     ...(seb ? { seb } : {}),
+    ...(sebRecords ? { sebRecords } : {}),
     ...(inputEvidence && showsInputConditions ? { inputConditions: inputEvidence } : {}),
     analysis,
     assurance,

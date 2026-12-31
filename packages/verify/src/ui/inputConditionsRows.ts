@@ -35,7 +35,7 @@ export function resultRow(label: string, value: string, tone: '' | 'warning' = '
 }
 
 /** 先頭だけを並べ、残りは件数にする */
-function listed(positions: readonly string[]): string {
+export function listed(positions: readonly string[]): string {
   const shown = positions.slice(0, MAX_POSITIONS);
   const rest = positions.length - shown.length;
   if (rest > 0) shown.push(t('inputConditions.more', { count: rest.toLocaleString() }));

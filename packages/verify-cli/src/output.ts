@@ -73,6 +73,7 @@ import type {
   AvailableRecordedOperations,
   CharacterCount,
   ClassAttachmentCheck,
+  ClassSebEvidence,
   CharacterOrigin,
   CharacterOriginCounts,
   CheckpointIssueInterval,
@@ -454,6 +455,74 @@ function formatSeb(seb: SebEvidence | undefined): string[] {
   return lines;
 }
 
+/**
+ * 授業の配布物の Config Key と SEB の記録の照合 (#1639)。「合わない」「外で開いた」「記録が無い」を別の言葉で出す。どれも参考で、
+ * 対象外は知らせることではないので色を付けない。記録の URL とハッシュは shared が結果に入れない
+ */
+const CLASS_SEB_TEXT: Readonly<
+  Record<ClassSebEvidence['code'], { label: string; color: keyof typeof COLORS; text: string }>
+> = {
+  'seb-match': {
+    label: 'MATCH',
+    color: 'green',
+    text: 'every SEB record that counts matches a Config Key of the class package',
+  },
+  'seb-config-key-mismatch': {
+    label: 'MISMATCH',
+    color: 'yellow',
+    text: 'a SEB record does not match any Config Key of the class package',
+  },
+  'seb-opened-outside': {
+    label: 'OPENED OUTSIDE SEB',
+    color: 'yellow',
+    text: 'the proof records that it was opened outside SEB',
+  },
+  'seb-not-recorded': {
+    label: 'NO RECORD',
+    color: 'yellow',
+    text: 'the class package asks for SEB, but the proof has no SEB record that counts',
+  },
+  'seb-not-specified': { label: 'NOT SPECIFIED', color: 'dim', text: 'the class package does not ask for SEB' },
+  'seb-unsupported-spec': {
+    label: 'NOT COMPARED',
+    color: 'dim',
+    text: 'the spec of this proof does not record SEB',
+  },
+  'seb-other-package': {
+    label: 'NOT COMPARED',
+    color: 'dim',
+    text: 'the proof is not confirmed as an answer to this class package',
+  },
+};
+
+/** 位置を並べる件数。開き直すたびに 1 件残るので、多くなりうる */
+const MAX_SEB_EVENTS = 5;
+
+function formatClassSeb(seb: ClassSebEvidence): string[] {
+  const { label, color, text } = CLASS_SEB_TEXT[seb.code];
+  const lines = [`SEB:         ${c(color, label)}: ${text}`];
+  if (seb.status !== 'evaluated') return lines;
+  const at = (name: string, indexes: readonly number[]): void => {
+    if (indexes.length === 0) return;
+    const shown = indexes.slice(0, MAX_SEB_EVENTS).join(', ');
+    const more = indexes.length > MAX_SEB_EVENTS ? ` (+${indexes.length - MAX_SEB_EVENTS} more)` : '';
+    lines.push(`  ${name} @ event ${shown}${more}`);
+  };
+  at('match:         ', seb.matchedEventIndexes);
+  at('does not match:', seb.mismatchedEventIndexes);
+  at('opened outside:', seb.absentEventIndexes);
+  at('not counted (key of an untrusted environment):', seb.untrustedEnvironmentEventIndexes);
+  lines.push(
+    c(
+      'dim',
+      seb.code === 'seb-match'
+        ? '  Note: a match does not prove that SEB was used. Anyone who has the .seb file can compute its Config Key.'
+        : '  Note: this is not a finding of misconduct. Opening another .seb file without quitting SEB first, or a network failure, can cause it.'
+    )
+  );
+  return lines;
+}
+
 /** 教材の照合のコードの表示 (#1258)。色と、固定の 1 文 */
 const CLASS_MATERIALS_TEXT: Readonly<
   Record<ClassAttachmentCheck['code'], { label: string; color: keyof typeof COLORS; text: string }>
@@ -629,6 +698,7 @@ export function formatClassMaterials(check: ClassAttachmentCheck): string {
     }
   }
   if (check.assist) lines.push(...formatTypingAssistCheck(check.assist, 'class package'));
+  if (check.seb) lines.push(...formatClassSeb(check.seb));
   lines.push(
     c('dim', '  Note: self-reported by the editor of the student, outside the proof. It does not change the verdict.')
   );
@@ -1683,6 +1753,8 @@ ${c('cyan', 'Options:')}
                    and not covered by the proof: advisory, never affects the exit code.
                    If the package turns off typing aids (completion, auto-closing brackets,
                    auto-indentation), also compares that with what the proof declares.
+                   If the package asks for SEB (Safe Exam Browser), also compares the SEB
+                   records of the proof with its Config Keys.
   --require-anchor-density
                    Fail (exit 1) when signed checkpoints are too sparse for the claimed
                    session (ADR-0016) — e.g. a single end checkpoint anchoring a long
@@ -1766,8 +1838,9 @@ ${c('cyan', 'Options:')}
                    do not share the file outside the course. checkpointReceipts carries between
                    which two signed checkpoints each range of events was recorded (all ranges;
                    the text output lists only the longest ones). With --class-package,
-                   classMaterials carries the comparison of the materials. Advisory — never
-                   affects the exit code.
+                   classMaterials carries the comparison of the materials, the typing aids
+                   (assist) and the SEB records (seb). Advisory — never affects the exit
+                   code.
   --analysis-bundle
                    Write the Tier A analysis bundle (ADR-0024) for every proof:
                    content-free { processSummary, analysis, assurance } with NO

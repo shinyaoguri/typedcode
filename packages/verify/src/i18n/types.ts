@@ -1,9 +1,11 @@
 import type {
   AvailableRecordedOperations,
   CharacterOrigin,
+  ClassSebEvidence,
   RecordedAssistState,
   RecordedEnvironmentProbe,
   RecordedSearch,
+  SebMatchCode,
   ExternalInputCode,
   TypingAssistCode,
   TypingAssistItem,
@@ -664,6 +666,18 @@ export interface VerifyTranslationKeys {
     more: string;
     omitted: string;
     otherSource: string;
+    /** SEB の記録と Config Key の照合 (#1639)。値の名前は shared の `ClassSebEvidence` のコードそのもの */
+    seb: {
+      title: string;
+      codes: Record<ClassSebEvidence['code'], string>;
+      /** カードのバッジの文 (知らせることがあるときだけ) */
+      badges: Record<Exclude<SebMatchCode, 'seb-match'>, string>;
+      mismatched: string;
+      absent: string;
+      untrusted: string;
+      matchNote: string;
+      attentionNote: string;
+    };
     advisory: string;
   };
 

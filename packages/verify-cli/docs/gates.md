@@ -78,6 +78,7 @@
 - `--class-package <file.tcclass>` (任意): 授業・課題の配布物の原本 (`readClassPackage` が読めるもの)。読めなければ全体を exit 1 にする (`--exam-package` と同じ)。照合は shared の `checkClassAttachments` に委譲し、CLI は提出物 (`readSubmission` の `classAttachments`) と原本を渡して表示するだけ
 - **照合は参考で、合否に入れない**: `valid`・`summary`・終了コードを変えない。一覧は学生のエディタの自己申告なので、`match` でも受理の条件にしない。照合の節は proof の合否の後に `--- Class materials (advisory) ---` として出し、`--result-json` の要素に `classMaterials` を足す
 - 補助の指定 (`tcclass/3`。#1315) の照合も同じ節の `Typing aids:` の行に出す。コードは shared の `checkTypingAssist` が決め、CLI は文にするだけ。違いは先頭 5 件まで並べる
+- SEB の指定 (`tcclass/4`。#1639) の照合も同じ節の `SEB:` の行に出す。コードは shared の `withClassSebEvidence` が決める。**`--require-seb` の材料にはしない** (原本に署名も束縛も無い)。要件の結果の `seb` とは別の `classMaterials.seb` に入れ、記録の URL とハッシュは出さない。位置は先頭 5 件まで並べる
 - 渡さなければ出力・`--result-json` の形を変えない (照合もしない)
 - 一覧から来る文字列 (問題 ID・教材と生成物の名前) は未信頼なので `safe()` を通す (不変条件 4)
 - 検証の例外で止まった proof・読めなかった proof には照合を出さない (照合は proof の中の雛形の記録を読むため)

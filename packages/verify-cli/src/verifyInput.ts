@@ -19,6 +19,7 @@ import {
   loadZipWithinLimits,
   toAggregateBundle,
   toMonitoringScreenshotInput,
+  withClassSebEvidence,
   type AggregateBundle,
   type AnalysisBundle,
   type ClassAttachmentCheck,
@@ -98,8 +99,8 @@ export interface InputOptions {
   /** `--extract-sources` のディレクトリ名 (1 回の実行で 1 つ) */
   dirNamer: (base: string) => string;
   /**
-   * `--class-package` の原本 (ADR-0715 / #1258)。渡したときだけ、提出物の教材の一覧を proof ごとに照合して表示し、
-   * `--result-json` の `classMaterials` に載せる。照合は参考で、合否・終了コードには効かない
+   * `--class-package` の原本 (ADR-0715 / #1258)。渡したときだけ、提出物の教材の一覧と、証明に残った入力の補助 (#1315)・SEB の
+   * 記録 (#1639) を proof ごとに照合して表示し、`--result-json` の `classMaterials` に載せる。照合は参考で、合否・終了コードには効かない
    */
   classPackage?: AnyClassPackage;
   /** Tier A (`--analysis-bundle`) / Tier S (`--aggregate-bundle`) のバンドルを組むか */
@@ -326,8 +327,12 @@ export async function verifyInput(input: string, options: InputOptions, records:
         : undefined;
     const valid = result.valid && submission?.severity !== 'failure';
     console.log(formatResult({ ...result, valid, submission }));
-    // 教材の照合 (#1258) は合否の後に出し、valid には入れない
-    const classCheck = classMaterials.get(entry.path);
+    // 配布物との照合 (#1258) は合否の後に出し、valid には入れない。SEB の記録 (#1639) は、検証を通ったものだけを照合する
+    const materialsCheck = classMaterials.get(entry.path);
+    const classCheck =
+      materialsCheck &&
+      options.classPackage &&
+      withClassSebEvidence(materialsCheck, result.sebRecords ?? null, options.classPackage);
     if (classCheck) console.log(formatClassMaterials(classCheck));
     await extract(filename, entry, {
       kind: 'completed',

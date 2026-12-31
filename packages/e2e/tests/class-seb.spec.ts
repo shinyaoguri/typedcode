@@ -27,6 +27,9 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
  * - SEB の中では、画面共有・撮影・フルスクリーンを求めず、どのタブにも署名つきの記録が付く
  * - 授業は試験と違ってタブが増えるので、後から足したタブと、開き直した「削除したファイル」にも記録が付く
  *
+ * どちらの答案も、verify-cli に配布物を渡すと、記録と Config Key の照合の結果が付く (#1639。4 つの結果と検証 Web は
+ * seb-evidence.spec.ts)。
+ *
  * SEB の中は、Chromium に SEB の UA のトークンと JS API を足して再現する (helpers/seb.ts)。
  */
 
@@ -35,12 +38,17 @@ const CONFIG_KEY = 'a'.repeat(64);
 const eventsOfType = (events: readonly ProofEvent[], type: string): ProofEvent[] =>
   events.filter((event) => event.type === type);
 
-/** 書き出した ZIP の proof を、verify-cli が受け入れることを確かめてから返す */
-async function exportedProofs(app: EditorApp, packagePath: string): Promise<Map<string, ProofEvent[]>> {
+/** 書き出した ZIP の proof を、verify-cli が受け入れ、SEB の記録をどれも `sebCode` と照合することを確かめてから返す */
+async function exportedProofs(
+  app: EditorApp,
+  packagePath: string,
+  sebCode: string
+): Promise<Map<string, ProofEvent[]>> {
   await app.waitForSynced();
   const zipPath = await app.exportViaLogButton();
   const cli = runVerifyCliWithResult(zipPath, ['--mode', 'fast', '--class-package', packagePath]);
   expect(cli.exitCode, cli.stdout + cli.stderr).toBe(0);
+  expect(cli.results.map((result) => result.classMaterials?.seb?.code)).toEqual(cli.results.map(() => sebCode));
   return readAllProofEvents(zipPath);
 }
 
@@ -93,7 +101,7 @@ test('/author で .seb を選んだ授業を SEB の外で開くと、止めず�
   await openClosedTabsUntilListed(app, problemTab!.id);
   await reopenClosedTab(app, problemTab!.id);
 
-  const proofs = [...(await exportedProofs(app, packagePath)).entries()];
+  const proofs = [...(await exportedProofs(app, packagePath, 'seb-opened-outside')).entries()];
   // 開き直したタブには、開いたときと開き直したときの 2 件が付く
   const counts = proofs.map(([, events]) => eventsOfType(events, 'sebAbsent').length).sort();
   expect(counts).toEqual([1, 2]);
@@ -133,7 +141,7 @@ test.describe('SEB の中で開いた、SEB 指定の授業', () => {
     await waitSebAttested(page, api, 3);
     expect(page.url()).toBe(url);
 
-    const proofs = [...(await exportedProofs(app, packagePath)).values()];
+    const proofs = [...(await exportedProofs(app, packagePath, 'seb-match')).values()];
     expect(proofs).toHaveLength(3);
     for (const events of proofs) {
       const records = eventsOfType(events, 'sebAttestation').map(

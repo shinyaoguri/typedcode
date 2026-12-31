@@ -136,7 +136,7 @@ export interface CliResultEntry {
    * `--require-input-conditions` を立てて整合性が通った proof にだけ付く
    */
   inputConditions?: InputConditionsEvidence;
-  /** `--class-package` を渡したときだけ付く、教材の一覧の照合 (#1258。shared の `checkClassAttachments`)。合否には効かない */
+  /** `--class-package` を渡したときだけ付く、配布物との照合 (教材 #1258・補助 #1315・SEB の記録 #1639)。合否には効かない */
   classMaterials?: Omit<ClassAttachmentCheck, 'proofPath'>;
 }
 
