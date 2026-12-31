@@ -41,7 +41,7 @@ test('javascript: runner の blob: の Worker が起きなくても data URL の
   expect(await runAndWait(page, 60_000), `terminal:\n${await terminalText(page)}`).toBe('success');
   // data URL の本文 (約 2 万文字) が出ると、1 行目は画面の外へ流れる
   await expect.poll(() => terminalText(page)).toContain('fallback-42-日本語');
-  expect(await terminalText(page)).toContain('runner.js:');
+  await expect.poll(() => terminalText(page)).toContain('runner.js:');
   // 本物の経路 (data URL の Worker) を通った
   expect(schemes).toContain('data:');
 });
@@ -67,8 +67,8 @@ test('python: data URL の Worker でも SharedArrayBuffer を共有できなけ
   await replaceLines(app, ['print("never")']);
   expect(await runAndWait(page, 60_000)).toBe('error');
   // 長い行は折り返される
-  const text = (await terminalText(page)).replaceAll('\n', '');
-  expect(text).toContain(NOT_ISOLATED_ERROR);
-  expect(text).not.toContain('never');
+  const text = async () => (await terminalText(page)).replaceAll('\n', '');
+  await expect.poll(text).toContain(NOT_ISOLATED_ERROR);
+  expect(await text()).not.toContain('never');
   await expect(page.locator('iframe[data-python-runner]')).toHaveCount(0);
 });

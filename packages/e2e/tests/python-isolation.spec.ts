@@ -218,8 +218,8 @@ test('python: @nightly 実行コードから proof の IndexedDB に届かず、
   expect(before.length).toBeGreaterThan(1);
 
   const outcome = await runAndWait(page);
-  const text = await terminalText(page);
-  expect(outcome, `terminal:\n${text}`).toBe('success');
+  expect(outcome, `terminal:\n${await terminalText(page)}`).toBe('success');
+  await expect.poll(() => terminalLines(page)).toContain('TC719 end');
   const marks = (await terminalLines(page)).filter((l) => l.startsWith('TC719 '));
   expect(marks).toEqual([
     'TC719 list-blocked SecurityError',
@@ -349,9 +349,9 @@ test('python: Pyodide を取得できないと runner の初期化が error で�
   expect(await waitOutcome(page, run, 60_000)).toBe('error');
   await expect(runner).toHaveCount(0);
   // 止めた取得が理由で終わった (runner が動かなかったためではない)。長い行は折り返される
-  const text = (await terminalText(page)).replaceAll('\n', '');
-  expect(text).toContain('Failed to load pyodide');
-  expect(text).not.toContain('never');
+  const text = async () => (await terminalText(page)).replaceAll('\n', '');
+  await expect.poll(text).toContain('Failed to load pyodide');
+  expect(await text()).not.toContain('never');
 
   const before = await app.eventCount();
   await app.typeCode('# still recording\n');

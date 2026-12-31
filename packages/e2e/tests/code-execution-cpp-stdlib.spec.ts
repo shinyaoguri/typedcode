@@ -123,8 +123,7 @@ test('cpp: @nightly throw は例外が無効のためコンパイルエラーに
 
   const outcome = await runAndWait(page, FIRST_RUN_TIMEOUT_MS);
   await enlargeTerminal(page);
-  const text = await terminalText(page);
-  expect(outcome, `terminal:\n${text}`).toBe('failure');
-  expect(text).toContain("cannot use 'throw' with exceptions disabled");
-  expect(text).not.toContain('EXCEPTIONS_RAN');
+  expect(outcome, `terminal:\n${await terminalText(page)}`).toBe('failure');
+  await expect.poll(() => terminalText(page)).toContain("cannot use 'throw' with exceptions disabled");
+  expect(await terminalText(page)).not.toContain('EXCEPTIONS_RAN');
 });
