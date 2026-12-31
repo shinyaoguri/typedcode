@@ -79,8 +79,8 @@ for (const [locale, lang] of [
 }
 
 /*
- * 規約の版を上げたとき (#1386 で 1.0 → 1.1、#1602 で 1.1 → 1.2) の再同意。前の版の editor は、配信される `app/TermsHandler.ts` の版の定数を
- * 1.1 に書き戻して作る (版の比較も記録も本物の経路を通る)。
+ * 規約の版を上げたとき (#1386 で 1.0 → 1.1、#1602 で 1.1 → 1.2、#1051 で 1.2 → 1.3) の再同意。前の版の editor は、配信される `app/TermsHandler.ts` の版の定数を
+ * 1.2 に書き戻して作る (版の比較も記録も本物の経路を通る)。
  */
 const TERMS_HANDLER_SCRIPT = /\/src\/app\/TermsHandler\.ts/;
 
@@ -88,7 +88,7 @@ async function servePreviousTermsVersion(page: Page): Promise<{ stop: () => Prom
   await page.route(TERMS_HANDLER_SCRIPT, async (route) => {
     const response = await refetch(route);
     const source = await response.text();
-    const previous = source.replace(/TERMS_VERSION = (['"])1\.2\1/, 'TERMS_VERSION = "1.1"');
+    const previous = source.replace(/TERMS_VERSION = (['"])1\.3\1/, 'TERMS_VERSION = "1.2"');
     expect(previous, 'the version constant was rewritten').not.toBe(source);
     // 版を戻したものをブラウザに残さない (残ると、開き直したときも前の版のまま動く)
     const { etag: _etag, ...headers } = response.headers();
@@ -113,7 +113,7 @@ async function installPreviousTermsAcceptance(page: Page): Promise<void> {
     if (window.localStorage.getItem(KEY) !== null) return;
     window.localStorage.setItem(
       KEY,
-      JSON.stringify({ version: '1.1', timestamp: 0, agreedAt: '2026-01-01T00:00:00.000Z' })
+      JSON.stringify({ version: '1.2', timestamp: 0, agreedAt: '2026-01-01T00:00:00.000Z' })
     );
   });
 }
@@ -131,7 +131,7 @@ for (const mode of ['class', 'assignment', 'exam'] as const) {
     await page.locator('#terms-agree-checkbox').check();
     await page.locator('#terms-agree-btn').click();
     await waitDialogClosed(app, 'terms');
-    expect(await storedTermsVersion(page)).toBe('1.2');
+    expect(await storedTermsVersion(page)).toBe('1.3');
   });
 }
 
@@ -148,12 +148,12 @@ test('casual: 前の版の規約にだけ同意している利用者には通知
   // 書き始めると同意になり (#908)、通知が閉じる
   await app.typeCode('int a;');
   await expect(page.locator('[data-banner="terms"]')).toHaveCount(0);
-  expect(await storedTermsVersion(page)).toBe('1.2');
+  expect(await storedTermsVersion(page)).toBe('1.3');
   await app.waitForSynced();
 
   const proofs = await readAllProofEvents(await app.exportAllTabs());
   expect(proofs.size).toBe(2);
-  for (const [entry, events] of proofs) expect(termsVersions(events), entry).toEqual(['1.2']);
+  for (const [entry, events] of proofs) expect(termsVersions(events), entry).toEqual(['1.3']);
 });
 
 test('class: 前の版に同意して書いたタブを開き直すと、規約モーダルで同意し直した版が同じ証明に続けて載る (#1386)', async ({
@@ -169,7 +169,7 @@ test('class: 前の版に同意して書いたタブを開き直すと、規約�
   await loadClassPackage(app);
   await app.typeCode('int a;');
   await app.waitForSynced();
-  expect(await storedTermsVersion(page)).toBe('1.1');
+  expect(await storedTermsVersion(page)).toBe('1.2');
 
   // 版を上げた editor で開き直す
   await previous.stop();
@@ -185,7 +185,7 @@ test('class: 前の版に同意して書いたタブを開き直すと、規約�
   const zipPath = await app.exportViaLogButton();
   const proofs = await readAllProofEvents(zipPath);
   expect(proofs.size).toBeGreaterThan(0);
-  for (const [entry, events] of proofs) expect(termsVersions(events), entry).toEqual(['1.1', '1.2']);
+  for (const [entry, events] of proofs) expect(termsVersions(events), entry).toEqual(['1.2', '1.3']);
   const result = runVerifyCli(zipPath, ['--mode', 'fast']);
   expect(result.passed, result.stdout + result.stderr).toBe(true);
 });

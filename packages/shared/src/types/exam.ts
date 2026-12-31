@@ -247,8 +247,32 @@ export interface ClassPackageWithAssist extends Omit<ClassPackage, 'schema'> {
   materials?: ClassMaterial[];
 }
 
+/** SEB の指定を持つ class 配布パッケージの schema 識別子 (ADR-1051)。指定があるときだけ使う */
+export type ClassPackageWithSebSchema = 'tcclass/4';
+
+/**
+ * `.tcclass` の SEB の指定。使ってよい SEB の設定を Config Key (64 桁の小文字 hex) で 1〜8 個並べる。
+ * 試験の `exam-package@2` の `seb` と同じ形と規則。署名が無いので、指定そのものは学生が書き換えられる (tier ①)
+ */
+export interface ClassSebSetting {
+  configKeys: string[];
+}
+
+/**
+ * SEB の指定を持つ class 配布パッケージ (`*.tcclass` の `tcclass/4`。ADR-1051)。`tcclass/1` と同じ形に `seb` を
+ * 足したもので、補助の指定と教材はあってもなくてもよい
+ */
+export interface ClassPackageWithSeb extends Omit<ClassPackage, 'schema'> {
+  schema: ClassPackageWithSebSchema;
+  seb: ClassSebSetting;
+  /** 補助の指定があるときだけ持つ */
+  assist?: TypingAssistSetting;
+  /** 教材があるときだけ持つ (1 件以上。並びは `ClassPackageWithMaterials` と同じ) */
+  materials?: ClassMaterial[];
+}
+
 /** 読み込んだ class 配布パッケージ (どの版でも) */
-export type AnyClassPackage = ClassPackage | ClassPackageWithMaterials | ClassPackageWithAssist;
+export type AnyClassPackage = ClassPackage | ClassPackageWithMaterials | ClassPackageWithAssist | ClassPackageWithSeb;
 
 /** /author で選ぶ方針のプリセット。`classroom` = 教室で実施、`take-home` = 持ち帰り (#645)。値は `CLASS_POLICY_PRESETS` */
 export type ClassPolicyPreset = 'classroom' | 'take-home';

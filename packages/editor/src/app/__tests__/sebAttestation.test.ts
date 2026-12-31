@@ -2,14 +2,14 @@
 /**
  * SEB の記録 (#1052) の配線。手順そのものは `services/__tests__/SebAttestationRecorder.test.ts`。
  *
- * ここでは、起動時に古い nonce を URL から外すことと、本物の履歴・偽の SEB・偽の API を通して、対象のタブにだけ
+ * ここでは、起動時に古い nonce を URL から外すことと、本物の履歴・偽の SEB・偽の API を通して、渡したタブに
  * 記録が渡ることを見る。
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EventRecorder } from '../../core/EventRecorder.js';
 import type { TabManager } from '../../ui/tabs/TabManager.js';
-import { removeStaleSebNonce, startSebAttestation } from '../sebAttestation.js';
+import { createSebAttestation, removeStaleSebNonce } from '../sebAttestation.js';
 
 vi.mock('../../i18n/index.js', () => ({ t: (key: string) => key }));
 
@@ -61,7 +61,7 @@ describe('removeStaleSebNonce', () => {
   });
 });
 
-describe('startSebAttestation', () => {
+describe('createSebAttestation', () => {
   const token = {
     payload: { kind: 'session-token', specVersion: 2, proofSpec: 'typing-proof@2', sessionId: 's1' },
     signature: 't1',
@@ -75,7 +75,7 @@ describe('startSebAttestation', () => {
     const tabs = [
       tab('v2', 'typing-proof@2', ['1'.repeat(64), '2'.repeat(64)]),
       tab('empty', 'typing-proof@2', []),
-      tab('legacy', 'legacy', ['3'.repeat(64)]),
+      tab('later', 'typing-proof@2', ['3'.repeat(64)]),
     ];
     const tabManager = {
       getAllTabs: () => tabs,
@@ -92,7 +92,7 @@ describe('startSebAttestation', () => {
     };
   }
 
-  it('records the attestation in every tab that can hold it, bound to the last event or to the root', async () => {
+  it('records the attestation in the given tabs, bound to the last event or to the root, and in a tab given later (#1051)', async () => {
     let issued = 0;
     vi.stubEnv('VITE_API_URL', 'https://api.test');
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
@@ -117,13 +117,18 @@ describe('startSebAttestation', () => {
     });
     const { tabManager, eventRecorder, recordToTabId } = setup();
 
-    startSebAttestation(tabManager, eventRecorder, null);
+    const recorder = createSebAttestation(tabManager, eventRecorder, null)!;
+    recorder.start(['v2', 'empty']);
     await vi.waitFor(() => expect(recordToTabId).toHaveBeenCalledTimes(2));
 
     expect(recordToTabId.mock.calls.map(([id, event]) => [id, event.type, event.data.payload.chainHash])).toEqual([
       ['v2', 'sebAttestation', '2'.repeat(64)],
       ['empty', 'sebAttestation', 'e'.repeat(64)],
     ]);
+
+    recorder.start(['later']);
+    await vi.waitFor(() => expect(recordToTabId).toHaveBeenCalledTimes(3));
+    expect(recordToTabId.mock.lastCall?.[0]).toBe('later');
     expect(window.location.search).toBe('');
     expect(window.history.state).toEqual({ kept: 1 });
   });
@@ -131,7 +136,7 @@ describe('startSebAttestation', () => {
   it('does nothing in a build without the signing API', () => {
     vi.stubEnv('VITE_API_URL', '');
     const { tabManager, eventRecorder } = setup();
-    expect(startSebAttestation(tabManager, eventRecorder, null)).toBeNull();
+    expect(createSebAttestation(tabManager, eventRecorder, null)).toBeNull();
     expect(tabManager.setOnSigningTokenAdopted).not.toHaveBeenCalled();
   });
 });

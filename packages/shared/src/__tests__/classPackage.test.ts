@@ -365,11 +365,11 @@ describe('readClassPackage (#1256)', () => {
     expect(result).toEqual({ ok: true, package: samplePackage() });
   });
 
-  it('reports tcclass/4 as a newer version, naming the schema it claims', () => {
-    expect(readClassPackage(withMaterials([material('p1', 'input.txt', INPUT)], { schema: 'tcclass/4' }))).toEqual({
+  it('reports tcclass/5 as a newer version, naming the schema it claims', () => {
+    expect(readClassPackage(withMaterials([material('p1', 'input.txt', INPUT)], { schema: 'tcclass/5' }))).toEqual({
       ok: false,
       reason: 'newer-version',
-      schema: 'tcclass/4',
+      schema: 'tcclass/5',
     });
   });
 
@@ -591,5 +591,109 @@ describe('typing aids in a class package (#1315)', () => {
 
   it('is not opened by a reader that only knows tcclass/1', () => {
     expect(parseClassPackage(withAssist())).toBeNull();
+  });
+});
+
+// ============================================================================
+// SEB の指定を持つ配布物 tcclass/4 (ADR-1051 / #1051)
+// ============================================================================
+
+describe('Safe Exam Browser in a class package (#1051)', () => {
+  const KEY_A = 'a'.repeat(64);
+  const KEY_B = '0123456789abcdef'.repeat(4);
+  const ASSIST = { completion: false, brackets: true, indent: false };
+  const INPUT = utf8('10\n');
+
+  /** 指定を持つ配布物の JSON を、被検体の書き手を通さずに組み立てる */
+  const withSeb = (overrides: Record<string, unknown> = {}) => ({
+    ...samplePackage(),
+    schema: 'tcclass/4',
+    seb: { configKeys: [KEY_A] },
+    ...overrides,
+  });
+
+  it('writes the Config Keys as tcclass/4 after the typing aids, in the given order, and reads them back', () => {
+    const policy: ClassPolicy = { screenshots: true, fullscreenTracking: true, preExportBestEffort: true };
+    const seb = { configKeys: [KEY_B, KEY_A] };
+    const materials = [{ problemId: 'p1', path: 'input.txt', bytes: INPUT }];
+    const json = JSON.parse(encodeClassPackage({ ...samplePackage(), policy, seb, assist: ASSIST, materials }));
+    expect(Object.keys(json)).toEqual([
+      'schema',
+      'classId',
+      'allowed',
+      'policy',
+      'assist',
+      'seb',
+      'bundle',
+      'materials',
+    ]);
+    expect(readClassPackage(json)).toEqual({
+      ok: true,
+      package: {
+        ...samplePackage(),
+        schema: 'tcclass/4',
+        policy,
+        assist: ASSIST,
+        seb,
+        materials: [{ ...materials[0], sha256: sha256Hex(INPUT) }],
+      },
+    });
+  });
+
+  it('needs neither the typing aids nor the materials', () => {
+    const encoded = encodeClassPackage({ ...samplePackage(), seb: { configKeys: [KEY_A] } });
+    expect(readClassPackage(JSON.parse(encoded))).toEqual({
+      ok: true,
+      package: { ...samplePackage(), schema: 'tcclass/4', seb: { configKeys: [KEY_A] } },
+    });
+  });
+
+  it('checks the materials of a tcclass/4 package by the same rules', () => {
+    expect(rejected(withSeb({ materials: [material('p1', '../a.txt', INPUT)] }))).toEqual(['dot-segment:p1:../a.txt']);
+  });
+
+  const nineKeys = Array.from({ length: 9 }, (_, i) => String(i).repeat(64));
+  const badSettings: [string, unknown][] = [
+    ['is missing', undefined],
+    ['is null', null],
+    ['is a list', [KEY_A]],
+    ['has no Config Keys', {}],
+    ['has an empty list of Config Keys', { configKeys: [] }],
+    ['has more than 8 Config Keys', { configKeys: nineKeys }],
+    ['has an uppercase Config Key', { configKeys: ['A'.repeat(64)] }],
+    ['has a short Config Key', { configKeys: ['a'.repeat(63)] }],
+    ['has a Config Key that is not a string', { configKeys: [KEY_A, 1] }],
+    ['repeats a Config Key', { configKeys: [KEY_A, KEY_A] }],
+  ];
+
+  it.each(badSettings)('refuses a tcclass/4 package whose setting %s', (_label, seb) => {
+    expect(rejected(JSON.parse(JSON.stringify(withSeb({ seb }))))).toBe('invalid-structure');
+  });
+
+  it('accepts 8 Config Keys', () => {
+    expect(readClassPackage(withSeb({ seb: { configKeys: nineKeys.slice(0, 8) } })).ok).toBe(true);
+  });
+
+  it.each([
+    ['broken typing aids', { assist: { completion: false } }],
+    ['an empty list of materials', { materials: [] }],
+  ])('refuses a tcclass/4 package with %s', (_label, overrides) => {
+    expect(rejected(withSeb(overrides))).toBe('invalid-structure');
+  });
+
+  it.each([
+    ['tcclass/1', { schema: 'tcclass/1' }],
+    ['tcclass/2', { schema: 'tcclass/2', materials: [material('p1', 'input.txt', INPUT)] }],
+    ['tcclass/3', { schema: 'tcclass/3', assist: ASSIST }],
+  ])('refuses a setting in a %s package instead of ignoring it', (_label, overrides) => {
+    expect(rejected(withSeb(overrides))).toBe('invalid-structure');
+  });
+
+  it('refuses to write Config Keys that no reader accepts', () => {
+    expect(() => encodeClassPackage({ ...samplePackage(), seb: { configKeys: ['A'.repeat(64)] } })).toThrow();
+  });
+
+  it('is not opened by a reader that only knows tcclass/1', () => {
+    expect(parseClassPackage(withSeb())).toBeNull();
   });
 });

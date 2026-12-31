@@ -801,6 +801,20 @@ const SHOTS = [
     file: '117-verify-quick-open.png',
     caption: '検証 Web: 上端のバーの欄から、ファイル名で開くところ。base には無い (#1636)',
   },
+  {
+    file: '118-author-class-seb.png',
+    caption:
+      '作問画面: 「教室で実施」の授業で Safe Exam Browser の .seb を選んだところ。画面共有と全画面の記録を省く案内と警告が出る。base の授業にはこの節が無い (#1051)',
+  },
+  {
+    file: '118-author-class-seb-en.png',
+    caption: '作問画面: 118 と同じ画面を英語で (#1051)',
+  },
+  {
+    file: '119-class-seb-outside.png',
+    caption:
+      'エディタ (課題): Safe Exam Browser を指定した課題を、その外で開いたところ。上端に案内が出る。base ではこの配布物を開けない (#1051)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -1233,17 +1247,19 @@ const SEB_WITH_WARNINGS = `<?xml version="1.0" encoding="UTF-8"?>
 </dict></plist>
 `;
 
-/** /author の試験の設定で、Safe Exam Browser の設定ファイルを選んだ状態を撮る (#1605)。節の無い版 (base) でもそのまま撮る */
-async function shootAuthorExamSeb(page: Page, file: ShotFile): Promise<void> {
+/** /author の試験の設定で、Safe Exam Browser の設定ファイルを選んだ状態を撮る (#1605。授業は #1051)。節の無い版 (base) でもそのまま撮る */
+async function shootAuthorExamSeb(page: Page, file: ShotFile, kind: 'exam' | 'class' = 'exam'): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 1000 });
-  await openAuthorFolder(page, 'shots-material-1605', {
+  const name = kind === 'exam' ? '期末試験' : '第7回';
+  const lines =
+    kind === 'exam' ? 'examId: final\nkind: exam\n' : 'examId: week-7\nkind: class\nclassPolicy: classroom\n';
+  await openAuthorFolder(page, `shots-material-${kind === 'exam' ? '1605' : '1051'}`, {
     ...TWO_PROBLEMS,
-    '期末試験.seb': SEB_WITH_WARNINGS,
-    '期末試験.exam.yaml':
-      'format: tc-exam/1\nexamId: final\nkind: exam\nlanguages: [c]\nproblems: [p1.problem.yaml]\nseb: 期末試験.seb\n',
+    [`${name}.seb`]: SEB_WITH_WARNINGS,
+    [`${name}.exam.yaml`]: `format: tc-exam/1\n${lines}languages: [c]\nproblems: [p1.problem.yaml]\nseb: ${name}.seb\n`,
   });
-  await openExamSettings(page, '期末試験.exam.yaml');
-  await showAuthorExport(page, 'exam');
+  await openExamSettings(page, `${name}.exam.yaml`);
+  await showAuthorExport(page, kind);
   const toc = page.locator('[data-exam-toc="seb"]');
   if (await toc.isVisible()) {
     await toc.click();
@@ -1421,6 +1437,21 @@ async function shootClassAssistOff(page: Page, file: ShotFile): Promise<void> {
   await app.openModeFresh('assignment', { waitReady: false });
   await waitDialogOpen(app, 'welcome');
   await loadClassPackage(app, classPackageFile(CLASS_ASSIST_OFF));
+  await app.typeCode('int max(int a, int b) {\nreturn a > b ? a : b;');
+  await app.waitForSynced();
+  await shoot(page, file);
+}
+
+/** SEB を指定した課題を、その外で開いた状態を撮る (#1051)。base では「新しい版」と断るので写らない */
+async function shootClassSebOutside(page: Page, file: ShotFile): Promise<void> {
+  const app = new EditorApp(page);
+  await app.openModeFresh('assignment', { waitReady: false });
+  await waitDialogOpen(app, 'welcome');
+  const seb = { configKeys: ['a'.repeat(64)] };
+  await loadClassPackage(
+    app,
+    classPackageFile({ ...sampleClassPackage(), schema: 'tcclass/4', policy: CLASS_POLICIES.takeHome, seb })
+  );
   await app.typeCode('int max(int a, int b) {\nreturn a > b ? a : b;');
   await app.waitForSynced();
   await shoot(page, file);
@@ -2292,6 +2323,15 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await shootAuthorExamSeb(page, '103-author-exam-seb.png');
   });
 
+  // 118・119 (#1051): 授業の Safe Exam Browser の指定と、その外で開いた課題
+  test('/author の授業の Safe Exam Browser の設定を撮る @shots', async ({ page }) => {
+    await shootAuthorExamSeb(page, '118-author-class-seb.png', 'class');
+  });
+
+  test('SEB を指定した課題を外で開いたところを撮る @shots', async ({ page }) => {
+    await shootClassSebOutside(page, '119-class-seb-outside.png');
+  });
+
   // 57〜59 (#1322): 外からの貼り付けを禁止した試験
   test('貼り付けを禁止した試験を撮る @shots', async ({ page }) => {
     await shootExamPasteDenied(page, {
@@ -2432,6 +2472,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
     test('/author の Safe Exam Browser の設定を英語で撮る @shots', async ({ page }) => {
       await shootAuthorExamSeb(page, '103-author-exam-seb-en.png');
+    });
+
+    test('/author の授業の Safe Exam Browser の設定を英語で撮る @shots', async ({ page }) => {
+      await shootAuthorExamSeb(page, '118-author-class-seb-en.png', 'class');
     });
 
     test('監督コードなしの試験の開始の画面を英語で撮る @shots', async ({ page }) => {

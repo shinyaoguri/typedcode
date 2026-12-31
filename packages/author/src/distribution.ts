@@ -8,7 +8,7 @@
  * - `class`: 封印も署名もしない `.tcclass` (examId を classId に使う)。方針 (#645) は試験定義で選んだプリセット
  *   (「教室で実施」/「持ち帰り」) を `CLASS_POLICY_PRESETS` の値で書く。選んでいなければ書き出さない (黙って既定を当てない)。
  *   入力の条件・実施のしかた・区分は、試験定義に書かれたものを `exportConditions` が読む (ADR-1445)
- *   教材 (#1256) があれば `tcclass/2`、無ければ今までどおりの `tcclass/1`
+ *   SEB の指定 (#1051) があれば `tcclass/4`、無くて教材 (#1256) があれば `tcclass/2`、どれも無ければ今までどおりの `tcclass/1`
  * - 教材は `exam` には入れない: 渡されたら書き出さずに throw する (黙って落とした `.tcexam` を作らない。画面は先に
  *   `materials-in-exam` で止める)
  */
@@ -135,11 +135,19 @@ export async function createDistribution(
     format?: ExamPackageFormat;
     /** 教材 (#1256)。授業の配布物にだけ入れる */
     materials?: readonly ClassMaterialInput[];
-    /** 試験定義の `seb` が指す `.seb` の Config Key (#1605)。`exam-package@2` の試験にだけ入れる */
+    /** 試験定義の `seb` が指す `.seb` の Config Key (#1605)。`exam-package@2` の試験と、授業の配布物 (#1051) に入れる */
     sebConfigKey?: string | null;
   }
 ): Promise<Distribution> {
   const materials = options.materials ?? [];
+  // SEB を持てない形式 (legacy の試験) では、入力の条件と同じく試験定義の指定を使わない
+  const format = options.format ?? LEGACY_PACKAGE_FORMAT;
+  const carriesSeb = exam.kind === 'class' || CAN_SET_INPUT_CONDITIONS[format];
+  const sebConfigKey = carriesSeb ? (options.sebConfigKey ?? null) : null;
+  if (carriesSeb && exam.seb !== undefined && sebConfigKey === null) {
+    throw new Error('The Config Key of the SEB settings file is required for this distribution');
+  }
+  const seb = sebConfigKey === null ? null : { configKeys: [sebConfigKey] };
   if (exam.kind === 'class') {
     const preset = options.classPolicy;
     if (!preset) throw new Error('A policy (classroom or take-home) is required for a class package');
@@ -150,6 +158,7 @@ export async function createDistribution(
       languages: exam.languages,
       policy,
       ...(options.classAssist ? { assist: options.classAssist } : {}),
+      ...(seb ? { seb } : {}),
       ...(materials.length > 0 ? { materials } : {}),
     });
     return { kind: 'class', filename: `${exam.examId}.tcclass`, content: `${content}\n` };
@@ -157,15 +166,9 @@ export async function createDistribution(
   if (materials.length > 0) throw new Error('An exam package (.tcexam) cannot carry materials');
   const secrets = options.secrets;
   if (!secrets) throw new Error('A signing key and a proctor code are required for an exam package');
-  const format = options.format ?? LEGACY_PACKAGE_FORMAT;
   const { input, variant } = options.conditions ?? { input: null, variant: null };
   if ((input || variant !== null) && !CAN_SET_INPUT_CONDITIONS[format]) {
     throw new Error(`${format} cannot carry input conditions or a variant`);
-  }
-  // SEB を持てない形式では、入力の条件と同じく試験定義の指定を使わない
-  const sebConfigKey = CAN_SET_INPUT_CONDITIONS[format] ? (options.sebConfigKey ?? null) : null;
-  if (CAN_SET_INPUT_CONDITIONS[format] && exam.seb !== undefined && sebConfigKey === null) {
-    throw new Error('The Config Key of the SEB settings file is required for this exam');
   }
   const signer = await importAuthoritySigner(secrets.jwk, secrets.keyId, {
     embedPublicKey: CAN_EMBED_PUBLIC_KEY[format] && secrets.embedPublicKey,
@@ -179,7 +182,7 @@ export async function createDistribution(
     proctorToken: omitsProctorCode(exam, format) ? null : secrets.proctorToken,
     input,
     variant,
-    seb: sebConfigKey === null ? null : { configKeys: [sebConfigKey] },
+    seb,
   };
   const created = await CREATE_EXAM_PACKAGE[format](params, signer);
   return {

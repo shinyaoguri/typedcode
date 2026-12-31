@@ -85,7 +85,8 @@ export const en: TranslationKeys = {
       policyTakeHome: 'Take-home',
       policyTakeHomeHint: 'Does not ask for screen sharing and does not record full screen.',
       seb: 'Settings file (.seb)',
-      sebHint: 'Choose the file examinees open. For a Moodle quiz, choose the one downloaded from the quiz page.',
+      sebHint:
+        'Choose the file examinees or students open. For a Moodle quiz, choose the one downloaded from the quiz page.',
       sebNone: 'Not specified',
       sebImport: 'Import settings file…',
       sebMissing: 'This file is not in the folder. Choose another one or import it.',
@@ -110,6 +111,8 @@ export const en: TranslationKeys = {
         'Turning aids off makes typing harder for some students. For students who need an accommodation, create another exam that keeps the aids and hand it out.',
       noteSebSeparate:
         'Even for an exam taken in Safe Exam Browser, set the pasting condition here. Safe Exam Browser settings alone do not mark pasting as not allowed in this exam.',
+      noteSebOmitsRecording:
+        'When it is opened in Safe Exam Browser, screen sharing is not requested and full screen is not recorded.',
       variant: 'Variant name',
       variantHint:
         'Use this only to make packages with different conditions for the same exam ID. Choose a meaningless name such as A or B. The variant appears in the URL and the proof, so do not use words that suggest an accommodation or a disability.',
@@ -132,12 +135,12 @@ export const en: TranslationKeys = {
       },
       warnings: {
         legacyWebview:
-          'It uses the legacy WebView (browserWindowWebView is not 3). C / C++ and Python do not run, and taking the exam in Safe Exam Browser is not recorded.',
+          'It uses the legacy WebView (browserWindowWebView is not 3). C / C++ and Python do not run, and opening it in Safe Exam Browser is not recorded.',
         contentFilter:
           'It filters page content (URLFilterEnableContentFilter). This falls back to the legacy WebView, so C / C++ and Python do not run.',
         downloads: 'It does not allow downloads (allowDownloads or allowDownUploads). The answer ZIP cannot be saved.',
         uploads:
-          'It does not allow uploads (allowUploads). Examinees can neither attach the answer nor choose the exam file.',
+          'It does not allow uploads (allowUploads). The answer cannot be attached and the problem file cannot be chosen.',
         screenCapture:
           'It allows screen capture (allowScreenCapture or browserMediaCaptureScreen). The macOS assessment mode is not used, which changes how the device is locked down.',
         startUrl: 'The path of the start URL does not begin with /seb (startURL). C / C++ and Python do not run.',

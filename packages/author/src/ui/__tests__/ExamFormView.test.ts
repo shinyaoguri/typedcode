@@ -74,9 +74,9 @@ describe('exam settings sections', () => {
     expect([shown('examSection'), shown('examToc')]).toEqual([sections, sections]);
   });
 
-  it('shows a class how it is run and the typing aids but not Safe Exam Browser, the pasting condition or the variant', async () => {
+  it('shows a class how it is run, Safe Exam Browser and the typing aids but not the pasting condition or the variant', async () => {
     await mount(text('class'));
-    const sections = ['basic', 'problems', 'policy', 'input'];
+    const sections = ['basic', 'problems', 'policy', 'seb', 'input'];
     expect([shown('examSection'), shown('examToc'), field('external-text').closest('[hidden]') !== null]).toEqual([
       sections,
       sections,
@@ -201,6 +201,14 @@ describe('exam settings notes', () => {
   it('shows a class with an aid turned off only the note for a class', async () => {
     await mount(text('class', 'input: { externalText: deny, assist: { indent: false } }\n'));
     expect(notes()).toEqual(['accommodation-class']);
+  });
+
+  it.each([
+    ['classroom', ['seb-omits-recording']],
+    ['take-home', []],
+  ])('tells a %s class what Safe Exam Browser leaves out with %j (#1051)', async (policy, expected) => {
+    await mount(text('class', `classPolicy: ${policy}\nseb: quiz.seb\n`));
+    expect(notes()).toEqual(expected);
   });
 });
 

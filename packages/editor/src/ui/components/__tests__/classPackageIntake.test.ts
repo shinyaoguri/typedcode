@@ -35,7 +35,7 @@ describe('readClassPackageFile (ADR-0715)', () => {
   });
 
   it('tells a newer version apart from a broken file', () => {
-    const newer = { ...JSON.parse(encodeClassPackage(INPUT)), schema: 'tcclass/4' };
+    const newer = { ...JSON.parse(encodeClassPackage(INPUT)), schema: 'tcclass/5' };
     expect(readClassPackageFile(JSON.stringify(newer))).toEqual({ ok: false, reason: 'newer-version', issues: [] });
     expect(readClassPackageFile('{"schema":"tcclass/1"')).toEqual({
       ok: false,

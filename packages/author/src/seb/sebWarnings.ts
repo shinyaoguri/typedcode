@@ -1,5 +1,5 @@
 /**
- * Safe Exam Browser の設定のうち、受験か提出で困るもの (#1605 / ADR-1605。項目の正本は docs/system-spec.md §4.10)。
+ * Safe Exam Browser の設定のうち、解答か提出で困るもの (#1605 / ADR-1605。項目の正本は docs/system-spec.md §4.10)。
  *
  * 書き出しは止めず、知らせるだけ。見るのは、実機で困ると分かったものに限る (#1070)。ファイルに無いキーは、macOS 版の SEB の
  * 既定値で考える: ダウンロードは許可、アップロードは不許可、WebView は環境によって旧式になる。
@@ -15,7 +15,7 @@ export type SebWarning =
   | { readonly kind: 'content-filter' }
   /** ダウンロードできない: 答案の ZIP を保存できない */
   | { readonly kind: 'downloads' }
-  /** アップロードできない: 答案の添付も、試験ファイルの選択もできない */
+  /** アップロードできない: 答案の添付も、問題のファイルの選択もできない */
   | { readonly kind: 'uploads' }
   /** 画面の取得を許す: アセスメントモードを使わなくなる (#1041) */
   | { readonly kind: 'screen-capture' }

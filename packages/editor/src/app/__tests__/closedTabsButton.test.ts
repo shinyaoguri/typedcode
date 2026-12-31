@@ -79,6 +79,7 @@ describe('setupClosedTabsButton (#317)', () => {
     document.querySelector<HTMLButtonElement>('[data-action="reopen"]')!.click();
 
     await vi.waitFor(() => expect(afterReopen).toHaveBeenCalledTimes(1));
+    expect(afterReopen).toHaveBeenCalledWith({ id: 't1' });
     expect(reopenArchivedTab).toHaveBeenCalledWith('t1');
     expect(ctx.trackers.screenshot?.setCaptureEnabled).toHaveBeenCalledWith(true);
   });

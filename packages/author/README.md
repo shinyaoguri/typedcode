@@ -59,7 +59,7 @@ TypedCode の作問画面 (`/author`)。教員が教材フォルダ (問題文�
 
 試験 1 つの設定 (ID・種類・言語・監督コードを使うか・出題する問題・授業の実施のしかた・Safe Exam Browser の設定ファイル・入力の条件・配布物の区分) は、試験定義 (`*.exam.yaml`) のタブで決め、ファイルに残る (形は [docs/system-spec.md](../../docs/system-spec.md) §4.10)。書き出しは左端のバーの「書き出し」で行う。試験定義を選ぶと、まだ書き出せない理由 (未保存の変更・欠けたファイルなど) が押す前から並び、理由を押すと直す場所が開く。署名鍵と監督コードは試験を選んだときにここで入れる。どちらもファイルには残らない。
 
-Safe Exam Browser で受ける試験では、試験の設定で受験者が開く `.seb` を選ぶ。書き出すたびに設定から Config Key を計算して、試験パッケージに入れる。受験か提出に困る設定が見つかると知らせる (書き出しは止めない)。Moodle の小テストで使うときは、小テストの画面からダウンロードした `.seb` を選ぶ (手順は [docs/seb-macos-guide.md](../../docs/seb-macos-guide.md)、項目は [docs/system-spec.md](../../docs/system-spec.md) §4.10)。
+Safe Exam Browser で開かせる試験・授業では、試験の設定で受験者や学生が開く `.seb` を選ぶ。書き出すたびに設定から Config Key を計算して、配布物に入れる。解答か提出に困る設定が見つかると知らせる (書き出しは止めない)。Moodle の小テストで使うときは、小テストの画面からダウンロードした `.seb` を選ぶ (手順は [docs/seb-macos-guide.md](../../docs/seb-macos-guide.md)、項目は [docs/system-spec.md](../../docs/system-spec.md) §4.10)。
 
 試験を書き出すと、監督コードと一緒に「試験を開くリンク」をコピーできる。学習管理システムの説明文などに貼ると、受験者はファイルを選ばずに監督コードの入力から始められる (監督コードを使わない試験では「開始」を押すだけ)。Safe Exam Browser で使うときは SEB 用のリンクを貼る。リンクには書き出した試験が封印されたまま入っているので、書き出し直したら貼り直す (貼り方は [docs/seb-macos-guide.md](../../docs/seb-macos-guide.md)、形は [docs/system-spec.md](../../docs/system-spec.md) §4.7)。
 

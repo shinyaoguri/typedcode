@@ -7,6 +7,7 @@
 
 import { CLASS_POLICY_PRESETS } from '@typedcode/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEV_PROOF_SPEC_STORAGE_KEY } from '../../config/packageSpec.js';
 import { WorkspaceChecks } from '../../verification/workspaceChecks.js';
 import { MOODLE_SETTINGS, sebText } from '../../seb/__tests__/sebText.js';
 import { FakeFileSystem } from '../../workspace/__tests__/fakeDirectoryHandle.js';
@@ -60,6 +61,7 @@ const errorReason = () => q('#author-build-error').dataset.reason;
 
 beforeEach(() => {
   document.body.replaceChildren();
+  localStorage.clear();
   downloads.length = 0;
   vi.stubEnv('VITE_EDITOR_URL', 'https://typedcode.example');
   vi.spyOn(URL, 'createObjectURL').mockImplementation((value) => {
@@ -178,6 +180,19 @@ describe('Safe Exam Browser settings', () => {
     await setup(choosing(MOODLE_SETTINGS));
     row(EXAM).click();
     expect(notice().hidden).toBe(true);
+  });
+
+  it('counts the warnings of a class too, whatever the format of the exams is (#1051)', async () => {
+    localStorage.setItem(DEV_PROOF_SPEC_STORAGE_KEY, 'legacy');
+    await setup({
+      [CLASS]: `${FILES[CLASS]}seb: quiz.seb\n`,
+      'quiz.seb': sebText({ ...MOODLE_SETTINGS, allowUploads: false }),
+    });
+    row(CLASS).click();
+    expect([notice().hidden, notice().dataset.exportSebWarnings]).toEqual([false, '1']);
+    press();
+    await vi.waitFor(() => expect(downloads.map(({ name }) => name)).toEqual(['week-7.tcclass']));
+    expect(JSON.parse(await downloads[0]!.text)).toMatchObject({ schema: 'tcclass/4' });
   });
 
   it('gives an encrypted file as a reason not to export and opens the settings, not the file', async () => {

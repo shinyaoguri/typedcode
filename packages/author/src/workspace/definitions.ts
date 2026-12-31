@@ -105,7 +105,7 @@ export interface ExamDefinition {
   classPolicy?: ClassPolicyPreset;
   /** 試験の配布物の区分 (書かれたまま)。使える文字は `parseVariant` (`inputConditions.ts`) が決める */
   variant?: string;
-  /** Safe Exam Browser の設定ファイル (`.seb`) への参照 (ADR-1605)。指定していなければ持たない。試験でだけ効く */
+  /** Safe Exam Browser の設定ファイル (`.seb`) への参照 (ADR-1605)。指定していなければ持たない。試験と授業 (ADR-1051) で効く */
   seb?: string;
   /** 監督コードを省くときだけ `false` を持つ (ADR-1624)。試験でだけ効く */
   proctorCode?: false;

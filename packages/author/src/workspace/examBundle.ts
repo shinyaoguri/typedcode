@@ -125,11 +125,11 @@ export async function buildExamBundleProblems(
 /** 試験の `seb` が指す `.seb` の Config Key。指定が無い・読めないなら null (読めない理由は `issues` に足す) */
 async function readSebConfigKey(
   examPath: string,
-  { kind, seb: reference }: ExamDefinition,
+  { seb: reference }: ExamDefinition,
   reader: WorkspaceReader,
   issues: WorkspaceIssue[]
 ): Promise<string | null> {
-  if (kind !== 'exam' || reference === undefined) return null;
+  if (reference === undefined) return null;
   const setting = 'seb';
   const resolved = resolveWorkspaceReference(examPath, reference);
   if (!resolved.ok) {

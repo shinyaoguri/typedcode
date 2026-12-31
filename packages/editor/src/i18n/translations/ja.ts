@@ -184,7 +184,7 @@ export const ja: TranslationKeys = {
     hashChainFingerprint:
       'ブラウザフィンガープリント：証明ファイルには次のブラウザ環境情報が含まれます — ユーザーエージェント、言語設定（優先言語の一覧）、プラットフォーム、CPU コア数、メモリ量、画面（解像度・色深度・表示倍率）、タイムゾーン（UTC との時差）、GPU のベンダー名とレンダラー名、Cookie の有効・無効、Do Not Track の設定、タッチ点数。描画結果（canvas）やインストール済みフォントの一覧は収集しません',
     hashChainSeb:
-      'Safe Exam Browser（SEB）の記録：SEB を使う指定のある試験を SEB の中で開くと、ページの URL と、その URL と SEB の設定から計算したハッシュに、サーバーが時刻つきで署名した記録を証明に含めます。SEB の外で開くと、外で開いたことを証明に含めます',
+      'Safe Exam Browser（SEB）の記録：SEB を使う指定のある試験・授業・課題を SEB の中で開くと、ページの URL と、その URL と SEB の設定から計算したハッシュに、サーバーが時刻つきで署名した記録を証明に含めます。SEB の外で開くと、外で開いたことを証明に含めます',
     hashChainNote: 'この仕組みにより、記録された編集の列が後から書き換えられていないことを第三者が検証できます。',
 
     // Bot検出
@@ -200,7 +200,7 @@ export const ja: TranslationKeys = {
     // データ保存
     dataStorageTitle: 'データ保存',
     dataStorageDesc:
-      '<strong>コード・打鍵内容・個人情報は送信せず、データはブラウザのローカルストレージ（IndexedDB）にのみ保存されます。サーバーへ送るのは、人間確認のための Turnstile トークンと、時刻証明のためのセッション ID・端末 fingerprint のハッシュ・ハッシュチェーンの値と時刻、Safe Exam Browser（SEB）を使う指定のある試験での SEB の記録のためのページの URL と、その URL と SEB の設定から計算したハッシュだけです。</strong>',
+      '<strong>コード・打鍵内容・個人情報は送信せず、データはブラウザのローカルストレージ（IndexedDB）にのみ保存されます。サーバーへ送るのは、人間確認のための Turnstile トークンと、時刻証明のためのセッション ID・端末 fingerprint のハッシュ・ハッシュチェーンの値と時刻、Safe Exam Browser（SEB）を使う指定のある試験・授業・課題での SEB の記録のためのページの URL と、その URL と SEB の設定から計算したハッシュだけです。</strong>',
     dataStorageDetailHeading: '保存されるデータ：',
     dataStorageCode: 'エディタの内容：作成したコードのソースファイル',
     dataStorageEvents: '操作ログ：すべてのキーストローク、カーソル移動、外部入力のイベントデータ',
@@ -265,7 +265,7 @@ export const ja: TranslationKeys = {
     details: '詳細',
     brief: {
       saveFailed: '答案を保存できていません。この画面を閉じずに、コードをファイルに残してください。',
-      sebOutside: 'Safe Exam Browser の外で開いています。受験はこのまま続けられます。',
+      sebOutside: 'Safe Exam Browser の外で開いています。このまま続けられます。',
       externalTextInserted: '外からの文字列が答案に入りました。取り消し (Ctrl / Cmd + Z) で元に戻せます。',
       externalTextRefused: '外からの貼り付けとドロップはできません。困っているときは、監督者に知らせてください。',
       inputConditionsUnknown: 'この試験の入力条件を確かめられません。編集と提出はこのまま続けられます。',
@@ -574,7 +574,7 @@ export const ja: TranslationKeys = {
     screenShareResumed: '画面共有を再開しました',
     screenShareOptOut: '画面共有なしモードを選択しました',
     screenshotFailed: 'スクリーンショットを撮れませんでした',
-    sebAbsent: 'Safe Exam Browser の外で試験を開きました',
+    sebAbsent: 'Safe Exam Browser の外で開きました',
     sebAttestation: 'Safe Exam Browser から読んだ設定の値に、サーバが署名しました',
     sessionResumed: 'セッションを再開しました（リロード後）',
   },
@@ -749,7 +749,7 @@ export const ja: TranslationKeys = {
       '問題文を読み込めませんでした。答案の編集と提出はこのまま続けられます。問題文は監督者に確認してください。',
     fullscreenWarning: 'フルスクリーン外で受験中です。記録は継続されますが、この状態は試験ログに残ります。',
     sebOutsideWarning:
-      'この試験は Safe Exam Browser で受ける指定です。いまは Safe Exam Browser の外で開いています。受験と記録は続けられますが、Safe Exam Browser の外で開いたことが試験ログに残ります。',
+      'Safe Exam Browser で開く指定の問題を、その外で開いています。解答と記録は続けられますが、Safe Exam Browser の外で開いたことが記録に残ります。',
     inputConditions: {
       sebRequired: 'この試験は Safe Exam Browser で受けます。',
       externalTextDenied:

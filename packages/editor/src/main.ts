@@ -47,7 +47,7 @@ import {
   type EditorLocation,
   type SebMode,
 } from './core/mode.js';
-import { assistOfPackage, classWorkspaceFor, policyForPackage } from './core/workspace.js';
+import { classWorkspaceFor, policyForPackage, settingsOfPackage } from './core/workspace.js';
 import {
   setAppState,
   getAppState,
@@ -143,7 +143,7 @@ import {
 import { checkExamEnvironment } from './app/examEnvironment.js';
 import { openExamLink } from './app/examLink.js';
 import { takeExamLink } from './core/examLinkState.js';
-import { removeStaleSebNonce, startSebAttestation } from './app/sebAttestation.js';
+import { createSebAttestation, removeStaleSebNonce } from './app/sebAttestation.js';
 import type { SebAttestationRecorder } from './services/SebAttestationRecorder.js';
 import { blockPageExits } from './app/pageExits.js';
 import { problemFileExtension, problemTabFile } from './app/problemFiles.js';
@@ -234,8 +234,8 @@ import type { WelcomeScreen } from './ui/components/WelcomeScreen.js';
 // i18n初期化（DOM翻訳を適用）
 initDOMi18n();
 
-// Safe Exam Browser (#1054 / ADR-0064 の Decision 4・5): 開く試験の問題パッケージが SEB を求めるかと、SEB の中かから
-// 起動時に 1 回だけ決める (方針と同じく起動後に変えない = #646。ゲートで指定の違うファイルを選んだら読み込み直す)。
+// Safe Exam Browser (#1054 / ADR-0064 の Decision 4・5): 開く試験の問題パッケージ・授業や課題の作業スペース (#1051) が
+// SEB を求めるかと、SEB の中かから、起動時に 1 回だけ決める (方針と同じく起動後に変えない = #646。ゲートで指定の違うファイルを選んだら読み込み直す)。
 // SEB の中なら撮影・画面共有・フルスクリーンを省き (能力)、外なら警告して `sebAbsent` を記録する。
 const insideSeb = isInsideSafeExamBrowser(
   navigator.userAgent,
@@ -243,7 +243,10 @@ const insideSeb = isInsideSafeExamBrowser(
 );
 // SEB の記録に使い終えた nonce が URL に残っていれば、起動のはじめに外す (SEB の中かによらない。#1052)
 const staleSebConfigKey = removeStaleSebNonce();
-const sebMode: SebMode = decideSebMode(examRequiresSeb(editorLocation.examWorkspace), insideSeb);
+const sebMode: SebMode = decideSebMode(
+  examRequiresSeb(editorLocation.examWorkspace) || editorLocation.classWorkspace?.seb === true,
+  insideSeb
+);
 // 別のページへ移る導線は、SEB 用の入口 (`/seb/…`) と SEB モードでは出さない (SEB には戻るボタンが無い)
 const pageExitsAllowed = allowsPageExits(editorLocation.entryPrefix, sebMode);
 setSebContract(sebMode, pageExitsAllowed);
@@ -253,7 +256,7 @@ if (!pageExitsAllowed) blockPageExits();
 renderModeBadge(mode, sebMode);
 // beta のビルドなら、その印と安定版へのリンクを画面の上端に出す (#1103)
 renderBetaNotice(pageExitsAllowed);
-// SEB で受ける指定の試験を SEB の外で開いた: 締め出さず、常時の警告を出す (ADR-0008 の「止めない」)
+// SEB で開く指定の問題を SEB の外で開いた: 締め出さず、常時の警告を出す (ADR-0008 の「止めない」)
 if (sebMode === 'outside') showNotice('seb-outside');
 
 // Monaco Editor の Worker 設定
@@ -738,6 +741,7 @@ function initializeEventRecorder(): void {
   // recordToAllTabs と起動時の recordTermsAcceptance で載る (二重に載らない)。
   ctx.tabManager!.setOnTabCreated((tab) => {
     void ctx.eventRecorder?.recordSessionSnapshotTo(tab);
+    if (sebEvidenceStarted) recordSebEvidenceTo([tab]);
   });
 
   // 閉じたタブの記録中イベントが片付いてから、行を書き / 消して PoSW Worker を終了する (#342。append の完了は TabManager が別に待つ = #877)
@@ -803,7 +807,8 @@ function initializeTerminal(): void {
   // エクスプローラーの見出しの、新規・テンプレート・削除したファイル (#1513。試験では出さない)
   setupExplorerFileActions(ctx, {
     notify: showNotification,
-    afterReopen: () => {
+    afterReopen: (tab) => {
+      recordSebEvidenceTo([tab]);
       initializeLogViewer(ctx);
       notifyRestoreDivergences();
     },
@@ -1281,29 +1286,33 @@ async function openSealedBundleTabs(
   if (!appCtx.problemPanel.isVisible) appCtx.problemPanel.show();
 }
 
-/** SEB の中で受験したことの記録 (#1052)。SEB の中で受ける試験でだけ動かす */
+/** SEB の中で開いたことの記録 (#1052)。SEB で開く指定の問題を SEB の中で開いたときだけ動かす */
 let sebAttestation: SebAttestationRecorder | null = null;
+/** 起動時にあるタブへの記録を始めたか。これより後に作ったタブには、作ったときに記録する */
+let sebEvidenceStarted = false;
 
-/**
- * SEB で受ける指定の試験を開いたことを残す: 外なら `sebAbsent` (#1054)、中なら Workers が署名した `sebAttestation` (#1052)。
- * 初めて開いたときも、再開したときも (起動のたびに) 記録する。検証は `sebAbsent` が 1 件でもあれば「SEB の外で開いた」と、
- * `sebAttestation` は全件が合えば「合う」と判定するので、重ねても判定は変わらない (system-spec §4.12)
- */
+/** 起動時にあるタブに、SEB の記録を残す */
 function recordSebEvidence(): void {
-  if (sebMode === 'outside') recordSebAbsent();
-  if (sebMode === 'inside') {
-    sebAttestation = startSebAttestation(ctx.tabManager!, ctx.eventRecorder!, staleSebConfigKey);
-  }
+  sebEvidenceStarted = true;
+  recordSebEvidenceTo(ctx.tabManager!.getAllTabs());
 }
 
 /**
- * SEB で受ける指定の試験を SEB の外で開いたことを、SEB の記録を持つ仕様のタブ (typing-proof@2) に記録する (#1054)。
- * SEB の指定を持てる `exam-package@2` のタブは typing-proof@2 なので、ほかの仕様のタブはここに来ない (来ても記録しない)
+ * SEB で開く指定の問題を開いたことを、SEB の記録を持つ仕様のタブ (typing-proof@2) に残す: 外なら `sebAbsent` (#1054)、中なら Workers が署名した `sebAttestation` (#1052)。
+ * 初めて開いたときも、再開したときも (起動のたびに) 記録する。授業・課題 (#1051) では、後から作ったタブと、開き直した
+ * 「削除したファイル」にも記録する (試験のタブは起動の後に増えない)。検証は `sebAbsent` が 1 件でもあれば「SEB の外で開いた」と、
+ * `sebAttestation` は全件が合えば「合う」と判定するので、重ねても判定は変わらない (system-spec §4.12)
  */
-function recordSebAbsent(): void {
-  for (const tab of ctx.tabManager?.getAllTabs() ?? []) {
-    if (!recordsSebEvidence(tab.typingProof.spec)) continue;
-    ctx.eventRecorder?.recordToTabId(tab.id, { type: 'sebAbsent', data: {}, description: t('events.sebAbsent') });
+function recordSebEvidenceTo(tabs: readonly TabState[]): void {
+  if (sebMode === 'off') return;
+  const tabIds = tabs.filter((tab) => recordsSebEvidence(tab.typingProof.spec)).map((tab) => tab.id);
+  if (sebMode === 'inside') {
+    sebAttestation ??= createSebAttestation(ctx.tabManager!, ctx.eventRecorder!, staleSebConfigKey);
+    sebAttestation?.start(tabIds);
+    return;
+  }
+  for (const tabId of tabIds) {
+    ctx.eventRecorder?.recordToTabId(tabId, { type: 'sebAbsent', data: {}, description: t('events.sebAbsent') });
   }
 }
 
@@ -1327,7 +1336,11 @@ async function runClassLoad(appCtx: AppContext): Promise<void> {
   const loader = new ClassProblemLoader();
   const pkg = await loader.prompt();
   if (!pkg) return; // スキップ = 現状維持
-  const workspace = classWorkspaceFor(pkg.classId, policyForPackage(pkg.policy, editorLocation), assistOfPackage(pkg));
+  const workspace = classWorkspaceFor(
+    pkg.classId,
+    policyForPackage(pkg.policy, editorLocation),
+    settingsOfPackage(pkg)
+  );
   if (!workspace) throw new Error('No workspace for this classId (ClassProblemLoader rejects such packages)');
   if (workspace.namespace === editorLocation.namespace) {
     // 改訂版: 教材の中身を先にこの作業スペースの IndexedDB へ書く。書けなければ開かない (ADR-0715)

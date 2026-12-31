@@ -37,7 +37,7 @@ User Action
   → sessionStorage (タブ状態。proof データは localStorage に置かない)
   → (cp 作成時) SignedCheckpointService → Workers /api/checkpoint/sign
      (typing-proof@2 のタブは、付けた署名を保存した後に CheckpointReceiptRecorder が checkpointReceived を記録する。#1147)
-  → (SEB の中の試験で、起動のたび) SebAttestationRecorder → Workers /api/seb/nonce・/api/seb/attest → sebAttestation を記録 (#1052)
+  → (SEB を指定した問題を SEB の中で開いたとき、起動のたびとタブが増えるたび) SebAttestationRecorder → Workers /api/seb/nonce・/api/seb/attest → sebAttestation を記録 (#1052)
 ```
 
 エクスポート:

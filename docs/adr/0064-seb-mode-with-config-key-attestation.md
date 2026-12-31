@@ -1,6 +1,6 @@
 # ADR-0064: macOS の Safe Exam Browser で受験する SEB モードを設け、SEB の中で受験したことを Config Key と nonce で記録する
 
-- **Status**: Accepted (実装は #1048〜#1055)
+- **Status**: Accepted (実装は #1048〜#1055。授業の配布物の指定は [ADR-1051](1051-class-package-asks-for-seb.md))
 - **Date**: 2026-12-15
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: #1045
