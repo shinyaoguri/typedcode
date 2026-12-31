@@ -118,8 +118,9 @@ test.describe('SEB の中で開いた、SEB 指定の授業', () => {
     const api = watchSebApi(page);
     const app = await openEntry(page, '/seb/assignment');
     const { askedScreenShare } = await loadClassPackage(app, classPackageFile(pkg));
-    const url = page.url();
-    expect(new URL(url).pathname).toBe('/seb/w/class/2026-algo-week3/classroom-seb');
+    // この時点の URL には、記録の途中の nonce が載っていることがある。クエリを含む比較は、記録がそろった後にする
+    const { origin, pathname } = new URL(page.url());
+    expect(pathname).toBe('/seb/w/class/2026-algo-week3/classroom-seb');
     await expect(page.locator('html')).toHaveAttribute('data-seb-mode', 'inside');
     expect([askedScreenShare, await capabilityContract(page)]).toEqual([
       false,
@@ -131,7 +132,7 @@ test.describe('SEB の中で開いた、SEB 指定の授業', () => {
     await app.addTab();
     await app.typeCode('int other;');
     await waitSebAttested(page, api, 3);
-    expect(page.url()).toBe(url);
+    expect(page.url()).toBe(`${origin}${pathname}`);
 
     const proofs = [...(await exportedProofs(app, packagePath)).values()];
     expect(proofs).toHaveLength(3);
