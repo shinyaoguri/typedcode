@@ -56,8 +56,8 @@ jobs:
           export PATH=/usr/bin:/bin:/usr/sbin:/sbin; cd /tmp/w
           cp "$GITHUB_WORKSPACE/docs/examples/c-native/scores/wrong-off-by-one.c" scores.c
           clang -Wall -g scores.c -o scores; echo '10 20 30 40 50' > input.txt
-          printf '%s\n' 'breakpoint set --file scores.c --line 46' 'process launch --stdin input.txt' 'frame variable' next "breakpoint modify --condition 'i == count' 1" continue 'print i' 'print count' quit y > cmds
-          perl -e 'alarm 120; exec @ARGV' lldb ./scores < cmds || echo "exit $?"
+          printf '%s\n' 'breakpoint set --file scores.c --line 46' 'process launch --stdin input.txt' 'frame variable' next "breakpoint modify --condition 'i == count' 1" continue 'print i' 'print count' 'process kill' quit > cmds
+          perl -e 'alarm 180; exec @ARGV' lldb -b -s cmds ./scores </dev/null || echo "exit $?"
       - name: Sanitizer と leaks
         if: ${{ !cancelled() }}
         run: |
@@ -67,7 +67,7 @@ jobs:
           echo '10 20 30 40 50' | ./scores-san 2>&1 | grep -E 'runtime error|SUMMARY' || true
           clang -Wall -fsanitize=memory scores.c -o m || echo "exit $?"
           awk '/^```c$/{n++;p=1;next} /^```/{p=0} p&&n==2' "$GITHUB_WORKSPACE/docs/c-native-environment.md" > leak.c
-          clang -Wall -g leak.c -o leak; leaks --atExit -- ./leak | tail -15 || true
+          clang -Wall -g leak.c -o leak; leaks --atExit -- ./leak > leaks.txt || true; grep -n -i -E 'leak' leaks.txt | grep -v -i dylib | head -20
       - name: check.sh
         if: ${{ !cancelled() }}
         run: |
