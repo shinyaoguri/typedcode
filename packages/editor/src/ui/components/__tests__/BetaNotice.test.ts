@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * beta のビルドの印をタイトルバーの下に出すか (#1103)。ビルドが埋め込む定数 (`__APP_VERSION__`・`__STABLE_APP_URL__`) を差し替えて、
+ * beta のビルドの印をタイトルバーの上に出すか (#1103)。ビルドが埋め込む定数 (`__APP_VERSION__`・`__STABLE_APP_URL__`) を差し替えて、
  * beta・正式版・版の指定なしの 3 通りを見る。全部のモードと作業スペースの画面で出ることは e2e の beta-notice.spec.ts が見る。
  */
 
@@ -20,11 +20,11 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('renderBetaNotice (editor)', () => {
-  it('puts the notice below the title bar on a beta build (#1636)', () => {
+  it('puts the notice above the title bar on a beta build (#1636)', () => {
     stubBuild('2027.2.0-beta.1');
     const notice = renderBetaNotice(true);
     expect(notice?.dataset.releaseChannel).toBe('beta');
-    expect(document.querySelector('.titlebar + .strip')).toBe(notice);
+    expect(document.querySelector('.titlebar')!.previousElementSibling).toBe(notice);
   });
 
   it('links to the stable editor that the build names', () => {

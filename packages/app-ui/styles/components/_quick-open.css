@@ -1,6 +1,7 @@
-/* ファイル名で開く一覧 (#1512 / #1636)。作るのは app-ui の quickOpen.ts。タイトルバーの欄の上に重ねる */
+/* ファイル名で開く一覧 (#1512 / #1636)。作るのは app-ui の quickOpen.ts。タイトルバーの欄の上に重ねる
+   (画面の上端からの位置にしない: 帯が出ている間は、タイトルバーごと下にある) */
 .quick-open {
-  position: fixed;
+  position: absolute;
   top: 6px;
   left: 50%;
   z-index: 900;

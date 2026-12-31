@@ -767,7 +767,7 @@ function isUncovered(target: Locator): Promise<boolean> {
 }
 
 for (const mode of ['casual', 'class', 'assignment', 'exam'] as const) {
-  test(`editor (${mode}): the red line is on the top only in an exam, the title bar starts right below it, and the app name and the clock are in the status bar (#1554)`, async ({
+  test(`editor (${mode}): the red line is on the top only in an exam, the strips and the title bar start right below it, and the app name and the clock are in the status bar (#1554)`, async ({
     page,
   }) => {
     const app = new EditorApp(page);
@@ -795,7 +795,8 @@ for (const mode of ['casual', 'class', 'assignment', 'exam'] as const) {
         return Math.min(...boxes.map((box) => box.top));
       });
     await expect.poll(firstTop).toBe(strip);
-    expect(await page.locator('.titlebar').evaluate((bar) => bar.getBoundingClientRect().top)).toBe(strip);
+    // 帯は、どれもタイトルバーより上 (#1636)
+    expect(await page.locator('.titlebar ~ :is(.strip, #notice-bar)').count()).toBe(0);
 
     await expect(page.locator('.statusbar-left > :first-child')).toHaveText(
       mode === 'exam' ? /^TypedCode \S+$/ : /^\s*TypedCode\s*$/

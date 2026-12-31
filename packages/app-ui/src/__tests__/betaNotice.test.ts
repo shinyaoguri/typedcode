@@ -42,9 +42,9 @@ describe('addBetaNotice', () => {
     expect(notice.querySelector('a')).toBeNull();
   });
 
-  it('is a named strip right below the title bar (#1636)', () => {
+  it('is a named strip right above the title bar (#1636)', () => {
     const notice = createBetaNotice(CONTENT);
-    expect(document.querySelector('.titlebar + .strip')).toBe(notice);
+    expect(document.querySelector('.titlebar')!.previousElementSibling).toBe(notice);
     expect([notice.tagName, notice.getAttribute('aria-label')]).toEqual(['SECTION', 'BETA']);
   });
 

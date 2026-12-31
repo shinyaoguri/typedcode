@@ -3,7 +3,7 @@
  *
  * 練習は「すぐ書ける」入口なので規約のモーダルを強制しない (ADR-0015)。以前は入口のランディングに
  * 「利用を開始すると利用規約に同意したものとみなします」とあったが、`/` が直接エディタを開くようになったので、
- * その通知をタイトルバーのすぐ下に出す。
+ * その通知をタイトルバーの上に出す。
  *
  * - 「利用規約」: 既存の規約モーダル (`#terms-modal`) を開く。そこで同意したら同意済みとして閉じる
  * - 「OK」: 同意したものとして閉じる
@@ -78,6 +78,7 @@ export function showTermsNotice(options: TermsNoticeOptions): TermsNoticeHandle 
     });
   });
 
-  document.querySelector('.titlebar')?.after(banner);
+  // 続いている知らせの帯 (NoticeBar) が先に出ていても、その上に置く
+  (document.getElementById('notice-bar') ?? document.querySelector('.titlebar'))?.before(banner);
   return { accept };
 }

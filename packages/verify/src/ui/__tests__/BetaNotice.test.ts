@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * beta のビルドの印をタイトルバーの下の帯に出すか (#1103)。ビルドが埋め込む定数 (`__APP_VERSION__`・`__STABLE_APP_URL__`) を
+ * beta のビルドの印をタイトルバーの上の帯に出すか (#1103)。ビルドが埋め込む定数 (`__APP_VERSION__`・`__STABLE_APP_URL__`) を
  * 差し替えて、beta・正式版・版の指定なしの 3 通りを、実際の index.html の上で見る。
  */
 
@@ -17,11 +17,11 @@ beforeEach(mountVerifyIndexHtml);
 afterEach(() => vi.unstubAllGlobals());
 
 describe('renderBetaNotice (verify)', () => {
-  it('puts the notice below the title bar on a beta build', () => {
+  it('puts the notice above the title bar on a beta build', () => {
     stubBuild('2027.2.0-beta.1');
     const notice = renderBetaNotice();
     expect(notice?.dataset.releaseChannel).toBe('beta');
-    expect(document.querySelector('.titlebar')!.nextElementSibling).toBe(notice);
+    expect(document.querySelector('.titlebar')!.previousElementSibling).toBe(notice);
   });
 
   it('shows the badge and the message before the link', () => {

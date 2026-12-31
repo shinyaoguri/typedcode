@@ -1,7 +1,7 @@
 /**
- * beta のビルドであることを作問画面のタイトルバーのすぐ下の帯に出す (#1103)。
+ * beta のビルドであることを作問画面のタイトルバーの上の帯に出す (#1103)。
  *
- * 状態契約: `.titlebar + [data-release-channel="beta"]`。beta でないビルドでは要素そのものが無い。
+ * 状態契約: `[data-release-channel="beta"]`。beta でないビルドでは要素そのものが無い。
  */
 
 import { addBetaNotice } from '@typedcode/app-ui/beta-notice';

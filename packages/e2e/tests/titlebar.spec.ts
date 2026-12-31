@@ -45,16 +45,17 @@ async function pressCtrlP(page: Page): Promise<boolean> {
   return page.evaluate(() => (window as unknown as { __printPrevented: Promise<boolean> }).__printPrevented);
 }
 
-/** タイトルバーの見た目と、中の部品の位置 */
+/** タイトルバーの見た目と、中の部品の位置 (縦は、バーの上端から) */
 async function readTitlebar(page: Page) {
   return page.locator('.titlebar').evaluate((bar) => {
     const styles = (element: Element, names: string[]) => {
       const style = getComputedStyle(element);
       return Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name)]));
     };
+    const start = bar.getBoundingClientRect().top;
     const box = (element: Element) => {
       const { left, top, right, bottom } = element.getBoundingClientRect();
-      return [left, top, right, bottom].map(Math.round);
+      return [left, top - start, right, bottom - start].map(Math.round);
     };
     const search = bar.querySelector('.command-center')!;
     const toggles = [...bar.querySelectorAll('.titlebar-actions .layout-toggle')];
@@ -85,8 +86,16 @@ for (const width of [1280, 480]) {
       return themes;
     };
     await new EditorApp(page).openCasualFresh();
-    // 練習の規約の通知は、タイトルバーの下に出る
-    await expect(page.locator('.titlebar + [data-banner="terms"]')).toBeVisible();
+    // 規約の通知と続いている知らせの帯は、タイトルバーの上に重ならずに並ぶ。一覧は、帯の分だけ下がった欄の上に出る
+    await expect(page.locator('#notice-bar')).toBeVisible();
+    const stacked = ['[data-banner="terms"]', '#notice-bar', '.titlebar', '.main-layout'];
+    const boxes = await Promise.all(stacked.map(async (part) => (await page.locator(part).boundingBox())!));
+    expect(boxes[0]!.y).toBe(0);
+    for (const [i, box] of boxes.slice(1).entries()) expect(box.y).toBeCloseTo(boxes[i]!.y + boxes[i]!.height, 0);
+    await page.locator('#quick-open-btn').click();
+    const list = (await quick(page).boundingBox())!;
+    expect(list.y - boxes[2]!.y).toBeCloseTo(6, 0);
+    await page.keyboard.press('Escape');
     const both = await read();
     const editor = both[0]!;
     await openAuthorFolder(page, 'titlebar', TWO_PROBLEMS);

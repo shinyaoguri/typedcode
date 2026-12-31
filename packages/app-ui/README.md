@@ -13,7 +13,7 @@ editor・`/author`・検証 Web (verify) が共有する、画面まわりの内
 | `src/markdown.ts` | `renderMarkdown` (marked + DOMPurify。受験時と出題プレビューで共通) |
 | `src/monacoConfig.ts` | `configureMonacoWorkers` (Monaco の worker 設定) |
 | `src/externalTextDrop.ts` | `attachExternalTextDrop` (外から落とした文字列を、そのままの形で Monaco に入れる。落とす先の表示は `styles/components/_external-text-drop.css`。コードに重なって出る部品の上では、検索・置換の窓とコマンドパレットの欄に任せ、ほかの所では断る) |
-| `src/betaNotice.ts` | `addBetaNotice` (beta のビルドで、タイトルバーの下に印・注意書き・安定版へのリンクの帯を足す。見た目は `styles/components/_beta-notice.css`) |
+| `src/betaNotice.ts` | `addBetaNotice` (beta のビルドで、タイトルバーの上に印・注意書き・安定版へのリンクの帯を足す。見た目は `styles/components/_beta-notice.css`) |
 | `src/aboutDialog.ts` | `openAboutDialog` (About の骨組みと閉じ方)・`formatAboutDate`。文言・項目・リンク先はアプリが渡し、見た目は `styles/components/_about.css` (editor と検証 Web) |
 | `src/tabDragReorder.ts` | `TabDragReorder` (タブのドラッグでの並べ替えとクリックの見分け。並び・選択・描き直しはアプリが関数で渡す。editor と検証 Web) |
 | `src/fileTree.ts` | `FileTree` (ファイルのツリー。role=tree・矢印キーでの移動・フォルダの開閉・描き直しでのフォーカスの保持。項目と選んだときの動作はアプリが渡す。見た目は `styles/components/_file-tree.css`。editor のエクスプローラーと、`/author` の解答例の確認) |

@@ -1,7 +1,7 @@
 /**
  * beta のビルドの画面に出す印 (#1103): 「BETA」・短い注意書き・安定版へのリンク。
  *
- * 3 つのアプリとも、タイトルバーのすぐ下の帯にする (#1636)。学生が beta のタブで課題を書いて提出する取り違えを防ぐので、いつも見えて
+ * 3 つのアプリとも、画面のいちばん上の帯にする (#1636)。学生が beta のタブで課題を書いて提出する取り違えを防ぐので、いつも見えて
  * いて、閉じるボタンは持たない。beta のビルドかの判定 (shared の `isBetaVersion`) は呼び出し側が持ち、
  * beta でないビルドでは作らない (隠した要素も DOM に置かない)。見た目は `styles/components/_strip.css` と `_beta-notice.css`。
  *
@@ -17,7 +17,7 @@ export interface BetaNoticeContent {
   stableLink: { href: string; label: string } | null;
 }
 
-/** 印の帯を作り、`root` のタイトルバーのすぐ下に足して返す */
+/** 印の帯を作り、`root` のタイトルバーの上に足して返す */
 export function addBetaNotice(root: ParentNode, { badge, message, stableLink }: BetaNoticeContent): HTMLElement {
   // ページの上端のランドマーク (header) はタイトルバーが持つので、帯は名前の付いた section にする
   const notice = document.createElement('section');
@@ -44,6 +44,6 @@ export function addBetaNotice(root: ParentNode, { badge, message, stableLink }: 
     link.textContent = stableLink.label;
     notice.append(link);
   }
-  root.querySelector('.titlebar')?.after(notice);
+  root.querySelector('.titlebar')?.before(notice);
   return notice;
 }

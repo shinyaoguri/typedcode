@@ -221,10 +221,10 @@ describe('terms notice', () => {
     return document.querySelector<HTMLElement>('[data-banner="terms"]');
   }
 
-  it('is inserted below the title bar and calls onAccepted exactly once when OK is pressed, then leaves the DOM', () => {
+  it('is inserted above the title bar and calls onAccepted exactly once when OK is pressed, then leaves the DOM', () => {
     const onAccepted = vi.fn();
     showTermsNotice({ openTerms: () => new Promise(() => {}), onAccepted });
-    expect(document.querySelector('.titlebar')!.nextElementSibling).toBe(notice());
+    expect(document.querySelector('.titlebar')!.previousElementSibling).toBe(notice());
 
     const ok = notice()!.querySelector<HTMLButtonElement>('[data-action="ok"]')!;
     ok.click();

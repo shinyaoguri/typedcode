@@ -1,6 +1,7 @@
 /* 上端のバー (#1636)。3 つのアプリで同じ。中央にファイルを探す欄、右端にサイドバーとパネルの開閉を置く (VS Code の並び)。
    欄を出さない間も、開閉のボタンが動かないように列を決めておく。左右の列は、ボタン 3 つ分より狭めない (狭い画面でも欄が中央に残る) */
 .titlebar {
+  position: relative; /* ファイル名で開く一覧の位置の基準 */
   display: grid;
   grid-template-columns: minmax(90px, 1fr) minmax(0, 360px) minmax(90px, 1fr);
   flex-shrink: 0;

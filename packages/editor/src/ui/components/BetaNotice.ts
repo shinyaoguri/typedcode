@@ -1,7 +1,7 @@
 /**
- * beta のビルドであることを、タイトルバーのすぐ下の帯に出す (#1103)。どのモード・作業スペースでも同じものを出す (`main.ts` が 1 回呼ぶ)。
+ * beta のビルドであることを、タイトルバーの上の帯に出す (#1103)。どのモード・作業スペースでも同じものを出す (`main.ts` が 1 回呼ぶ)。
  *
- * 状態契約: `.titlebar + [data-release-channel="beta"]`。beta でないビルドでは要素そのものが無い。
+ * 状態契約: `[data-release-channel="beta"]`。beta でないビルドでは要素そのものが無い。
  */
 
 import { addBetaNotice } from '@typedcode/app-ui/beta-notice';

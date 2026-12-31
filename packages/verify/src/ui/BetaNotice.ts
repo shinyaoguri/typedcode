@@ -1,10 +1,10 @@
 /**
- * beta のビルドであることを、タイトルバーのすぐ下の帯に出す (#1103)。
+ * beta のビルドであることを、タイトルバーの上の帯に出す (#1103)。
  *
  * 学生と採点者が beta の画面を安定版と取り違えないように、いつも見えていて、閉じるボタンは持たない。帯そのものは editor と
  * `/author` と同じ app-ui の `addBetaNotice` が作り、ここは beta かの判定だけを持つ。
  *
- * 状態契約: `.titlebar + [data-release-channel="beta"]` と、その中のリンクの `data-action="open-stable"`。beta でないビルドでは
+ * 状態契約: `[data-release-channel="beta"]` と、その中のリンクの `data-action="open-stable"`。beta でないビルドでは
  * 要素そのものが無い。
  */
 
