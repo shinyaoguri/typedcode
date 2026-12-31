@@ -4,7 +4,7 @@ TypedCode の C だけでは扱えない内容 (デバッガ・Sanitizer・一�
 
 - **基準の環境**: macOS の Apple clang (Xcode Command Line Tools)。学生が自分で入れます
 - **確かめた環境**: 2026-12-17、macOS 27.2.1 (26B131)、arm64 (Apple シリコン)、Apple clang 21.0.0 (clang-2100.5.3.3)
-- **確かめていないもの**: Intel Mac、GNU gcc、何も入っていない Mac での導入。[最後の節](#確かめた範囲)にまとめました
+- **確かめていないもの**: Intel Mac、GNU gcc、導入で出るダイアログの操作。[最後の節](#確かめた範囲)にまとめました
 
 学生は「[つまずきやすい所](#つまずきやすい所)」から「[Sanitizer](#sanitizer-で調べる)」までを順に、教員は「[環境差の対応表](#環境差の対応表)」と「[打鍵証明に含まれない範囲](#打鍵証明に含まれない範囲)」を先に読んでください。
 
@@ -30,7 +30,7 @@ xcode-select --install
 
 OS を更新した後に `xcrun: error: invalid active developer path` と出たら、同じコマンドで入れ直します。
 
-> この節の手順は、何も入っていない Mac では確かめていません (確認は #716 に残しています)。
+> ダイアログの「インストール」を押すところは確かめていません。開発者ツールの無い macOS に同じ道具を別の方法で入れて、この後の節が通ることは確かめました ([確かめた範囲](#確かめた範囲))。
 
 ## 版の確認
 
@@ -402,12 +402,13 @@ bash docs/examples/c-native/check.sh
 | | 確かめ方 |
 |---|---|
 | 版の確認・ビルド・警告・LLDB・Sanitizer・`leaks` | 冒頭の Mac で、この文書のコマンドを実行した (2026-12-17) |
+| 開発者ツールの無い状態からの導入 | GitHub Actions の macOS 27.0.1 (26A434、arm64) から Xcode と Command Line Tools を外し、`softwareupdate` で Command Line Tools 27.3 を入れて、「版の確認」から「Sanitizer」までのコマンドと `check.sh` を実行した (2027-01-01、#1277)。clang は冒頭の Mac と同じ版 |
 | 例題 | `check.sh` を実行した。Xcode に付属の clang と、Command Line Tools の clang (同じ版) の両方で通った |
 | 対応表の TypedCode 側の「実」 | 製品と同じコンパイラ (clang 22.1.6) を Node で実行した (2026-12-18)。ブラウザでは実行していない |
 
 次は確かめていません。
 
-- 何も入っていない Mac での導入 (`xcode-select --install`)、OS を更新した後の入れ直し
+- `xcode-select --install` で出るダイアログの操作 (コマンドがインストールを要求するところまでは確かめた)、買ったばかりの Mac での導入、OS を更新した後の入れ直し
 - Intel Mac。`sizeof(long double)` や、未定義動作の現れ方は違うことがあります
 - GNU gcc (Homebrew などで入れたもの)。Homebrew では `gcc-<版>` という名前で入り、`gcc` だけでは Apple clang のままです。警告の文面、使えるオプション、Sanitizer の対応は違うことがあります
 - Windows と Linux (この文書では扱いません)
