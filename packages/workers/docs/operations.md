@@ -25,12 +25,15 @@ wrangler の設定、シークレットの宣言、ローカルの立ち上げ�
 | 環境 | 宣言 (binding と class) | `CHECKPOINT_STORE` |
 |---|---|---|
 | dev・staging・beta | あり | `durable-object` |
-| production | なし | なし (`kv` と同じ) |
+| production | あり | `kv` (切り替えは #1456) |
 
-手元の `wrangler.toml` は skip-worktree で隠しているので、古い版のままなら `kv` で動く。`npm run doctor` が、足りない設定と貼り付ける行を出す。production の Worker にも同じ class のコードは入るが、[宣言が無い class は Cloudflare に無視される](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/)。どちらで動いているかは `/health` の `checkpointStore` で読める (`kv` / `durable-object` / `misconfigured`)。
+手元の `wrangler.toml` は skip-worktree で隠しているので、古い版のままなら `kv` で動く。`npm run doctor` が、足りない設定と貼り付ける行を出す。どちらで動いているかは `/health` の `checkpointStore` で読める (`kv` / `durable-object` / `misconfigured`)。
 
 - **class を宣言した配信より前の版へは `wrangler rollback` できない** ([Cloudflare の制限](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/))。class を作る・消す・改名する変更をまたいで戻せないため。だから、振る舞いを変えない配信 (`kv` のまま宣言だけを足す) を先に済ませる。それより前のコードに戻す必要があれば、class の export と宣言を残したまま revert を配信する
 - **保存先を戻す**: `CHECKPOINT_STORE` を `kv` にして配信する。切り替え後に始めたタブも、KV の控えから同じ `firstSeenAt` で続く
+- **production の順序と戻し方** (#1456): 宣言だけの正式版 (`kv`) を先に出し、切り替えは次の正式版に分ける。どちらもメンテナンス期間 (2 月・8 月) に昇格で出す
+  - 切り替えた後に急いで戻すときは、宣言だけの版へ `wrangler rollback` する。宣言が同じなので戻せて、vars は版ごとに記録されているので `CHECKPOINT_STORE` も `kv` に戻る ([CONTRIBUTING.md](../../../CONTRIBUTING.md) の「本番を戻す」の Workers)。その後、設定を `kv` にする変更を main に入れて次の版で出す
+  - 宣言だけの版を出した後は、Worker を `v1.5.x` へ `wrangler rollback` できない。Pages は戻せる (新しい Worker は 1 つ前の editor と組み合わせて動く。[AGENTS.md](../AGENTS.md) の不変条件 10)
 - 宣言を消すだけの配信はしない。class を消すときは `state = "deleted"` を宣言する。記録もすべて消え、戻せない
 - class を変える配信は `wrangler deploy` だけが行える (`wrangler versions upload` と段階的な配信は使えない)
 

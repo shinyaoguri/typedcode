@@ -53,7 +53,7 @@ KV の失敗のログ (`KV read failed` / `initial session record write failed` 
 - 署名そのものの失敗 (`[checkpoint] signing key resolution failed:` / `signing failed:`) は 500 で、`/health` と同じく鍵の設定を疑う
 - **書き込みの失敗の多くはアカウントの KV の上限**。Free の書き込み上限 (1 日 1,000 回) はアカウント全体に掛かり、拒否された書き込みは namespace のメトリクスに出ない。プランと症状の読み方は [kv.md](kv.md)「KV の容量見積もりと枯渇時の挙動」
 
-**記録の保存先が Durable Object の環境** (`/health` の `checkpointStore` が `durable-object`。[durable-object.md](durable-object.md)) では、読み取りと保存の失敗はどの回も 503 `SESSION_STATE_UNAVAILABLE` になる。ログは `[checkpoint] signing session object failed:` (配信の更新やオブジェクトの再起動でも 1 回ずつ出る。再送で通れば対応は要らない)。`[checkpoint] session record backup to KV failed (signature kept):` は、KV に切り戻したときにだけ響く。`checkpointStore` が `misconfigured` なら、署名はすべて 503 で、`CHECKPOINT_STORE` の値か binding を直す。
+**記録の保存先が Durable Object の環境** (`/health` の `checkpointStore` が `durable-object`。[durable-object.md](durable-object.md)) では、読み取りと保存の失敗はどの回も 503 `SESSION_STATE_UNAVAILABLE` になる。ログは `[checkpoint] signing session object failed:` (配信の更新やオブジェクトの再起動でも 1 回ずつ出る。再送で通れば対応は要らない)。`[checkpoint] session record backup to KV failed (signature kept):` は、KV に切り戻したときにだけ響く。`checkpointStore` が `misconfigured` なら、署名はすべて 503 で、`CHECKPOINT_STORE` の値か binding を直す。Durable Object の側が原因で署名が止まり続けるなら、保存先を KV へ戻す ([operations.md](operations.md)「Durable Object と記録の保存先」の「保存先を戻す」)。
 
 ## 4. HTTP 429
 
