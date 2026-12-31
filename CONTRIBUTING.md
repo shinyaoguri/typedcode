@@ -158,6 +158,7 @@ npm run bench:posw -w @typedcode/e2e        # 記録側 PoSW のスループッ�
 npm run bench:export -w @typedcode/e2e      # export の容量 (件数ごとの proof の JSON の大きさ・各段階の時間・メモリ) を測る (検査ではない。#628)
 npm run bench:signing -w @typedcode/e2e     # 署名の負荷 (定常・一斉提出・通信復旧) を模擬の KV で測る (検査ではない。packages/workers/docs/load.md。#1013)
 npm run bench:c -w @typedcode/e2e           # C の実行の待ち時間・受信量・メモリを 1 台のブラウザで測る (検査ではない。docs/c-class-guide.md。#1475)
+npm run --silent report:cadence -w @typedcode/e2e -- <フォルダ>  # 授業の答案 ZIP から、署名の間隔ごとの疎の割合を件数だけで出す (検査ではない。packages/e2e/docs/cadence-report.md。#1649)
 
 # リリース (scripts/release.mjs。手順は下の「リリース」「本番緊急修正」)
 node scripts/release.mjs notes  # 前回の v* タグ以降に追加された changelog.d/ の断片 (と断片の無い fix / feat の件名) から Release ノートを組む (stdout)
