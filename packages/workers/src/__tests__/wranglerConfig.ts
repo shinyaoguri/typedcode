@@ -60,3 +60,17 @@ export function checkpointStoreConfig(environment: DeployedEnvironment): {
     ),
   };
 }
+
+/** Worker が受けるホスト: `workers_dev` (行が無ければ undefined) と、カスタムドメインの一覧 (#1329) */
+export function deployedHosts(environment: DeployedEnvironment): {
+  workersDev: string | undefined;
+  customDomains: string[];
+} {
+  const toml = CONFIGS[environment];
+  const customDomains = [...toml.matchAll(/\{ pattern = "([^"]+)", custom_domain = true \}/g)].map(([, host]) => host!);
+  // 宣言があるのに読み取れない書式に変わったら落とす (「無い」と取り違えない)
+  if (/^\s*(?:routes?\s*=|\[\[routes\]\])/m.test(toml) && customDomains.length === 0) {
+    throw new Error(`wrangler.${environment}.toml の routes を読めない`);
+  }
+  return { workersDev: /^workers_dev = (\w+)$/m.exec(toml)?.[1], customDomains };
+}

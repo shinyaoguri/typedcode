@@ -16,6 +16,12 @@ name = "typedcode-api-beta"
 main = "src/index.ts"
 compatibility_date = "2025-12-26"
 
+# 独自ドメイン (#1329・#1660)。ゾーンの Rate limiting rule は自分のゾーンのホスト名にしか掛からないので、`workers.dev` ではなく
+# こちらを editor に使わせる。**`workers_dev = true` を消さない**: `routes` があると既定が false になり、旧 URL を埋め込んだ
+# editor の署名が止まる。CI の配信は同じ名前の DNS レコードを確認なしで置き換えるので、先にダッシュボードで付ける (docs/setup.md)。
+workers_dev = true
+routes = [{ pattern = "api-beta.typedcode.dev", custom_domain = true }]
+
 # Workers Logs を有効化 (運用時の観測性)。Worker が出した行 (console.*) は全件残し、要求ごとの記録
 # (invocation logs) は残さない (#1412。署名の数に比例して増えるため。docs/operations.md)。
 [observability]

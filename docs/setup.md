@@ -352,7 +352,7 @@ gh variable set VITE_TURNSTILE_SITE_KEY --env preview --body '1x0000000000000000
   | Secret | 値 |
   |---|---|
   | `CLOUDFLARE_API_TOKEN` | **beta 専用 token**。Pages:Edit + 対象 beta Worker への権限に絞る (本番 Worker 編集権限は付けない) |
-  | `VITE_API_URL` | beta Worker の URL (`https://typedcode-api-beta.<your-subdomain>.workers.dev`) |
+  | `VITE_API_URL` | beta の API のカスタムドメイン (`https://api-beta.typedcode.dev`。下の M3「API のカスタムドメイン」で付けてから入れる) |
   | `VITE_TURNSTILE_SITE_KEY` | beta 用の Turnstile widget (M3) の Site Key。公開テストキーは使わない (beta の Worker はテストキーの結果を拒否する) |
 
 - **Deployment branches and tags** → **Selected branches and tags** で、**tag rule `v*-beta.*` だけ**を許す。使うのは beta タグの ref の `publish-beta-*` (publish-app.yml) だけ。絞らないと、任意のブランチに workflow を足して push すれば `environment: beta` 経由でトークンを取り出せる
@@ -444,6 +444,21 @@ beta は新しいプロジェクトを作らず、editor・verify・author の�
 4. 開いて About の版が `vYYYY.M.P-beta.N` になっていることを見る。正式版の番号が出たら、3 が効いていない
 
 2 から 3 までの間は、beta の URL が本番の配信物を返す。利用者に案内するのは 4 の後にする。beta の Worker が許す origin は `https://beta.typedcode.dev` だけなので、`https://beta.<editor のプロジェクト>.pages.dev` を直接開いても署名は受けられない。
+
+### API のカスタムドメイン (環境ごとに初回のみ。#1329)
+
+API を `typedcode.dev` のゾーンのホスト名で受けると、ゾーンの Rate limiting rule が Worker の手前で効く ([packages/workers/docs/api.md](../packages/workers/docs/api.md))。いまは beta だけ。
+
+| 環境 | Worker | カスタムドメイン |
+|---|---|---|
+| beta | `typedcode-api-beta` | `api-beta.typedcode.dev` |
+
+1. **設定を merge する前に**、ダッシュボードの Workers & Pages → Worker → **ドメイン** (Domains) → **ドメインを追加** で、上の表のドメインを足す。DNS レコードと証明書は Cloudflare が作る
+   - 同じ名前の CNAME が既にあると、ここで断られる。**CI の `wrangler deploy` は、断らずに既存のレコードを置き換える**ので、先にここで確かめる
+   - 先に付けておけば、配信用のトークンにゾーンの権限は要らない ([Cloudflare の文書](https://developers.cloudflare.com/workers/authorization/workers/))。配信が権限で落ちたら、トークンに Zone → Workers Routes → Edit を、`typedcode.dev` だけに絞って足す
+2. `https://<カスタムドメイン>/health` が 200 を返すことを見る
+3. `wrangler.<環境>.toml` に同じドメインと `workers_dev = true` を書いて merge する
+4. Environment の secret `VITE_API_URL` を `https://<カスタムドメイン>` に変える。次の配信の editor から、新しいホストを使う。戻すときは値を戻して配信し直す (旧 URL も動いている)
 
 ### 環境ごとの KV ネームスペース作成
 
