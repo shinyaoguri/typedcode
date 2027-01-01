@@ -157,24 +157,31 @@ KV の見積もりは KV に触れた要求だけを数えるが、Rate limiting
 1. **出口を共有する最大人数 P を見積もる**: 学内ネットワークの管理者に、教室・建物ごとの出口 IP の数を確かめる。同じ出口の後ろで同時に TypedCode を使う授業があれば、その人数も足す。分からなければ、同時に使う全員が 1 つの IP を共有すると仮定する
 2. **定常分**: 1 人が同時に打鍵するタブの数を T (通常は 1) として、`/api/checkpoint/sign` は P × T × 6 件/分 (全員が `typing-proof@2` なら × 3)。打鍵が速いときは、上の表の式のイベント側で見積もる
 3. **集中分を足す**: 提出時は、全員の最終 cp の署名 (P × T 件) と再送が 1〜2 分に重なる。開始時は `/api/session/start` が P × 開くタブの数だけ、1 分ほどに重なる。集計期間が 1 分より短いとき、定常分は期間の長さに比例して減るが、集中分は 1 つの期間に収まりうるので割り引かない
-4. **余裕を掛ける**: 再送や打鍵の速い利用者のぶんを見込み、2 倍程度を上限値にする。例の授業 (P = 100、T = 1、集計期間 1 分) なら、`/api/checkpoint/sign` は (600 + 100) × 2 = 1,400 件/分、`/api/session/start` は 100 × 2 = 200 件/分が目安
-5. **ルールを書く**: Cloudflare ダッシュボード → API のホストのゾーン → Security → WAF → Rate limiting rules に、`URI Path eq "/api/checkpoint/sign"` かつ method POST のルールを、4 の上限値で置く。`/api/session/start` にも同様に置く。集計の単位と集計期間に選べる値はプランで違う (下の表)。IP でしか数えられないなら、上の P から決める。Business 以上で選べる `IP with NAT support` は、出口を共有する利用者を分けて数えうるので、選べるなら検討する。超えたときの動作は `Block` にする (`Managed Challenge` は editor の fetch が解けないので、API に対しては止めるのと同じになる)
+4. **CORS の事前確認 (OPTIONS) を足す**: ブラウザは URL ごとに、初回と期限切れの後に OPTIONS を送り、これも 1 件と数えられる。最も重なる場合として、集中分と同じ件数を足す。メソッドで絞れる Business 以上で POST だけを数えるなら、足さなくてよい
+5. **余裕を掛ける**: 再送や打鍵の速い利用者のぶんを見込み、2 倍程度を上限値にする。例の授業 (P = 100、T = 1、集計期間 1 分) なら、`/api/checkpoint/sign` は (600 + 100) × 2 = 1,400 件/分、`/api/session/start` は 100 × 2 = 200 件/分が目安 (POST だけを数える場合)。Free (10 秒・1 本) で P = 300 なら、定常分 150 + 提出の集中 600 (人間確認と最後の署名) + 事前確認 600 の 2 倍で、2,700 件 / 10 秒。切り上げて 3,000 件 / 10 秒を案にする (#1329。まだ置いていない)
+6. **ルールを書く**: Cloudflare ダッシュボード → API のホストのゾーン → Security → WAF → Rate limiting rules に置く。式に使える項目とルールの数はプランで違う (下の表)
+   - **Free**: パスしか選べないので、`URI Path` が `/api/` で始まる 1 本にまとめ、全 API の件数を足した値を上限にする。**ホストを選べないので、同じゾーンの beta と production の両方に掛かる** (数は IP ごと)。上限の低いルールを試すときは、production の API が同じゾーンに無い間に行う
+   - **Business 以上**: `URI Path eq "/api/checkpoint/sign"` かつ method POST と、`/api/session/start` の 2 本に分けられる (Pro はメソッドを選べない)
+
+   集計の単位と集計期間に選べる値はプランで違う (下の表)。IP でしか数えられないなら、上の P から決める。Business 以上で選べる `IP with NAT support` は、出口を共有する利用者を分けて数えうるので、選べるなら検討する。超えたときの動作は `Block` にする (`Managed Challenge` は editor の fetch が解けないので、API に対しては止めるのと同じになる)
 
 **実際の API ホストに掛かっている制限を確かめる** (設定を変えずに読むだけ):
 
 1. **API のホストを知る**: editor を開き、開発者ツールの Network で `/api/session/start` の要求先のホストを見る。ホストはビルドの `VITE_API_URL` で決まり、GitHub の secret なのでリポジトリからは読めない
-2. **ゾーンのルールが当たるホストか確かめる**: Rate limiting rule はゾーン (自分のドメイン) の設定で、そのゾーンのホスト名への要求にだけ掛かる。`wrangler.{staging,production}.toml` には route もカスタムドメインも無いので、Worker はリポジトリの設定では `*.workers.dev` で配信される。**ホストが `*.workers.dev` なら自分のゾーンではないので、ゾーンに置いたルールはその API に当たらない**。ダッシュボードで足したカスタムドメイン・route は、Workers & Pages → `typedcode-api` (staging は `typedcode-api-staging`) → Settings → Domains & Routes で確かめる
+2. **ゾーンのルールが当たるホストか確かめる**: Rate limiting rule はゾーン (自分のドメイン) の設定で、そのゾーンのホスト名への要求にだけ掛かる。beta は `wrangler.beta.toml` でカスタムドメイン (`api-beta.typedcode.dev`) を付けている。staging と production の設定には route もカスタムドメインも無いので、リポジトリの設定では `*.workers.dev` だけで配信される (production は #1329 で移す)。**カスタムドメインを付けた環境でも、`*.workers.dev` を開けている間は、そちらから制限を迂回できる**。**ホストが `*.workers.dev` なら自分のゾーンではないので、ゾーンに置いたルールはその API に当たらない**。ダッシュボードで足したカスタムドメイン・route は、Workers & Pages → `typedcode-api` (staging は `typedcode-api-staging`) → ドメイン (Domains) で確かめる
 3. **ルールを読む**: ゾーンの Rate limiting rules の一覧から、API のホストとパスに一致するルールの式・集計の単位・集計期間・上限値・動作・止める時間を書き写す (秘密情報ではない)。確認した日付も書く
 4. **当たったかを読む**: ゾーンの Security → Events で、そのルールの一致を授業の時間帯に絞って見る。一致があれば、その時間帯の要求の一部が Worker に届かずに止められている。Worker のログには何も残らない ([runbook.md](runbook.md)「HTTP 429」)
 
-**出典** (2026-12-14 に Cloudflare の文書で確認。値はプランの改定で変わるので、ルールを置く・外す前に開き直して確認日を更新する):
+**出典** (2027-01-02 に Cloudflare の文書で確認。値はプランの改定で変わるので、ルールを置く・外す前に開き直して確認日を更新する):
 
-| プラン | 集計の単位 | 集計期間 | 止める時間 | ルール数 |
-|---|---|---|---|---|
-| Free | IP のみ | 10 秒のみ | 10 秒 | 1 |
-| Pro | IP のみ | 1 分まで | 1 時間まで | 2 |
-| Business | IP・IP with NAT support | 10 分まで | 1 日まで | 5 |
-| Enterprise | 上に加えヘッダ・cookie・ASN など | 65,535 秒まで | 1 日まで | 100 |
+| プラン | 式に使える項目 | 集計の単位 | 集計期間 | 止める時間 | ルール数 |
+|---|---|---|---|---|---|
+| Free | パス・確認済みの bot | IP のみ | 10 秒のみ | 10 秒 | 1 |
+| Pro | 上に加えホスト・URI・クエリ | IP のみ | 1 分まで | 1 時間まで | 2 |
+| Business | 上に加えメソッド・送信元の IP・User-Agent | IP・IP with NAT support | 10 分まで | 1 日まで | 5 |
+| Enterprise | 一般の項目・ヘッダなど | 上に加えヘッダ・cookie・ASN など | 65,535 秒まで | 1 日まで | 100 |
+
+- 数は Cloudflare の拠点ごとに分かれ、止まり始めるまで数秒遅れうる ([数え方](https://developers.cloudflare.com/waf/rate-limiting-rules/request-rate/))。上限値ちょうどで止まるものではない
 
 - 表は [Rate limiting rules](https://developers.cloudflare.com/waf/rate-limiting-rules/) の Availability の要約。各値の意味は [Rate limiting parameters](https://developers.cloudflare.com/waf/rate-limiting-rules/parameters/)。Free の 10 秒の集計期間では、手順 3 のとおり定常分は 1/6 になるが集中分は割り引けない
 - `*.workers.dev` の扱い: [workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/) は、`workers.dev` のホスト名への要求を Cloudflare が管理する `workers.dev` ゾーンで評価し、自分のゾーンの設定はそこに及ばないと書いている。Rate limiting rule はゾーンに作るもの (Rate limiting rules の文書の手順も「for a zone」) なので、自分のゾーンのルールは `*.workers.dev` の API に当たらないと読める。「当たらない」と明言した一文は無いので、手順 2 で `*.workers.dev` と分かったら、Security → Events に一致が出ないことでも確かめる
