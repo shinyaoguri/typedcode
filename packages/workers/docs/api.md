@@ -8,11 +8,11 @@
 |---|---|---|
 | `SCHEMA_INVALID` | 400 | リクエスト body のスキーマ違反 |
 | `TOKEN_REQUIRED` | 401 | `sessionStartToken` 不在 (ADR-0027。KV read より前に弾く) |
-| `TOKEN_INVALID` | 401 | token の署名 / registry / 形式が不正 (内部理由はログのみ) |
+| `TOKEN_INVALID` | 401 | token の署名 / registry / 形式が不正、または発行をやめた仕様の token (legacy は #938、`session-token@1` は #1403)。内部理由はログのみ |
 | `TOKEN_SESSION_MISMATCH` | 401 | `token.payload.sessionId` ≠ `input.sessionId` (token 使い回しで新規 sessionId を連打する手口を塞ぐ) |
 | `TOKEN_EXPIRED` | 401 | `token.payload.issuedAt` から `SESSION_TOKEN_MAX_AGE_MS` (30 日) を超えている (#227。KV read より前)。editor は恒久失敗にせず、より新しい token が解決されたら再送する |
-| `SPEC_MISMATCH` | 400 | body の `proofSpec` が token の種類と違う (legacy の token で `typing-proof@2` の cp を求めた、など。番号は版によらない。#915 / #1142)。token の検証の後・KV read より前 |
-| `SPEC_MISMATCH` | 409 | KV の record (同じ `sessionId` / `tabId`) を別の種類の token で署名してきた (#915)。項目 `proofSpec` の無い record は legacy とみなす |
+| `SPEC_MISMATCH` | 400 | body の `proofSpec` が token の種類と違う (番号は版によらない。#915 / #1142)。発行できる仕様が `typing-proof@2` だけの間は返らない (#938)。token の検証の後・KV read より前 |
+| `SPEC_MISMATCH` | 409 | KV の record (同じ `sessionId` / `tabId`) を別の種類の token で署名してきた (#915)。起きうるのは、#938 より前に書かれた legacy の record だけ。項目 `proofSpec` の無い record も legacy とみなす |
 | `TAB_LIMIT_EXCEEDED` | 429 | 1 セッションのタブが `MAX_TABS_PER_SESSION` (64) を超える。KV では台帳 (`tabs:{sessionId}`)、Durable Object では記録の行を数える |
 | `RATE_LIMITED` | 429 | 同じ `sessionId` からの要求が、短い時間に集中しすぎた (#1328。KV read より前)。editor は待ち行列に残して backoff で再送する ([sessionId ごとの要求頻度の上限](#sessionid-ごとの要求頻度の上限-1328)) |
 | `NON_MONOTONIC` | 409 | `checkpointIndex` が単調増加していない |
@@ -33,22 +33,24 @@
 
 ## `proofSpec` (token と cp の仕様。#915)
 
-新仕様 `typing-proof@2` (docs/system-spec.md §4.12。#1142) の token と署名 cp を、legacy (`version: 1`) と併存して発行する。editor の新しいタブは #1386 から `proofSpec: "typing-proof@2"` を送る。`typing-proof@1` の発行はやめた (#1403。beta 版の editor が送ると 400。手元に残った `session-token@1` は 401)。省略時の振る舞いは従来と同じ (legacy) で、#938 (#916 D6) で撤去するまで残す: 切り替えより前の editor (配信の切り替わり中・開いたままのタブ・Pages だけを戻したとき) は `proofSpec` を送らず、切り替えた editor も復元した legacy のタブの手持ちの token で sign を送る (切り替えた editor は legacy の token を新しく取らない。#916 の決定 3)。
+発行するのは `typing-proof@2` (docs/system-spec.md §4.12。#1142) の token と署名 cp だけ。editor の session/start は、いつも `proofSpec: "typing-proof@2"` を送る (#963 / #1386)。次の 2 つは発行をやめた。
+
+- **legacy** (`version: 1`。#938): `proofSpec` の省略と `legacy-typing-proof@1.2.0` は 400、手元に残った legacy の token は 401。切り替えより前から続く legacy のタブは、editor が 401 を恒久の拒否として扱い、署名無しで記録を続ける。それまでに得た署名は proof に残り、検証もこれまでどおり通る。省略を legacy と読む古い editor は `v1.5.1` までなので、`typing-proof@2` を書く最初の正式版の**次の**版で撤去した (AGENTS.md の不変条件 10)
+- **`typing-proof@1`** (#1403): 要求は 400、手元に残った `session-token@1` は 401
 
 | エンドポイント | `proofSpec` | 結果 |
 |---|---|---|
-| `/api/session/start` | 省略・`legacy-typing-proof@1.2.0` | legacy の token (`version: 1`、`poswIterations` 10,000) |
 | `/api/session/start` | `typing-proof@2` | `session-token@2` (`poswIterations` は無い) |
-| `/api/session/start` | それ以外 (型違い・`null`・`typing-proof@1` を含む) | 400 (Turnstile を呼ぶ前) |
-| `/api/checkpoint/sign` | 省略 | token の種類で署名 (legacy の token → legacy の cp、`session-token@2` → `signed-checkpoint@2`) |
+| `/api/session/start` | 省略・それ以外 (型違い・`null`・`legacy-typing-proof@1.2.0`・`typing-proof@1` を含む) | 400 (Turnstile を呼ぶ前) |
+| `/api/checkpoint/sign` | 省略 | token の種類で署名 (`session-token@2` → `signed-checkpoint@2`) |
 | `/api/checkpoint/sign` | token の種類と同じ | 同上 |
-| `/api/checkpoint/sign` | token の種類と違う | 400 `SPEC_MISMATCH` |
-| `/api/checkpoint/sign` | 値域の外 | 400 `SCHEMA_INVALID` |
+| `/api/checkpoint/sign` | token の種類と違う | 400 `SPEC_MISMATCH` (発行できる仕様が 1 つの間は返らない) |
+| `/api/checkpoint/sign` | 値域の外 (`legacy-typing-proof@1.2.0` を含む) | 400 `SCHEMA_INVALID` |
 
-- **cp の種類はクライアントに選ばせない**: `proofSpec` は食い違いを早く落とすための申告で、署名する仕様は検証した token の種類 (shared の `sessionTokenSpecOf`) が決める。種類は `kind` だけでなく `specVersion` と `proofSpec` の組で見分け、どれにも当たらない token は 401 `TOKEN_INVALID`
-- token の検証は種類ごとの検証器 (legacy は `verifySessionStartToken`、新仕様は `verifySessionTokenV2WithRegistry`。どちらも registry-only で戻りの形が同じ) で行い、環境の照合 (#321)・sessionId の照合・30 日の期限 (#227) はどの種類にも同じく掛ける
-- KV の record は署名した仕様を `proofSpec` に持つ ([kv.md](kv.md))。同じ `sessionId` / `tabId` で別の種類の token が来たら 409 `SPEC_MISMATCH` にし、cp の連鎖 (`previousSignedCheckpointHash`) と冪等の返却 (`lastEnvelope`) が種類をまたがないようにする。token・要求・record の全組の結果は `src/__tests__/checkpointSpecMatrix.test.ts` の表にある
-- 値域は shared の `ISSUABLE_SPEC_IDS`。workers は仕様の識別子・反復数・kind を書き写さない。仕様ごとの分岐は `default` の無い `switch` で、`ISSUABLE_SPEC_IDS` に足して分岐を忘れると型検査が落ちる。**legacy の発行は、editor を新仕様へ切り替えた後に #916 で撤去する** (それまでは省略 = legacy)。応答の形 (`{ success, token }` / `{ envelope }`) は種類によらず同じ (AGENTS.md の不変条件 10)
+- **cp の種類はクライアントに選ばせない**: `proofSpec` は食い違いを早く落とすための申告で、署名する仕様は検証した token の種類 (shared の `sessionTokenSpecOf`) が決める。種類は `kind` だけでなく `specVersion` と `proofSpec` の組で見分け、発行できる仕様に当たらない token は、署名を見ずに 401 `TOKEN_INVALID`
+- token の検証は種類ごとの検証器 (`typing-proof@2` は `verifySessionTokenV2WithRegistry`。registry-only) で行い、環境の照合 (#321)・sessionId の照合・30 日の期限 (#227) はどの種類にも同じく掛ける
+- KV の record は署名した仕様を `proofSpec` に持つ ([kv.md](kv.md))。同じ `sessionId` / `tabId` で別の種類の token が来たら (legacy の record に `session-token@2` が来たとき) 409 `SPEC_MISMATCH` にし、cp の連鎖 (`previousSignedCheckpointHash`) と冪等の返却 (`lastEnvelope`) が種類をまたがないようにする。token・要求・record の全組の結果は `src/__tests__/checkpointSpecMatrix.test.ts` の表にある
+- 値域は shared の `ISSUABLE_SPEC_IDS`。workers は仕様の識別子・反復数・kind を書き写さない。仕様ごとの分岐は `default` の無い `switch` で、`ISSUABLE_SPEC_IDS` に足して分岐を忘れると型検査が落ちる。応答の形 (`{ success, token }` / `{ envelope }`) は種類によらず同じ (AGENTS.md の不変条件 10)
 
 ## SEB の記録 (`/api/seb/nonce`・`/api/seb/attest`。#1052)
 
@@ -59,7 +61,7 @@
 | `/api/seb/nonce` | `{ sessionStartToken, chainHash }` | `{ nonce }` |
 | `/api/seb/attest` | `{ sessionStartToken, nonce, url, configKeyHash, browserExamKeyHash }` (`browserExamKeyHash` は無ければ `null`) | `{ attestation }` (`seb-attestation@1` の envelope) |
 
-- 見る順は、本文の形 → token → 署名鍵 → 要求の頻度 → nonce → `sessionId` → URL → 署名。token の検証・署名鍵の解決・要求の頻度の上限 (binding も数も) は `/api/checkpoint/sign` と同じ関数で、そのコード (`SCHEMA_INVALID`・`TOKEN_REQUIRED`・`TOKEN_INVALID`・`TOKEN_EXPIRED`・`SPEC_MISMATCH` 400・`RATE_LIMITED`・`SIGNING_KEY_*`・`SIGNING_ERROR`) も同じ意味で返る。受けるのは `session-token@2` だけで、legacy の token は `SPEC_MISMATCH` になる
+- 見る順は、本文の形 → token → 署名鍵 → 要求の頻度 → nonce → `sessionId` → URL → 署名。token の検証・署名鍵の解決・要求の頻度の上限 (binding も数も) は `/api/checkpoint/sign` と同じ関数で、そのコード (`SCHEMA_INVALID`・`TOKEN_REQUIRED`・`TOKEN_INVALID`・`TOKEN_EXPIRED`・`SPEC_MISMATCH` 400・`RATE_LIMITED`・`SIGNING_KEY_*`・`SIGNING_ERROR`) も同じ意味で返る。受けるのは `session-token@2` だけで、legacy の token は `TOKEN_INVALID` になる (#938)
 - **状態を持たない**: KV にも Durable Object にも触れず、使った nonce も覚えない。期限 (2 分) の中の使い回しは防がない
 - **期待する Config Key は照合しない**: workers は問題パッケージを知らない。照合は採点側 (system-spec §6.4)
 - `sessionId`・URL・nonce はログにも応答の文面にも出さない

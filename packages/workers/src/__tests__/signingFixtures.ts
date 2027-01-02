@@ -1,7 +1,15 @@
 /** 署名のテストで使う、使い捨ての鍵・token・要求 (#1453)。鍵はメモリにだけ置く */
 
-import { createSessionStartToken } from '@typedcode/shared/checkpoint';
-import type { CheckpointPublicKey, SessionStartToken, SignedCheckpointInput } from '@typedcode/shared/checkpoint';
+import { issueSessionTokenV2 } from '@typedcode/shared/checkpoint';
+import type {
+  CheckpointPublicKey,
+  SessionTokenPayloadV2,
+  SignedCheckpointInput,
+  SignedEnvelopeV1,
+} from '@typedcode/shared/checkpoint';
+
+/** Worker が発行する唯一の種類の token (session-token@2) */
+export type IssuedToken = SignedEnvelopeV1<SessionTokenPayloadV2>;
 
 export interface SigningFixture {
   registry: CheckpointPublicKey[];
@@ -9,7 +17,7 @@ export interface SigningFixture {
   /** Worker の env に渡す秘密 JWK */
   privateJwk: string;
   key: CryptoKey;
-  tokenFor(sessionId: string): Promise<SessionStartToken>;
+  tokenFor(sessionId: string): Promise<IssuedToken>;
 }
 
 export async function createSigningFixture(keyId: string): Promise<SigningFixture> {
@@ -29,7 +37,7 @@ export async function createSigningFixture(keyId: string): Promise<SigningFixtur
     privateJwk: JSON.stringify(await crypto.subtle.exportKey('jwk', pair.privateKey)),
     key: pair.privateKey,
     tokenFor: (sessionId) =>
-      createSessionStartToken(
+      issueSessionTokenV2(
         { sessionId, fingerprintHash: 'f'.repeat(64) },
         {
           serverNonce: '0'.repeat(64),

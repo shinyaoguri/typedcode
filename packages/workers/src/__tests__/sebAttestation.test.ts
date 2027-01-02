@@ -218,13 +218,13 @@ describe('the SEB record API', () => {
       expect(limiter.limit).not.toHaveBeenCalled();
     });
 
-    it('refuses a legacy session token, because only typing-proof@2 holds the record', async () => {
+    it('refuses a legacy session token as invalid (#938)', async () => {
       const legacy = await createSessionStartToken(
         { sessionId: SESSION_ID, fingerprintHash: 'f'.repeat(64) },
         tokenContext(),
         signer
       );
-      expect(refusal(await post(path, await bodyWith(legacy)))).toEqual({ status: 400, code: 'SPEC_MISMATCH' });
+      expect(refusal(await post(path, await bodyWith(legacy)))).toEqual({ status: 401, code: 'TOKEN_INVALID' });
     });
 
     it('answers 429 with the CORS header when the session is over the request limit', async () => {

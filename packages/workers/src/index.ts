@@ -11,9 +11,7 @@ import {
   type CheckpointEnv,
 } from './checkpoint.js';
 import {
-  LEGACY_TYPING_PROOF_SPEC_ID,
   TYPING_PROOF_SPEC_V2,
-  createSessionStartToken,
   issueSessionTokenV2,
   validateSessionStartInput,
   arrayBufferToHex,
@@ -23,7 +21,6 @@ import type {
   SessionStartInput,
   SessionStartServerContext,
   SessionStartSigner,
-  SessionStartToken,
   SessionTokenPayloadV2,
   SignedEnvelopeV1,
 } from '@typedcode/shared/checkpoint';
@@ -298,7 +295,7 @@ async function handleVerifyCaptcha(request: Request, env: Env): Promise<Response
 }
 
 /** 発行する token。応答の形 `{ success, token }` は種類によらず同じ (不変条件 10) で、種類は token の payload が名乗る */
-type IssuedSessionToken = SessionStartToken | SignedEnvelopeV1<SessionTokenPayloadV2>;
+type IssuedSessionToken = SignedEnvelopeV1<SessionTokenPayloadV2>;
 
 /**
  * 要求された仕様の token を発行する (#915)。`default` を置かない: 発行できる仕様を足して分岐を忘れると、
@@ -311,8 +308,6 @@ function issueTokenBySpec(
   signer: SessionStartSigner
 ): Promise<IssuedSessionToken> {
   switch (spec) {
-    case LEGACY_TYPING_PROOF_SPEC_ID:
-      return createSessionStartToken(input, serverContext, signer);
     case TYPING_PROOF_SPEC_V2:
       return issueSessionTokenV2(input, serverContext, signer);
   }
@@ -326,7 +321,7 @@ function issueTokenBySpec(
  * proof にトークンを同梱する (検証器が registry でオフライン検証する)。これにより
  * **Turnstile ゲート + root アンカー + 人間ゲート**を 1 リクエストで兼ね、作成時の
  * attestation の経路を置換する。署名鍵は checkpoint と同一系統 (getSigningKey)。
- * token の種類は body の任意項目 `proofSpec` で選ぶ (#915。省略は legacy)。
+ * token の種類は body の必須項目 `proofSpec` で選ぶ (#915 / #938)。
  */
 async function handleSessionStart(request: Request, env: Env): Promise<Response> {
   const origin = request.headers.get('Origin');
@@ -356,13 +351,16 @@ async function handleSessionStart(request: Request, env: Env): Promise<Response>
   }
   const input = validation.input;
 
-  // #915: 任意の proofSpec で token の種類を選ぶ。省略は legacy (editor が新仕様へ切り替わり、#938 で legacy の
-  // 発行を撤去するまで)。値域の外は Turnstile の fetch より前に 400 で返す。
+  // #915: proofSpec で token の種類を選ぶ。省略 (legacy を書いていた頃の editor の要求。#938) と値域の外は、
+  // Turnstile の fetch より前に 400 で返す。
   const requested = readRequestedProofSpec(parsed);
   if (!requested.ok) {
     return json({ success: false, message: requested.reason }, 400);
   }
-  const proofSpec = requested.spec ?? LEGACY_TYPING_PROOF_SPEC_ID;
+  const proofSpec = requested.spec;
+  if (proofSpec === undefined) {
+    return json({ success: false, message: 'proofSpec is required' }, 400);
+  }
 
   // Turnstile 検証 + hostname 照合 (verify-captcha と同方針)。
   // 上流 (Turnstile API) の fetch reject / 非 JSON 応答は未捕捉例外 (1101) にせず 503 で返す (#153)。

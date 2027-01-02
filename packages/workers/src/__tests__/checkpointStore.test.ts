@@ -6,12 +6,12 @@
  */
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CheckpointPublicKey, SessionStartToken, SignedCheckpointInput } from '@typedcode/shared/checkpoint';
+import type { CheckpointPublicKey, SignedCheckpointInput } from '@typedcode/shared/checkpoint';
 import worker, { CheckpointSession } from '../index.js';
 import type { IssuedCheckpointEnvelope } from '../signingDecisions.js';
 import type { CheckpointSessionNamespace } from '../sessionSigning.js';
 import { FakeSessionStorage } from './fakeSessionStorage.js';
-import { checkpointInput, createSigningFixture, type SigningFixture } from './signingFixtures.js';
+import { checkpointInput, createSigningFixture, type IssuedToken, type SigningFixture } from './signingFixtures.js';
 import { checkpointStoreConfig } from './wranglerConfig.js';
 
 const hoisted = vi.hoisted(() => ({ registry: [] as unknown[] }));
@@ -82,7 +82,7 @@ class FakeNamespace implements CheckpointSessionNamespace {
 
 describe('where the signing records are kept', () => {
   let fixture: SigningFixture;
-  let token: SessionStartToken;
+  let token: IssuedToken;
   let kv: RecordingKv;
   let objects: FakeNamespace;
   let env: Env;

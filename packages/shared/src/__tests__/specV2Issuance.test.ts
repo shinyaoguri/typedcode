@@ -184,12 +184,15 @@ describe('sessionTokenSpecOf', () => {
 });
 
 describe('issuable spec ids', () => {
-  it('are legacy 1.2.0 and typing-proof@2, both of which the verifier can read', () => {
-    expect(ISSUABLE_SPEC_IDS).toEqual(['legacy-typing-proof@1.2.0', 'typing-proof@2']);
+  it('are only typing-proof@2, which the verifier can read', () => {
+    expect(ISSUABLE_SPEC_IDS).toEqual(['typing-proof@2']);
     expect(ISSUABLE_SPEC_IDS.filter((id) => !REGISTERED_SPEC_IDS.includes(id))).toEqual([]);
   });
 
-  it.each([['typing-proof@1'], ['typing-proof@3'], [null], [1]])('do not include %s', (value) => {
-    expect(isIssuableSpecId(value)).toBe(false);
-  });
+  it.each([['legacy-typing-proof@1.2.0'], ['typing-proof@1'], ['typing-proof@3'], [null], [1]])(
+    'do not include %s',
+    (value) => {
+      expect(isIssuableSpecId(value)).toBe(false);
+    }
+  );
 });

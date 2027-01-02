@@ -87,14 +87,15 @@ Turnstile を検証し、成功したらサーバ生成の `serverNonce` を焼�
 
 このエンドポイントは **Turnstile ゲート + root アンカー + 人間ゲート**を 1 リクエストで兼ねます。KV は使いません (ステートレス)。
 
-どの仕様の証明に使うトークンかは、body の任意項目 `proofSpec` (`typing-proof@2`。省略は従来の形式) で選びます。`/api/checkpoint/sign` は、トークンと同じ仕様のチェックポイントに署名します。下の例は省略したときの形です。値の一覧と、食い違ったときの応答は [docs/api.md](docs/api.md) の「`proofSpec`」にあります。
+どの仕様の証明に使うトークンかは、body の必須項目 `proofSpec` で指定します。受け付けるのは `typing-proof@2` だけです (以前の形式 1.2.0 の発行は [#938](https://github.com/shinyaoguri/typedcode/issues/938) でやめました)。`/api/checkpoint/sign` は、トークンと同じ仕様のチェックポイントに署名します。値の一覧と、食い違ったときの応答は [docs/api.md](docs/api.md) の「`proofSpec`」にあります。
 
 **Request:**
 ```json
 {
   "turnstileToken": "turnstile_response_token",
   "sessionId": "client-generated-session-id",
-  "fingerprintHash": "64桁のhex"
+  "fingerprintHash": "64桁のhex",
+  "proofSpec": "typing-proof@2"
 }
 ```
 
@@ -104,15 +105,16 @@ Turnstile を検証し、成功したらサーバ生成の `serverNonce` を焼�
   "success": true,
   "token": {
     "payload": {
-      "version": 1,
+      "kind": "session-token",
+      "specVersion": 2,
+      "proofSpec": "typing-proof@2",
       "sessionId": "...",
       "serverNonce": "64桁のhex",
       "fingerprintHash": "...",
       "issuedAt": "2026-05-28T12:00:00.000Z",
       "turnstileVerified": true,
       "hostname": "typedcode.dev",
-      "action": "...",
-      "poswIterations": 10000
+      "action": "..."
     },
     "signature": "...",
     "keyId": "...",
@@ -121,7 +123,7 @@ Turnstile を検証し、成功したらサーバ生成の `serverNonce` を焼�
 }
 ```
 
-**失敗時**: `400` (JSON 不正 / `turnstileToken` 欠落 / `sessionId`・`fingerprintHash` の形式違反)、`403` (Turnstile 失敗 or 許可外 hostname)、`500` (署名鍵が未設定 / 署名失敗)、`503` (Turnstile API へ到達不能)。いずれも `{ "success": false, "message": "..." }` を返します。
+**失敗時**: `400` (JSON 不正 / `turnstileToken` 欠落 / `sessionId`・`fingerprintHash` の形式違反 / `proofSpec` の欠落・非対応の値)、`403` (Turnstile 失敗 or 許可外 hostname)、`500` (署名鍵が未設定 / 署名失敗)、`503` (Turnstile API へ到達不能)。いずれも `{ "success": false, "message": "..." }` を返します。
 
 > エディタは session/start が失敗しても**セッション開始をブロックしません** (非アンカー = `rootAnchored:false` にフォールバック)。
 
@@ -184,7 +186,7 @@ Turnstile トークンを検証し、成功時は検証結果をアテステー�
   "totalEventsSincePrevious": 100,
   "clientTimestamp": "2026-05-28T12:00:00.000Z",
   "sessionStartToken": {
-    "payload": { "version": 1, "sessionId": "...", "serverNonce": "...", "...": "..." },
+    "payload": { "kind": "session-token", "specVersion": 2, "proofSpec": "typing-proof@2", "sessionId": "...", "...": "..." },
     "signature": "...",
     "keyId": "...",
     "algorithm": "ECDSA-P256"
