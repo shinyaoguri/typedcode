@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { attachDialogA11y, showStaticDialog, type DialogA11yHandle } from '../dialogA11y.js';
+import { attachDialogA11y, describeDialog, showStaticDialog, type DialogA11yHandle } from '../dialogA11y.js';
 
 function key(init: KeyboardEventInit): KeyboardEvent {
   const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
@@ -285,6 +285,64 @@ describe('attachDialogA11y', () => {
     const { handle } = mount({ returnFocusTo: document.getElementById('explicit') });
     handle.close();
     expect(document.activeElement?.id).toBe('explicit');
+  });
+});
+
+describe('dialog description (#1665)', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  function open(body: string): HTMLElement {
+    const dialog = document.createElement('div');
+    dialog.innerHTML = `<h3>Title</h3><div class="modal-body">${body}</div><button>ok</button>`;
+    document.body.appendChild(dialog);
+    attachDialogA11y(dialog, { labelledBy: dialog.querySelector('h3')!, onRequestClose: vi.fn() });
+    return dialog;
+  }
+
+  /** `aria-describedby` が指す要素の文字。指す先が無い id は null */
+  function description(dialog: HTMLElement): (string | null)[] {
+    const ids = dialog.getAttribute('aria-describedby')?.split(' ') ?? [];
+    return ids.map((id) => document.getElementById(id)?.textContent ?? null);
+  }
+
+  it('describes the dialog by the paragraphs and notes of its body, in order', () => {
+    const dialog = open(
+      '<div class="modal-note"><span>Cannot be undone</span></div><p id="own">First</p><div><p>Second</p></div>'
+    );
+    expect(description(dialog)).toEqual(['Cannot be undone', 'First', 'Second']);
+    expect(dialog.getAttribute('aria-describedby')).toContain('own');
+  });
+
+  it('reads a paragraph inside a note once', () => {
+    expect(description(open('<div class="modal-note"><p>Note</p></div>'))).toEqual(['Note']);
+  });
+
+  it.each([
+    ['a list item', '<ul><li><p>x</p></li></ul>'],
+    ['a collapsed section', '<details><summary>s</summary><p>x</p></details>'],
+    ['a field label', '<label><p>x</p><input></label>'],
+    ['a hidden step', '<div hidden><p>x</p></div>'],
+    ['a paragraph hidden by class', '<p class="hidden">x</p>'],
+    ['an error that announces itself', '<p role="alert">x</p>'],
+    ['a live status', '<div aria-live="polite"><p>x</p></div>'],
+    ['the heading of a list', '<p id="files">x</p><ul aria-labelledby="files"><li>a</li></ul>'],
+    ['an empty paragraph', '<p> </p>'],
+  ])('leaves out %s', (_name, body) => {
+    expect(description(open(`<p>Text</p>${body}`))).toEqual(['Text']);
+    expect(open(body).hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('follows the body when described again after it was filled in or emptied', () => {
+    const dialog = open('<div id="slot"></div>');
+    expect(dialog.hasAttribute('aria-describedby')).toBe(false);
+    document.getElementById('slot')!.innerHTML = '<p>Filled</p>';
+    describeDialog(dialog);
+    expect(description(dialog)).toEqual(['Filled']);
+    document.getElementById('slot')!.innerHTML = '';
+    describeDialog(dialog);
+    expect(dialog.hasAttribute('aria-describedby')).toBe(false);
   });
 });
 

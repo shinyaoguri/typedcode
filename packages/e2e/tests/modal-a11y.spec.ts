@@ -214,6 +214,10 @@ test('the reset dialog is a named modal that traps Tab and returns focus to the 
   await expectNamedModal(page, 'reset');
   // 破壊的な操作のダイアログなので、初期フォーカスは取り消し側
   await expect(page.locator('#reset-cancel-btn')).toBeFocused();
+  // 取り消せないことと、消える範囲が、ボタンと一緒に読まれる (#1665)
+  const scope = (await page.locator('#reset-scope').textContent())?.trim();
+  expect(scope).toBeTruthy();
+  await expect(dialogOf(page, 'reset')).toHaveAccessibleDescription(`This action cannot be undone! ${scope}`);
   await expectTabTrapped(page, 'reset');
 
   // Escape → 閉じた設定メニューの項目ではなく設定ボタンへ戻る
@@ -252,6 +256,9 @@ test('the file delete confirmation is a named modal that traps Tab and returns f
 
   await requestDeleteFile(app, tab!.id);
   await expectNamedModal(page, 'delete-file');
+  await expect(dialogOf(page, 'delete-file')).toHaveAccessibleDescription(
+    /^".+" will be removed from the list and from your submission\. The code and its record stay in this browser\./
+  );
   // 破壊的な操作のダイアログなので、初期フォーカスは取り消し側
   await expect(cancel.last()).toBeFocused();
   await expectTabTrapped(page, 'delete-file');
