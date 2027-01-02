@@ -11,6 +11,26 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5
+    # 据え置くと決めた版は PR にしない (#1662)。production-dependencies に混ざると、同じ group の
+    # 入れてよい更新までまとめて止まる。据え置きをやめたら、ここの行も消す。
+    ignore:
+      # 0.58 は、同じ操作でも証明に残る記録が変わるので入れない (#1476)。
+      # 0.59 以降が出たら比べ直すと決めているので、止めるのは 0.58 だけにする。
+      - dependency-name: "monaco-editor"
+        versions: ["0.58.x"]
+      # p5 (ADR-0706) と pyodide は版を固定し、上げるときは licenses/ と対応する版の定数も手で合わせる
+      # (packages/code-runtime/AGENTS.md の不変条件 4)。versions ではなく update-types で書くのは、
+      # update-types が version updates だけに掛かり、security updates の PR を止めないから。
+      - dependency-name: "p5"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
+      - dependency-name: "pyodide"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
     # PR タイトルの type を本番依存は fix、dev 依存は chore に分ける (#333)。
     # 本番依存の更新が、fix として beta 版を出す判定と Release ノートに数えられるようにする (scripts/release.mjs)。
     # transitive の security updates が prefix-development に従うかは未確認 (従わなければ
