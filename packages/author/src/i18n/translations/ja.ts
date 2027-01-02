@@ -240,7 +240,9 @@ export const ja: TranslationKeys = {
       privateWarning: '私的鍵は一度きりの表示です。安全に保管し、絶対に共有・コミットしないでください。',
       registryEntryLabel: '公開鍵 entry（registry へ追記）',
       registryHint:
-        'この entry を packages/shared/src/examAuthorityKeys/registry.ts に追記して PR を出すと、本番で検証可能になります。',
+        'この entry を packages/shared/src/examAuthorityKeys/registry.ts に追記する PR を出してください。追記した版が配信されると、受験者が試験を開けるようになります。',
+      unregistered:
+        'この keyId は、出題者鍵の登録簿にありません。このまま書き出した試験は、受験者が開けません。keyId が合っているか確かめてください。新しい鍵は、公開鍵を登録した版が配信されてから使えます。',
       downloadPrivate: '私的鍵を保存',
     },
     welcome: {
@@ -611,6 +613,10 @@ export const ja: TranslationKeys = {
       downloadMemo: '控えを保存',
       proctorCodeLabel: '監督コード',
       proctorWarning: 'このコードを確実に控えてください。平文に含まれないため、失うと問題を復号できなくなります。',
+      keyUnregistered:
+        'この試験は、今は受験者が開けません。署名に使った鍵が、出題者鍵の登録簿に無いためです。keyId が合っているなら、公開鍵を登録した版が配信されるまで、受験者に配らないでください。',
+      keyRejected:
+        'この試験は、受験者が開けません。私的署名鍵が登録した公開鍵と合わないか、鍵が失効しているか、有効期間の外です。鍵を確かめて、書き出し直してください。',
       keyId: 'keyId',
       packageHash: 'packageHash',
       linkHeading: '試験を開くリンク',

@@ -2,11 +2,13 @@
  * 試験パッケージの署名鍵 (JWK) と監督コードの欄 (`#author-export-secrets`)。配布のビューが、試験を選んでいる間だけ出す。
  *
  * 値はこの入力欄の中にだけ置く。教材フォルダ・IndexedDB・localStorage・data 属性・URL・コンソールのどこにも出さない
- * (ADR-0051 D7)。監督コードは画面を開くたびに作り直す
+ * (ADR-0051 D7)。監督コードは画面を開くたびに作り直す。登録簿に無い keyId が入っている間は、受験者が試験を開けないことを
+ * 知らせる (#1664)
  */
 
 import { escapeHtml } from '@typedcode/shared';
 import { generateAuthorityKey } from '../authorityKey.js';
+import { isRegisteredKeyId } from '../authorityKeyTrust.js';
 import type { ExamSecrets } from '../distribution.js';
 import { generateProctorToken } from '../examPackageAuthoring.js';
 import { t } from '../i18n/index.js';
@@ -51,6 +53,9 @@ export class ExportSecrets {
         <button type="button" class="btn btn-secondary" id="author-generate-key-btn"><i class="codicon codicon-key" aria-hidden="true"></i> ${escapeHtml(t('author.key.generateButton'))}</button>
         <div id="author-genkey-output" hidden></div>
       </div>
+      <div role="status">
+        <div class="author-note author-note-warn" data-note="key-unregistered" hidden><i class="codicon codicon-warning" aria-hidden="true"></i><span>${escapeHtml(t('author.key.unregistered'))}</span></div>
+      </div>
       <label class="author-check" id="author-embed-pubkey-field">
         <input type="checkbox" id="author-embed-pubkey">
         <span>${escapeHtml(t('author.token.embedPubkey'))}</span>
@@ -60,6 +65,7 @@ export class ExportSecrets {
     this.find('author-key-tab-generate').addEventListener('click', () => this.showKeyPane('generate'));
     this.find('author-generate-key-btn').addEventListener('click', () => void this.generateKey());
     this.find('author-regen-token-btn').addEventListener('click', () => this.renewToken());
+    this.keyId.addEventListener('input', () => this.refreshKeyNotice());
     this.showKeyPane('existing');
     this.renewToken();
   }
@@ -115,6 +121,12 @@ export class ExportSecrets {
     this.find<HTMLInputElement>('author-token').value = generateProctorToken();
   }
 
+  private refreshKeyNotice(): void {
+    const keyId = this.keyId.value.trim();
+    this.element.querySelector<HTMLElement>('[data-note="key-unregistered"]')!.hidden =
+      keyId === '' || isRegisteredKeyId(keyId);
+  }
+
   private showKeyPane(shown: 'existing' | 'generate'): void {
     for (const name of ['existing', 'generate'] as const) {
       const tab = this.find(`author-key-tab-${name}`);
@@ -131,6 +143,7 @@ export class ExportSecrets {
       const key = await generateAuthorityKey();
       this.keyId.value = key.keyId;
       this.jwk.value = JSON.stringify(key.privateJwk);
+      this.refreshKeyNotice();
       const entryJson = JSON.stringify(key.registryEntry, null, 2);
       out.innerHTML = `
         <div class="author-note author-note-warn"><i class="codicon codicon-warning" aria-hidden="true"></i><span>${escapeHtml(t('author.key.privateWarning'))}</span></div>
