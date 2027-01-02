@@ -29,6 +29,7 @@ describe('README のプライバシーに関する注意', () => {
     expect(readme).toContain('端末 fingerprint のハッシュ');
     expect(readme).toContain('ハッシュチェーンの値と時刻');
     expect(readme).toContain('URL と SEB の設定から計算したハッシュ');
+    expect(readme).toContain('Cloudflare Web Analytics');
   });
 
   it('en: 送信内容を規約と同じ事実で書き、「No automatic upload」とは書かない', () => {
@@ -40,5 +41,6 @@ describe('README のプライバシーに関する注意', () => {
     expect(readme).toContain('hash of the device fingerprint');
     expect(readme).toContain('hash-chain values with their timestamps');
     expect(readme).toContain('hashes calculated from that URL and the SEB settings');
+    expect(readme).toContain('Cloudflare Web Analytics');
   });
 });

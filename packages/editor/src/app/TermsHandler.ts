@@ -9,8 +9,9 @@ import { showStaticDialog } from '@typedcode/app-ui/dialog-a11y';
 // 利用規約関連の定数
 const TERMS_ACCEPTED_KEY = 'typedcode-terms-accepted';
 /** 規約の版。上げると、前の版に同意済みの利用者にもう一度同意を求める (1.1 = typing-proof@2 で記録が増えた。#1386。
- * 1.2 = SEB の記録で、証明に残るものとサーバへ送るものが増えた。#1602。1.3 = 授業・課題でも SEB の記録を残す。#1051) */
-export const TERMS_VERSION = '1.3';
+ * 1.2 = SEB の記録で、証明に残るものとサーバへ送るものが増えた。#1602。1.3 = 授業・課題でも SEB の記録を残す。#1051。
+ * 1.4 = アクセス解析と接続元の IP アドレスのことを書いた。#1674) */
+export const TERMS_VERSION = '1.4';
 
 /**
  * 利用規約が承諾済みかチェック

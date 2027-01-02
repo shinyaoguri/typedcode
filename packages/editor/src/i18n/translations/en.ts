@@ -204,7 +204,7 @@ export const en: TranslationKeys = {
     // Data Storage
     dataStorageTitle: 'Data Storage',
     dataStorageDesc:
-      "<strong>Your code, keystrokes and personal information are never sent, and all data is stored only in your browser's local storage (IndexedDB). The only things sent to the server are the Turnstile token for human verification; for timestamping, the session ID, a hash of the device fingerprint, and hash-chain values with their timestamps; and, for the Safe Exam Browser (SEB) record in exams, classes and assignments that require SEB, the page URL and hashes calculated from that URL and the SEB settings.</strong>",
+      '<strong>Your code, keystrokes and personal information are never sent, and all data is stored only in your browser\'s local storage (IndexedDB). The only things sent to the TypedCode server are the Turnstile token for human verification; for timestamping, the session ID, a hash of the device fingerprint, and hash-chain values with their timestamps; and, for the Safe Exam Browser (SEB) record in exams, classes and assignments that require SEB, the page URL and hashes calculated from that URL and the SEB settings.</strong> In addition, Cloudflare aggregates information for web analytics (see "Privacy and Considerations").',
     dataStorageDetailHeading: 'Data stored:',
     dataStorageCode: 'Editor content: Source files of code you create',
     dataStorageEvents: 'Operation logs: All keystroke, cursor movement, and external input event data',
@@ -254,6 +254,8 @@ export const en: TranslationKeys = {
       'During screen sharing, the entire screen is saved as screenshots, so content from other applications or windows displayed on screen may also be recorded',
     privacyLocalOnly:
       '<strong>All this data is stored only in your browser and is never sent to external servers</strong>',
+    privacyAnalytics:
+      'Web analytics and connection information: Cloudflare Web Analytics is used to understand page loading speed and usage. Cloudflare aggregates the URL of the page you opened, the referrer, country, browser, operating system, device type, and page load times. Your IP address also reaches Cloudflare, as with any web connection. Your code and operation logs are not included',
     privacyExportWarning:
       "If you export and submit proof data to third parties, you do so at your own responsibility. Please check the recipient's terms and privacy policy regarding data handling",
     privacyNote:

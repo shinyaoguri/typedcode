@@ -21,7 +21,7 @@
 
 **対応ブラウザ**: エディタで証明を記録できるのは Chromium 系のブラウザ (Chrome・Edge など) だけです。Safari と Firefox (と iOS のすべてのブラウザ) では「サポートされていないブラウザです」の画面で止まり、証明を記録しません。例外として、macOS の Safe Exam Browser (SEB) の中では開いて記録できます。C / C++ と Python の実行は、URL に `/seb` を付けた入口 (`/seb/casual` など) でだけ動きます。SEB での動作を自動テストで確かめているのは、SEB を名乗らせた WebKit までです。実機の SEB での通しの確認は残っています。検証アプリは他のブラウザでも開けますが、動作を保証するのは Chromium 系だけです (詳細は [packages/editor/README.md](packages/editor/README.md))。
 
-サーバへ送られるのは、人間確認 (Cloudflare Turnstile) のトークンと、時刻アンカーのための**不透明なハッシュ・時刻・クライアント生成の識別子**だけです (セッション開始時の `sessionId` + フィンガープリントのハッシュ、署名チェックポイントのチェーン/コンテンツハッシュと時刻)。コード・キーストローク・個人情報は送信せず、証明の保管もしません ([ADR-0011 §5](docs/adr/0011-course-modes-and-path-routing.md))。
+TypedCode のサーバへ送られるのは、人間確認 (Cloudflare Turnstile) のトークンと、時刻アンカーのための**不透明なハッシュ・時刻・クライアント生成の識別子**だけです (セッション開始時の `sessionId` + フィンガープリントのハッシュ、署名チェックポイントのチェーン/コンテンツハッシュと時刻)。コード・キーストローク・個人情報は送信せず、証明の保管もしません ([ADR-0011 §5](docs/adr/0011-course-modes-and-path-routing.md))。ほかに、ページのアクセス解析に Cloudflare Web Analytics を使います (コードと操作の記録は含みません)。
 
 ## 防ぐもの / 防がないもの
 

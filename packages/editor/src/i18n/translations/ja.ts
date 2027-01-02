@@ -200,7 +200,7 @@ export const ja: TranslationKeys = {
     // データ保存
     dataStorageTitle: 'データ保存',
     dataStorageDesc:
-      '<strong>コード・打鍵内容・個人情報は送信せず、データはブラウザのローカルストレージ（IndexedDB）にのみ保存されます。サーバーへ送るのは、人間確認のための Turnstile トークンと、時刻証明のためのセッション ID・端末 fingerprint のハッシュ・ハッシュチェーンの値と時刻、Safe Exam Browser（SEB）を使う指定のある試験・授業・課題での SEB の記録のためのページの URL と、その URL と SEB の設定から計算したハッシュだけです。</strong>',
+      '<strong>コード・打鍵内容・個人情報は送信せず、データはブラウザのローカルストレージ（IndexedDB）にのみ保存されます。TypedCode のサーバーへ送るのは、人間確認のための Turnstile トークンと、時刻証明のためのセッション ID・端末 fingerprint のハッシュ・ハッシュチェーンの値と時刻、Safe Exam Browser（SEB）を使う指定のある試験・授業・課題での SEB の記録のためのページの URL と、その URL と SEB の設定から計算したハッシュだけです。</strong>ほかに、アクセス解析のための情報を Cloudflare が集計します（「プライバシーと注意事項」に書いています）。',
     dataStorageDetailHeading: '保存されるデータ：',
     dataStorageCode: 'エディタの内容：作成したコードのソースファイル',
     dataStorageEvents: '操作ログ：すべてのキーストローク、カーソル移動、外部入力のイベントデータ',
@@ -250,6 +250,8 @@ export const ja: TranslationKeys = {
       '画面共有中は画面全体がスクリーンショットとして保存されるため、画面に表示されている他のアプリケーションやウィンドウの内容も記録される可能性があります',
     privacyLocalOnly:
       '<strong>これらのデータはすべてお使いのブラウザ内にのみ保存され、外部サーバーには送信されません</strong>',
+    privacyAnalytics:
+      'アクセス解析と接続情報：ページの表示の速さと利用状況を知るため、Cloudflare Web Analytics を使います。開いたページの URL、参照元、国、ブラウザ・OS・端末の種類、表示にかかった時間を Cloudflare が集計します。また、通信の性質上、接続元の IP アドレスは Cloudflare に伝わります。コードと操作の記録は含みません',
     privacyExportWarning:
       '証明データをエクスポートして第三者に提出する場合は、ご自身の責任において行ってください。提出先でのデータの取り扱いについては、提出先の規約やプライバシーポリシーをご確認ください',
     privacyNote:
