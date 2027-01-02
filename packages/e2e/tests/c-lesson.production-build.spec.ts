@@ -38,7 +38,7 @@ const program = (label: string, loop = false) =>
 
 async function typeProgram(app: EditorApp, code: string): Promise<void> {
   await app.focusEditor();
-  await app.page.keyboard.press('Control+A');
+  await app.page.keyboard.press(`${await app.monacoModifier()}+A`);
   await app.page.keyboard.press('Delete');
   await app.page.keyboard.type(code);
 }
