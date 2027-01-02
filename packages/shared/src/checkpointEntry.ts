@@ -45,7 +45,7 @@ export type {
   SessionStartTokenAlgorithm,
 } from './types/sessionStartToken.js';
 
-// 新仕様 typing-proof@2 の token と署名 cp (#915 / #1142)。legacy の発行と #938 まで併存する。typingProofV2/index.js (式やイベントの
+// 新仕様 typing-proof@2 の token と署名 cp (#915 / #1142)。workers が発行するのはこの仕様だけ (#938)。typingProofV2/index.js (式やイベントの
 // 検査まで引く) は通さず、使うファイルだけを直接引く。検証の関数 (verify* / computeCheckpointLinkHashV2 / importVerifyKeyV1) は
 // workers のテストが発行物を確かめるのに使う
 export {

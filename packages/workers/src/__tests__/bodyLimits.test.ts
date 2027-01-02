@@ -89,7 +89,7 @@ describe('POST body limits (verify-captcha / session/start)', () => {
 });
 
 describe('Turnstile token validation', () => {
-  const SESSION_FIELDS = { sessionId: 'session-A', fingerprintHash: 'f'.repeat(64) };
+  const SESSION_FIELDS = { sessionId: 'session-A', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@2' };
 
   const CASES = [
     {

@@ -116,6 +116,7 @@ const validBody = {
   turnstileToken: 'tt',
   sessionId: 'session-A',
   fingerprintHash: 'f'.repeat(64),
+  proofSpec: 'typing-proof@2',
 };
 
 interface SessionStartResponse {
@@ -123,13 +124,11 @@ interface SessionStartResponse {
   message?: string;
   token?: {
     payload: {
-      version: number;
       sessionId: string;
       serverNonce: string;
       fingerprintHash: string;
       issuedAt: string;
       turnstileVerified: boolean;
-      poswIterations: number;
     };
     keyId: string;
     algorithm: string;
@@ -147,8 +146,6 @@ describe('handleSessionStart (POST /api/session/start)', () => {
     expect(body.token!.payload.fingerprintHash).toBe('f'.repeat(64));
     expect(body.token!.payload.serverNonce).toMatch(SHA256_HEX);
     expect(body.token!.payload.turnstileVerified).toBe(true);
-    expect(body.token!.payload.version).toBe(1);
-    expect(body.token!.payload.poswIterations).toBe(10000);
     expect(body.token!.keyId).toBe(REGISTERED_KEY_ID);
     expect(body.token!.algorithm).toBe('ECDSA-P256');
   });
@@ -186,7 +183,7 @@ describe('handleSessionStart (POST /api/session/start)', () => {
   });
 
   it('returns 400 for a missing turnstileToken', async () => {
-    const res = await worker.fetch(sessionStartReq({ sessionId: 'x', fingerprintHash: 'f'.repeat(64) }), makeEnv());
+    const res = await worker.fetch(sessionStartReq({ ...validBody, turnstileToken: undefined }), makeEnv());
     expect(res.status).toBe(400);
   });
 
@@ -279,7 +276,7 @@ describe('handleSessionStart with a requested proofSpec (#915)', () => {
   }
 
   it('issues a session-token@2 without poswIterations when proofSpec is typing-proof@2 (#1142)', async () => {
-    const { payload } = await issuedToken({ ...validBody, proofSpec: 'typing-proof@2' });
+    const { payload } = await issuedToken(validBody);
 
     expect({
       kind: payload.kind,
@@ -290,14 +287,14 @@ describe('handleSessionStart with a requested proofSpec (#915)', () => {
   });
 
   it('issues a session-token@2 that the shared session-token@2 verifier accepts', async () => {
-    const token = await issuedToken({ ...validBody, proofSpec: 'typing-proof@2' });
+    const token = await issuedToken(validBody);
     const publicKey = await importVerifyKeyV1(registryEntry.publicKeyJwk);
 
     expect(await verifySessionTokenV2(token, publicKey)).toMatchObject({ valid: true });
   });
 
   it('issues a session-token@2 that /api/checkpoint/sign accepts and answers with a signed-checkpoint@2', async () => {
-    const token = await issuedToken({ ...validBody, proofSpec: 'typing-proof@2' });
+    const token = await issuedToken(validBody);
     const kv = { get: async () => null, put: async () => {} };
     const signRequest = new Request('https://workers.test/api/checkpoint/sign', {
       method: 'POST',
@@ -323,33 +320,24 @@ describe('handleSessionStart with a requested proofSpec (#915)', () => {
     expect(await verifySignedCheckpointV2(envelope, publicKey)).toMatchObject({ valid: true });
   });
 
-  it('issues a legacy version 1 token with 10,000 PoSW iterations when proofSpec names the legacy spec', async () => {
-    const token = await issuedToken({ ...validBody, proofSpec: 'legacy-typing-proof@1.2.0' });
+  // JSON.stringify は undefined の項目を落とすので、undefined は省略した要求になる (#938)
+  it.each([
+    [undefined],
+    ['legacy-typing-proof@1.2.0'],
+    ['typing-proof@1'],
+    ['typing-proof@3'],
+    [null],
+    [1],
+    [['typing-proof@2']],
+  ])('returns 400 for proofSpec %j without calling Turnstile', async (proofSpec) => {
+    let turnstileCalls = 0;
+    globalThis.fetch = (async () => {
+      turnstileCalls++;
+      return new Response('{}');
+    }) as typeof fetch;
 
-    expect({ version: token.payload.version, poswIterations: token.payload.poswIterations }).toEqual({
-      version: 1,
-      poswIterations: 10000,
-    });
+    const res = await worker.fetch(sessionStartReq({ ...validBody, proofSpec }), makeEnv());
+
+    expect({ status: res.status, turnstileCalls }).toEqual({ status: 400, turnstileCalls: 0 });
   });
-
-  it('issues a legacy version 1 token when proofSpec is omitted', async () => {
-    const token = await issuedToken(validBody);
-
-    expect({ version: token.payload.version, kind: token.payload.kind }).toEqual({ version: 1, kind: undefined });
-  });
-
-  it.each([['typing-proof@1'], ['typing-proof@3'], [null], [1], [['typing-proof@2']]])(
-    'returns 400 for proofSpec %j without calling Turnstile',
-    async (proofSpec) => {
-      let turnstileCalls = 0;
-      globalThis.fetch = (async () => {
-        turnstileCalls++;
-        return new Response('{}');
-      }) as typeof fetch;
-
-      const res = await worker.fetch(sessionStartReq({ ...validBody, proofSpec }), makeEnv());
-
-      expect({ status: res.status, turnstileCalls }).toEqual({ status: 400, turnstileCalls: 0 });
-    }
-  );
 });

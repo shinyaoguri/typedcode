@@ -106,9 +106,16 @@ describe('judgeAgainstRecord', () => {
 });
 
 describe('judgeContinuation', () => {
-  it('treats a record without proofSpec as legacy', () => {
-    expect(judgeContinuation(makeRecord(), 6, 'legacy-typing-proof@1.2.0', NOW_ISO)).toEqual({ ok: true });
-    expect(judgeContinuation(makeRecord(), 6, 'typing-proof@2', NOW_ISO)).toMatchObject({
+  it('continues a record signed under the spec of the token', () => {
+    const record = makeRecord({ proofSpec: 'typing-proof@2' });
+    expect(judgeContinuation(record, 6, 'typing-proof@2', NOW_ISO)).toEqual({ ok: true });
+  });
+
+  it.each([
+    ['without proofSpec', undefined],
+    ['that names the legacy spec', 'legacy-typing-proof@1.2.0'],
+  ] as const)('does not continue a legacy record %s', (_label, proofSpec) => {
+    expect(judgeContinuation(makeRecord({ proofSpec }), 6, 'typing-proof@2', NOW_ISO)).toMatchObject({
       ok: false,
       rejection: { status: 409, body: { code: 'SPEC_MISMATCH' } },
     });
@@ -150,7 +157,8 @@ describe('judgeTokenUse', () => {
       ['TOKEN_INVALID', { tokenEnvironment: 'staging' }],
       ['TOKEN_SESSION_MISMATCH', { sessionId: 'other-session' }],
       ['TOKEN_EXPIRED', { nowMs: NOW_MS + SESSION_TOKEN_MAX_AGE_MS + 1 }],
-      ['SPEC_MISMATCH', { requestedSpec: 'legacy-typing-proof@1.2.0' }],
+      // 発行できる仕様が 1 つの間は、要求の読み取り (readRequestedProofSpec) が先に落とすので、型の外の値で見る
+      ['SPEC_MISMATCH', { requestedSpec: 'typing-proof@3' as TokenUseContext['requestedSpec'] }],
     ];
     // i 番目以降の不備をすべて重ねると、i 番目の理由で断られる
     const reported = failures.map((_, i) => {

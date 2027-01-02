@@ -15,22 +15,22 @@ import type {
   CheckpointPublicKey,
   IssuableSpecId,
   SessionStartTokenVerificationResult,
-  SignedCheckpointEnvelope,
   SignedCheckpointInput,
   SignedCheckpointPayloadV2,
   SignedEnvelopeV1,
 } from '@typedcode/shared/checkpoint';
 
 /** 署名 cp の envelope。種類は検証した token の種類で決まる (#915) */
-export type IssuedCheckpointEnvelope = SignedCheckpointEnvelope | SignedEnvelopeV1<SignedCheckpointPayloadV2>;
+export type IssuedCheckpointEnvelope = SignedEnvelopeV1<SignedCheckpointPayloadV2>;
 
 export interface SessionRecord {
   /**
    * この record の cp をどの仕様で署名したか (#915)。項目の無い record (#915 より前に書かれたもの) は legacy。
+   * legacy の発行はやめた (#938) が、それより前に書かれた record は期限 (30 日) まで残る。
    * 同じ sessionId / tabId で別の種類の token が来たら 409 `SPEC_MISMATCH` にし、cp の連鎖と冪等の返却が
    * 種類をまたがないようにする。
    */
-  proofSpec?: IssuableSpecId;
+  proofSpec?: IssuableSpecId | typeof LEGACY_TYPING_PROOF_SPEC_ID;
   firstSeenAt: string;
   lastCheckpointIndex: number;
   lastServerTimestamp: string;
@@ -42,6 +42,8 @@ export interface SessionRecord {
    * 同内容の再要求を送ってきた場合、再署名せずこの envelope を返却する。
    * これがないと、サーバは KV 上で `lastCheckpointIndex` の単調性違反を理由に
    * 409 を返してしまい、その checkpoint は永久に失われる。
+   *
+   * legacy の record では中身も legacy の envelope だが、`judgeContinuation` が先に断るので返さない。
    */
   lastEnvelope?: IssuedCheckpointEnvelope;
 }
@@ -151,7 +153,7 @@ export function judgeTokenUse(context: TokenUseContext): { ok: true } | { ok: fa
   if (nowMs - tokenIssuedAtMs > SESSION_TOKEN_MAX_AGE_MS) {
     return reject(401, { error: 'Session start token has expired; obtain a new one', code: 'TOKEN_EXPIRED' });
   }
-  // #915: 要求した cp の種類が token の種類と違えば拒否する (legacy の token + `@2` の cp など)。
+  // #915: 要求した cp の種類が token の種類と違えば拒否する (発行できる仕様が 1 つの間は起きない)。
   // 省略は token の種類に従う。token の検証の後・KV read より前。
   if (requestedSpec !== undefined && requestedSpec !== tokenSpec) {
     return reject(400, { error: 'proofSpec does not match the session start token', code: 'SPEC_MISMATCH' });

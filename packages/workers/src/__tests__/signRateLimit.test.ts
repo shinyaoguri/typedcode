@@ -7,9 +7,10 @@
  */
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SESSION_TOKEN_MAX_AGE_MS, createSessionStartToken } from '@typedcode/shared/checkpoint';
-import type { CheckpointPublicKey, SessionStartToken } from '@typedcode/shared/checkpoint';
+import { SESSION_TOKEN_MAX_AGE_MS, issueSessionTokenV2 } from '@typedcode/shared/checkpoint';
+import type { CheckpointPublicKey } from '@typedcode/shared/checkpoint';
 import worker from '../index.js';
+import type { IssuedToken } from './signingFixtures.js';
 import { signRateLimit } from './wranglerConfig.js';
 
 const hoisted = vi.hoisted(() => ({ registry: [] as unknown[] }));
@@ -25,8 +26,8 @@ const LIMIT = 3;
 let privateJwk: string;
 let signer: { keyId: string; privateKey: CryptoKey };
 
-async function tokenFor(sessionId: string, issuedAtMs = Date.now() - 60_000): Promise<SessionStartToken> {
-  return createSessionStartToken(
+async function tokenFor(sessionId: string, issuedAtMs = Date.now() - 60_000): Promise<IssuedToken> {
+  return issueSessionTokenV2(
     { sessionId, fingerprintHash: 'f'.repeat(64) },
     {
       serverNonce: '0'.repeat(64),
@@ -81,7 +82,7 @@ describe('request rate limit of /api/checkpoint/sign per sessionId (#1328)', () 
   });
 
   /** cp `checkpointIndex` への署名を求める。`token: null` なら token を同送しない */
-  async function sign(sessionId: string, checkpointIndex: number, token: SessionStartToken | null) {
+  async function sign(sessionId: string, checkpointIndex: number, token: IssuedToken | null) {
     const kv = {
       get: async (key: string) => {
         kvCalls++;
@@ -126,7 +127,7 @@ describe('request rate limit of /api/checkpoint/sign per sessionId (#1328)', () 
   }
 
   /** `sessionId` の要求を上限まで通す */
-  async function exhaust(sessionId: string, token: SessionStartToken): Promise<void> {
+  async function exhaust(sessionId: string, token: IssuedToken): Promise<void> {
     for (let index = 0; index < LIMIT; index++) {
       expect((await sign(sessionId, index, token)).status).toBe(200);
     }
@@ -164,7 +165,7 @@ describe('request rate limit of /api/checkpoint/sign per sessionId (#1328)', () 
 
   it('answers 401 and counts nothing for a missing, invalid or expired token and for a token of another session', async () => {
     const valid = await tokenFor('busy');
-    const rejected: Array<[SessionStartToken | null, string]> = [
+    const rejected: Array<[IssuedToken | null, string]> = [
       [null, 'TOKEN_REQUIRED'],
       [{ ...valid, payload: { ...valid.payload, fingerprintHash: '0'.repeat(64) } }, 'TOKEN_INVALID'],
       [await tokenFor('busy', Date.now() - SESSION_TOKEN_MAX_AGE_MS - 60_000), 'TOKEN_EXPIRED'],

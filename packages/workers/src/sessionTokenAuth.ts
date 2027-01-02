@@ -4,18 +4,15 @@
  */
 
 import {
-  LEGACY_TYPING_PROOF_SPEC_ID,
   TYPING_PROOF_SPEC_V2,
   findCheckpointPublicKey,
   isIssuableSpecId,
   sessionTokenSpecOf,
-  verifySessionStartToken,
   verifySessionTokenV2WithRegistry,
 } from '@typedcode/shared/checkpoint';
 import type {
   CheckpointPublicKey,
   IssuableSpecId,
-  SessionStartToken,
   SessionStartTokenVerificationResult,
 } from '@typedcode/shared/checkpoint';
 import { judgeTokenUse, reject, type StageResult } from './signingDecisions.js';
@@ -52,8 +49,6 @@ function verifyTokenBySpec(
   registry: readonly CheckpointPublicKey[]
 ): Promise<SessionStartTokenVerificationResult> {
   switch (spec) {
-    case LEGACY_TYPING_PROOF_SPEC_ID:
-      return verifySessionStartToken(token as unknown as SessionStartToken, registry);
     case TYPING_PROOF_SPEC_V2:
       return verifySessionTokenV2WithRegistry(token, registry);
   }
@@ -89,15 +84,15 @@ export async function verifyRequestToken(
   if (!token) {
     return reject(401, { error: 'sessionStartToken is required (ADR-0027)', code: 'TOKEN_REQUIRED' });
   }
-  // #915: cp の種類は token の種類で決まる (クライアントに選ばせない)。どの種類でもない token は署名を見ずに
-  // TOKEN_INVALID (下の検証失敗と同じ扱い)。
+  // #915: cp の種類は token の種類で決まる (クライアントに選ばせない)。どの種類でもない token と、発行をやめた
+  // legacy の token (#938) は、署名を見ずに TOKEN_INVALID (下の検証失敗と同じ扱い)。
   const claimedSpec = sessionTokenSpecOf(token);
   const tokenSpec = isIssuableSpecId(claimedSpec) ? claimedSpec : null;
   let result: SessionStartTokenVerificationResult;
   try {
     result = tokenSpec
       ? await verifyTokenBySpec(token, tokenSpec, registry)
-      : { valid: false, reason: `Unrecognized session token kind: ${String(claimedSpec)}` };
+      : { valid: false, reason: `Unsupported session token spec: ${String(claimedSpec)}` };
   } catch (err) {
     console.error('[checkpoint] session token verification threw:', err);
     result = { valid: false, reason: 'Malformed session token' };

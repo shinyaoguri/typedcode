@@ -9,7 +9,6 @@ import {
   LEGACY_TYPING_PROOF_SPEC_ID,
   SESSION_TOKEN_MAX_AGE_MS,
   TYPING_PROOF_SPEC_V2,
-  createSignedCheckpointEnvelope,
   isIssuableSpecId,
   signCheckpointV2,
 } from '@typedcode/shared/checkpoint';
@@ -75,8 +74,11 @@ export function isSessionRecord(v: unknown): v is SessionRecord {
   const r = v as Record<string, unknown>;
   if (typeof r.firstSeenAt !== 'string') return false;
   if (!Number.isInteger(r.lastCheckpointIndex) || !Number.isInteger(r.signedCount)) return false;
-  // proofSpec は無ければ legacy (#915 より前の record)。あるなら発行できる仕様の識別子であること
-  if (r.proofSpec !== undefined && !isIssuableSpecId(r.proofSpec)) return false;
+  // proofSpec は無ければ legacy (#915 より前の record)。あるなら、発行できる仕様か、発行をやめた legacy (#938) の識別子で
+  // あること。legacy の record は 30 日残りうるので、壊れた record (503) とは扱わず、仕様の違い (409) として断る
+  if (r.proofSpec !== undefined && r.proofSpec !== LEGACY_TYPING_PROOF_SPEC_ID && !isIssuableSpecId(r.proofSpec)) {
+    return false;
+  }
   // lastEnvelope は冪等判定で `.payload` を読むので、あるなら payload を持つオブジェクトであること
   if (r.lastEnvelope !== undefined) {
     const envelope = r.lastEnvelope as Record<string, unknown> | null;
@@ -146,8 +148,6 @@ function signCheckpointBySpec(
   signer: SignedCheckpointSigner
 ): Promise<IssuedCheckpointEnvelope> {
   switch (spec) {
-    case LEGACY_TYPING_PROOF_SPEC_ID:
-      return createSignedCheckpointEnvelope(input, serverContext, signer);
     case TYPING_PROOF_SPEC_V2:
       return signCheckpointV2(input, serverContext, signer);
   }

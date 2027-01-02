@@ -1,8 +1,9 @@
 /**
  * /api/checkpoint/sign で、token・要求の `proofSpec`・既存の record の仕様を組み合わせたときの結果 (#915 / #1142)。
  *
- * 署名する仕様は検証した token の種類が決める。2 つの仕様 (legacy・typing-proof@2) のどの組でも、
- * 食い違えば署名も保存もしないことを、下の表の全組で固定する。読み書きをやめた `typing-proof@1` (#1403) は表の後で別に断る。`@2` だけの性質 (再送・連鎖・token の検査) は表の後。
+ * 署名する仕様は検証した token の種類が決める。発行するのは `typing-proof@2` だけで、発行をやめた legacy (#938) の
+ * token・要求・record が混ざるどの組でも署名も保存もしないことを、下の表の全組で固定する。`@2` だけの性質
+ * (再送・連鎖・token の検査) と、読み書きをやめた `typing-proof@1` (#1403) は表の後。
  * 鍵・token・KV の作り方は checkpoint.test.ts と同じで、署名は本物、模擬するのは KV と時計だけ。
  */
 
@@ -11,14 +12,13 @@ import {
   SESSION_TOKEN_MAX_AGE_MS,
   computeCheckpointLinkHashV2,
   createSessionStartToken,
+  createSignedCheckpointEnvelope,
   importVerifyKeyV1,
   issueSessionTokenV2,
-  verifyCheckpointSignature,
   verifySignedCheckpointV2,
 } from '@typedcode/shared/checkpoint';
 import type {
   CheckpointPublicKey,
-  SignedCheckpointEnvelope,
   SignedCheckpointInput,
   SignedCheckpointPayloadV2,
   SignedEnvelopeV1,
@@ -38,24 +38,25 @@ type Spec = keyof typeof SPECS;
 
 // ---------- 期待する結果の表 ----------
 
-/** 食い違いの応答。番号は版によらない: 要求の `proofSpec` と token なら 400、既存の record と token なら 409 */
-const MISMATCH = {
-  request: { status: 400, code: 'SPEC_MISMATCH' },
-  record: { status: 409, code: 'SPEC_MISMATCH' },
+/** 断る理由ごとの応答。要求の `proofSpec` と token は record を読む前に見るので、`record` だけが保存先を読む */
+const REFUSAL = {
+  request: { status: 400, code: 'SCHEMA_INVALID', readsRecord: false },
+  token: { status: 401, code: 'TOKEN_INVALID', readsRecord: false },
+  record: { status: 409, code: 'SPEC_MISMATCH', readsRecord: true },
 } as const;
 
 const RECORDS = ['none', 'legacyWithoutSpec', 'legacy', 'v2'] as const;
 type StoredRecord = (typeof RECORDS)[number];
-type Outcome = 'sign' | keyof typeof MISMATCH;
+type Outcome = 'sign' | keyof typeof REFUSAL;
 
 /**
  * 行は「token・要求の `proofSpec` (omitted は省略)」、列は `RECORDS` の順の既存の record。`legacyWithoutSpec` は
- * #915 より前の Worker が書いた、`proofSpec` の項目の無い record。
+ * #915 より前の Worker が書いた、`proofSpec` の項目の無い record (どちらの legacy も、撤去の後 30 日は残りうる)。
  */
 const MATRIX: [token: Spec, requested: Spec | 'omitted', outcomes: Outcome[]][] = [
-  ['legacy', 'omitted', ['sign', 'sign', 'sign', 'record']],
-  ['legacy', 'legacy', ['sign', 'sign', 'sign', 'record']],
-  ['legacy', 'v2', ['request', 'request', 'request', 'request']],
+  ['legacy', 'omitted', ['token', 'token', 'token', 'token']],
+  ['legacy', 'legacy', ['request', 'request', 'request', 'request']],
+  ['legacy', 'v2', ['token', 'token', 'token', 'token']],
   ['v2', 'omitted', ['sign', 'record', 'record', 'sign']],
   ['v2', 'v2', ['sign', 'record', 'record', 'sign']],
   ['v2', 'legacy', ['request', 'request', 'request', 'request']],
@@ -186,21 +187,31 @@ async function errorOf(res: Response): Promise<{ status: number; code: string }>
   return { status: res.status, code: ((await res.json()) as { code: string }).code };
 }
 
-/** 既存の record を、その仕様の token で 0 番の cp に署名して作る */
+/** 0 番の cp に署名した後の record を置く。legacy は、発行していた頃の Worker が書いた形を直に置く */
 async function seedRecord(record: StoredRecord): Promise<void> {
   if (record === 'none') return;
-  const spec: Spec = record === 'legacyWithoutSpec' ? 'legacy' : record;
-  expect((await sign(makeInput(), tokens[spec])).status).toBe(200);
-  if (record === 'legacyWithoutSpec') {
-    const { proofSpec: _omitted, ...rest } = JSON.parse(kv.store.get(RECORD_KEY)!) as Record<string, unknown>;
-    kv.store.set(RECORD_KEY, JSON.stringify(rest));
+  if (record === 'v2') {
+    expect((await sign(makeInput(), tokens.v2)).status).toBe(200);
+  } else {
+    const signedAt = new Date(NOW_MS - 20_000).toISOString();
+    const lastEnvelope = await createSignedCheckpointEnvelope(
+      makeInput(),
+      { serverTimestamp: signedAt, firstSeenAt: signedAt },
+      signer
+    );
+    kv.store.set(
+      RECORD_KEY,
+      JSON.stringify({
+        ...(record === 'legacy' ? { proofSpec: SPECS.legacy } : {}),
+        firstSeenAt: signedAt,
+        lastCheckpointIndex: 0,
+        lastServerTimestamp: signedAt,
+        signedCount: 1,
+        lastEnvelope,
+      })
+    );
   }
-}
-
-/** 署名された cp が、その仕様の検証を通るか */
-async function verifiesAs(spec: Spec, envelope: unknown): Promise<boolean> {
-  if (spec === 'legacy') return (await verifyCheckpointSignature(envelope as SignedCheckpointEnvelope, registry)).valid;
-  return (await verifySignedCheckpointV2(envelope, publicKey)).valid;
+  kv.getCount = 0;
 }
 
 // ---------- 全組の表 ----------
@@ -220,36 +231,32 @@ describe('token spec x requested proofSpec x stored record spec', () => {
       const envelope = await signedEnvelope(await sign(makeInput({ checkpointIndex }), tokens[token], requested));
 
       const stored = JSON.parse(kv.store.get(RECORD_KEY)!) as { proofSpec?: string };
-      expect({ verified: await verifiesAs(token, envelope), recorded: stored.proofSpec }).toEqual({
-        verified: true,
-        recorded: SPECS[token],
-      });
+      expect(await verifySignedCheckpointV2(envelope, publicKey)).toMatchObject({ valid: true });
+      expect(stored.proofSpec).toBe(SPECS[token]);
     }
   );
 
   it.each(CELLS.filter(({ outcome }) => outcome !== 'sign'))(
-    'refuses without writing KV ($outcome mismatch): $token token, proofSpec $requested, record $record',
+    'refuses without writing KV (by the $outcome): $token token, proofSpec $requested, record $record',
     async ({ token, requested, record, outcome }) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
       await seedRecord(record);
       const before = new Map(kv.store);
 
       const res = await sign(makeInput({ checkpointIndex: record === 'none' ? 0 : 1 }), tokens[token], requested);
 
-      expect(await errorOf(res)).toEqual(MISMATCH[outcome as keyof typeof MISMATCH]);
+      const refusal = { ...(await errorOf(res)), readsRecord: kv.getCount > 0 };
+      expect(refusal).toEqual(REFUSAL[outcome as keyof typeof REFUSAL]);
       expect(kv.store).toEqual(before);
     }
   );
 });
 
-describe('an identical retry under a token of another spec', () => {
-  const pairs = (['legacy', 'v2'] as const).flatMap((record) =>
-    (['legacy', 'v2'] as const).filter((token) => token !== record).map((token) => ({ record, token }))
-  );
+describe('an identical retry of a cp signed under the legacy spec', () => {
+  it('does not return the stored legacy envelope to a session-token@2', async () => {
+    await seedRecord('legacy');
 
-  it.each(pairs)('does not return the stored $record envelope to a $token token', async ({ record, token }) => {
-    await seedRecord(record);
-
-    expect(await errorOf(await sign(makeInput(), tokens[token]))).toEqual(MISMATCH.record);
+    expect(await errorOf(await sign(makeInput(), tokens.v2))).toEqual({ status: 409, code: 'SPEC_MISMATCH' });
   });
 });
 

@@ -32,7 +32,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 
 function recordAt(lastSignedMs: number, overrides: Partial<SessionRecord> = {}): SessionRecord {
   return {
-    proofSpec: LEGACY_TYPING_PROOF_SPEC_ID,
+    proofSpec: TYPING_PROOF_SPEC_V2,
     firstSeenAt: iso(START_MS - 1000),
     lastCheckpointIndex: 4,
     lastServerTimestamp: iso(lastSignedMs),
@@ -81,10 +81,8 @@ describe('SessionSigning', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  const sign = (
-    overrides: Partial<SignedCheckpointInput> = {},
-    tokenSpec: Parameters<typeof signing.sign>[0]['tokenSpec'] = LEGACY_TYPING_PROOF_SPEC_ID
-  ) => signing.sign({ input: checkpointInput(overrides), tokenSpec });
+  const sign = (overrides: Partial<SignedCheckpointInput> = {}) =>
+    signing.sign({ input: checkpointInput(overrides), tokenSpec: TYPING_PROOF_SPEC_V2 });
 
   function signed(result: StageResult<SessionSignOutcome>): SessionSignOutcome {
     if (!result.ok) throw new Error(`rejected: ${result.rejection.body.code}`);
@@ -103,7 +101,7 @@ describe('SessionSigning', () => {
       expect(storage.batches).toEqual([[`put ${ROW}`, 'setAlarm']]);
       expect(storage.alarm).toBe(START_MS + LIFETIME_MS);
       expect(storage.rows.get(ROW)).toEqual({
-        proofSpec: LEGACY_TYPING_PROOF_SPEC_ID,
+        proofSpec: TYPING_PROOF_SPEC_V2,
         firstSeenAt: iso(START_MS),
         lastCheckpointIndex: 0,
         lastServerTimestamp: iso(START_MS),
@@ -176,7 +174,7 @@ describe('SessionSigning', () => {
       ],
       [
         'a record of another proof spec',
-        { proofSpec: TYPING_PROOF_SPEC_V2 },
+        { proofSpec: LEGACY_TYPING_PROOF_SPEC_ID },
         { checkpointIndex: 5 },
         409,
         'SPEC_MISMATCH',

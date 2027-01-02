@@ -3,7 +3,7 @@
  *
  * テスト戦略 (ADR-0003 を参照):
  * - shared の検証ロジック (validateSignedCheckpointInput, isIdempotentSigningRetry,
- *   createSignedCheckpointEnvelope) は実体を呼ぶ。
+ *   signCheckpointV2) は実体を呼ぶ。
  * - KV と CorsResponder のみ in-memory モックする。
  * - 署名鍵は ECDSA-P256 で都度生成し、その公開鍵を注入 registry (第 4 引数) に載せる。
  *   getSigningKey は env の秘密 JWK が registry の公開鍵と対であることを検査する (#285) ので、
@@ -14,12 +14,15 @@
  */
 
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
-import { createSessionStartToken, verifyCheckpointSignature } from '@typedcode/shared/checkpoint';
-import { SESSION_TOKEN_MAX_AGE_MS } from '@typedcode/shared/checkpoint';
-import { issueSessionTokenV2 } from '@typedcode/shared/checkpoint';
-import type { CheckpointPublicKey, SessionStartToken, SignedCheckpointInput } from '@typedcode/shared/checkpoint';
-import type { SessionTokenPayloadV2, SignedEnvelopeV1 } from '@typedcode/shared/checkpoint';
+import {
+  SESSION_TOKEN_MAX_AGE_MS,
+  importVerifyKeyV1,
+  issueSessionTokenV2,
+  verifySignedCheckpointV2,
+} from '@typedcode/shared/checkpoint';
+import type { CheckpointPublicKey, SignedCheckpointInput } from '@typedcode/shared/checkpoint';
 import { handleSignCheckpoint, type CheckpointEnv } from '../checkpoint.js';
+import type { IssuedToken } from './signingFixtures.js';
 
 // ---------- 共通ヘルパ ----------
 
@@ -41,9 +44,9 @@ let tokenRegistry: readonly CheckpointPublicKey[];
 let tokenPrivateJwk: string;
 /** token を作る署名者 (期限切れ / 期限内の境界テストで issuedAt を変えた token を作るのに使う) */
 let tokenSigner: { keyId: string; privateKey: CryptoKey };
-let validToken: SessionStartToken;
-let foreignSessionToken: SessionStartToken; // 別 sessionId に発行された token
-let forgedToken: SessionStartToken; // registry に居ない鍵で署名された token
+let validToken: IssuedToken;
+let foreignSessionToken: IssuedToken; // 別 sessionId に発行された token
+let forgedToken: IssuedToken; // registry に居ない鍵で署名された token
 
 beforeAll(async () => {
   const keyPair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
@@ -67,19 +70,19 @@ beforeAll(async () => {
   };
   const signer = { keyId: TOKEN_KEY_ID, privateKey: keyPair.privateKey };
   tokenSigner = signer;
-  validToken = await createSessionStartToken(
+  validToken = await issueSessionTokenV2(
     { sessionId: 'test-session', fingerprintHash: 'f'.repeat(64) },
     serverContext,
     signer
   );
-  foreignSessionToken = await createSessionStartToken(
+  foreignSessionToken = await issueSessionTokenV2(
     { sessionId: 'other-session', fingerprintHash: 'f'.repeat(64) },
     serverContext,
     signer
   );
 
   const forgedPair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-  forgedToken = await createSessionStartToken(
+  forgedToken = await issueSessionTokenV2(
     { sessionId: 'test-session', fingerprintHash: 'f'.repeat(64) },
     serverContext,
     { keyId: 'tcp-unregistered', privateKey: forgedPair.privateKey }
@@ -152,7 +155,7 @@ function makeInput(overrides: Partial<SignedCheckpointInput> = {}): SignedCheckp
  * sign リクエストを作る。ADR-0027 で token 必須になったため、object body には
  * validToken を既定で同送する。`token: null` で意図的に外し、任意の token に差し替え可。
  */
-function makeRequest(body: unknown, token: SessionStartToken | null = validToken): Request {
+function makeRequest(body: unknown, token: IssuedToken | null = validToken): Request {
   const finalBody =
     typeof body === 'string' || body === null || typeof body !== 'object'
       ? body
@@ -380,6 +383,7 @@ describe('handleSignCheckpoint', () => {
     kv.store.set(
       'session:test-session:tab-1',
       JSON.stringify({
+        proofSpec: 'typing-proof@2',
         firstSeenAt: '2026-01-01T00:00:00.000Z',
         lastCheckpointIndex: 100,
         lastServerTimestamp: '2026-01-01T00:00:00.000Z',
@@ -591,14 +595,14 @@ describe('handleSignCheckpoint', () => {
       ...validToken,
       payload: { ...validToken.payload, fingerprintHash: '0'.repeat(64) },
     };
-    const res = await sign(makeRequest(makeInput(), tampered as SessionStartToken));
+    const res = await sign(makeRequest(makeInput(), tampered as IssuedToken));
     expect(res.status).toBe(401);
     const body = (await res.json()) as ErrorResponseBody;
     expect(body.code).toBe('TOKEN_INVALID');
   });
 
   it('rejects a structurally broken token without throwing (TOKEN_INVALID)', async () => {
-    const broken = { payload: {}, signature: 'zz', keyId: TOKEN_KEY_ID } as unknown as SessionStartToken;
+    const broken = { payload: {}, signature: 'zz', keyId: TOKEN_KEY_ID } as unknown as IssuedToken;
     const res = await sign(makeRequest(makeInput(), broken));
     expect(res.status).toBe(401);
     const body = (await res.json()) as ErrorResponseBody;
@@ -616,7 +620,7 @@ describe('handleSignCheckpoint', () => {
   });
 
   it('never reads or writes KV for a request whose token is missing, invalid or expired', async () => {
-    const expired = await createSessionStartToken(
+    const expired = await issueSessionTokenV2(
       { sessionId: 'test-session', fingerprintHash: 'f'.repeat(64) },
       {
         serverNonce: '0'.repeat(64),
@@ -628,7 +632,7 @@ describe('handleSignCheckpoint', () => {
       tokenSigner
     );
     const tampered = { ...validToken, payload: { ...validToken.payload, fingerprintHash: '0'.repeat(64) } };
-    const rejected: Array<[SessionStartToken | null, string]> = [
+    const rejected: Array<[IssuedToken | null, string]> = [
       [null, 'TOKEN_REQUIRED'],
       [forgedToken, 'TOKEN_INVALID'],
       [tampered, 'TOKEN_INVALID'],
@@ -649,7 +653,7 @@ describe('handleSignCheckpoint', () => {
     const STAGING_KEY_ID = 'tcp-test-staging-key';
     let stagingPrivateJwk: string;
     let stagingEntry: CheckpointPublicKey;
-    let stagingToken: SessionStartToken;
+    let stagingToken: IssuedToken;
     /** production と staging の鍵が並ぶ registry (本番の registry.ts と同じ形) */
     let mixedRegistry: readonly CheckpointPublicKey[];
 
@@ -665,7 +669,7 @@ describe('handleSignCheckpoint', () => {
         environment: 'staging',
       };
       mixedRegistry = [...tokenRegistry, stagingEntry];
-      stagingToken = await createSessionStartToken(
+      stagingToken = await issueSessionTokenV2(
         { sessionId: 'test-session', fingerprintHash: 'f'.repeat(64) },
         {
           serverNonce: '0'.repeat(64),
@@ -723,8 +727,8 @@ describe('handleSignCheckpoint', () => {
 
   describe('session token max age', () => {
     /** 指定の issuedAt で test-session 用の token を作る (registry は共通の鍵対) */
-    async function tokenIssuedAt(issuedAtMs: number): Promise<SessionStartToken> {
-      return createSessionStartToken(
+    async function tokenIssuedAt(issuedAtMs: number): Promise<IssuedToken> {
+      return issueSessionTokenV2(
         { sessionId: 'test-session', fingerprintHash: 'f'.repeat(64) },
         {
           serverNonce: '0'.repeat(64),
@@ -1007,7 +1011,7 @@ describe('handleSignCheckpoint', () => {
       expect(res.status).toBe(200);
       const { envelope } = (await res.json()) as SignResponseBody;
       expect(envelope.keyId).toBe('tcp-test-rotated');
-      const verdict = await verifyCheckpointSignature(envelope as never, registry);
+      const verdict = await verifySignedCheckpointV2(envelope, await importVerifyKeyV1(entry.publicKeyJwk));
       expect(verdict.valid).toBe(true);
     });
 
@@ -1089,30 +1093,12 @@ describe('handleSignCheckpoint', () => {
   });
 });
 
-// ---------- 新仕様 typing-proof@2 の token と署名 cp (#915) ----------
+// ---------- 要求と record の proofSpec (#915) ----------
+// token・要求・record の仕様の組み合わせと、発行をやめた仕様 (#938 / #1403) は checkpointSpecMatrix.test.ts
 
-describe('handleSignCheckpoint with the proof spec of the session token (#915)', () => {
+describe('handleSignCheckpoint with a proofSpec (#915)', () => {
   let kv: MockKV;
   let env: CheckpointEnv;
-  /** test-session に発行した session-token@2 (validToken と同じ鍵・同じ入力) */
-  let v2Token: SignedEnvelopeV1<SessionTokenPayloadV2>;
-
-  const v2ServerContext = (issuedAtMs = NOW_MS - 60_000) => ({
-    serverNonce: '0'.repeat(64),
-    issuedAt: new Date(issuedAtMs).toISOString(),
-    turnstileVerified: true,
-    hostname: 'workers.test',
-    action: 'session_start',
-  });
-
-  beforeAll(async () => {
-    v2Token = await issueSessionTokenV2(
-      { sessionId: 'test-session', fingerprintHash: 'f'.repeat(64) },
-      v2ServerContext(),
-      tokenSigner
-    );
-  });
-
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW_MS);
@@ -1153,107 +1139,30 @@ describe('handleSignCheckpoint with the proof spec of the session token (#915)',
   }
 
   it('signs a session-token@2 request whose proofSpec names the token spec', async () => {
-    const res = await sign(specRequest(makeInput(), v2Token, 'typing-proof@2'));
-
-    expect(res.status).toBe(200);
-  });
-
-  it('signs a legacy token request whose proofSpec names the legacy spec', async () => {
-    const res = await sign(specRequest(makeInput(), validToken, 'legacy-typing-proof@1.2.0'));
-
-    expect(res.status).toBe(200);
-  });
-
-  it('rejects a legacy token that asks for a typing-proof@2 cp with SPEC_MISMATCH before reading KV', async () => {
     const res = await sign(specRequest(makeInput(), validToken, 'typing-proof@2'));
 
-    expect(await errorCode(res)).toEqual({ status: 400, code: 'SPEC_MISMATCH' });
-    expect(kv.getCount).toBe(0);
-  });
-
-  it('rejects a session-token@2 that asks for a legacy cp with SPEC_MISMATCH', async () => {
-    const res = await sign(specRequest(makeInput(), v2Token, 'legacy-typing-proof@1.2.0'));
-
-    expect(await errorCode(res)).toEqual({ status: 400, code: 'SPEC_MISMATCH' });
+    expect(res.status).toBe(200);
   });
 
   it.each([['typing-proof@3'], [null], [1]])('rejects proofSpec %s with SCHEMA_INVALID', async (proofSpec) => {
-    const res = await sign(specRequest(makeInput(), v2Token, proofSpec));
+    const res = await sign(specRequest(makeInput(), validToken, proofSpec));
 
     expect(await errorCode(res)).toEqual({ status: 400, code: 'SCHEMA_INVALID' });
   });
 
   it('records the token spec in the session record', async () => {
-    await sign(specRequest(makeInput(), v2Token));
+    await sign(specRequest(makeInput(), validToken));
 
     expect(storedRecord().proofSpec).toBe('typing-proof@2');
   });
 
-  it('rejects a session-token@2 for a tab whose record was signed under the legacy spec (409)', async () => {
-    await sign(specRequest(makeInput({ checkpointIndex: 0 }), validToken));
-
-    const res = await sign(specRequest(makeInput({ checkpointIndex: 1 }), v2Token));
-
-    expect(await errorCode(res)).toEqual({ status: 409, code: 'SPEC_MISMATCH' });
-  });
-
-  it('rejects a legacy token for a tab whose record was signed under typing-proof@2 (409)', async () => {
-    await sign(specRequest(makeInput({ checkpointIndex: 0 }), v2Token));
-
-    const res = await sign(specRequest(makeInput({ checkpointIndex: 1 }), validToken));
-
-    expect(await errorCode(res)).toEqual({ status: 409, code: 'SPEC_MISMATCH' });
-  });
-
-  describe('a session record written before #915 (no proofSpec)', () => {
-    /** legacy で 1 枚署名し、record から proofSpec を消す (#915 より前の Worker が書いた record と同じ形) */
-    async function seedRecordWithoutProofSpec(): Promise<void> {
-      await sign(specRequest(makeInput({ checkpointIndex: 0 }), validToken));
-      const { proofSpec: _omitted, ...record } = storedRecord();
-      kv.store.set('session:test-session:tab-1', JSON.stringify(record));
-    }
-
-    it('keeps signing the next legacy cp', async () => {
-      await seedRecordWithoutProofSpec();
-
-      const res = await sign(specRequest(makeInput({ checkpointIndex: 1 }), validToken));
-
-      expect(res.status).toBe(200);
-    });
-
-    it('treats the record as legacy and rejects a session-token@2 (409)', async () => {
-      await seedRecordWithoutProofSpec();
-
-      const res = await sign(specRequest(makeInput({ checkpointIndex: 1 }), v2Token));
-
-      expect(await errorCode(res)).toEqual({ status: 409, code: 'SPEC_MISMATCH' });
-    });
-  });
-
   it('rejects a session record with an unknown proofSpec as unreadable (503)', async () => {
-    await sign(specRequest(makeInput({ checkpointIndex: 0 }), v2Token));
+    await sign(specRequest(makeInput({ checkpointIndex: 0 }), validToken));
     kv.store.set('session:test-session:tab-1', JSON.stringify({ ...storedRecord(), proofSpec: 'typing-proof@3' }));
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    const res = await sign(specRequest(makeInput({ checkpointIndex: 1 }), v2Token));
+    const res = await sign(specRequest(makeInput({ checkpointIndex: 1 }), validToken));
 
     expect(await errorCode(res)).toEqual({ status: 503, code: 'SESSION_STATE_UNAVAILABLE' });
-  });
-
-  it('rejects a session-token@2 signed by a key outside the registry (TOKEN_INVALID)', async () => {
-    const forgedPair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
-      'sign',
-      'verify',
-    ]);
-    const forged = await issueSessionTokenV2(
-      { sessionId: 'test-session', fingerprintHash: 'f'.repeat(64) },
-      v2ServerContext(),
-      { keyId: 'tcp-unregistered', privateKey: forgedPair.privateKey }
-    );
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    const res = await sign(specRequest(makeInput(), forged));
-
-    expect(await errorCode(res)).toEqual({ status: 401, code: 'TOKEN_INVALID' });
   });
 });

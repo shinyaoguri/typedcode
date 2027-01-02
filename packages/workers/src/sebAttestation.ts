@@ -61,7 +61,7 @@ async function admit(
   env: SebEnv,
   registry: readonly CheckpointPublicKey[]
 ): Promise<StageResult<Admission>> {
-  // SEB の記録を持てるのは typing-proof@2 だけなので、ほかの種類の token は 400 SPEC_MISMATCH になる
+  // SEB の記録を持てるのは typing-proof@2 だけ。発行できる仕様を足したら、その token は 400 SPEC_MISMATCH になる
   const token = await verifyRequestToken(
     { body, requestedSpec: TYPING_PROOF_SPEC_V2 },
     env.CHECKPOINT_SIGNING_KEY_ID,

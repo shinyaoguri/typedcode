@@ -15,9 +15,9 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestHarness } from 'wrangler';
 import { SESSION_TOKEN_MAX_AGE_MS } from '@typedcode/shared/checkpoint';
-import type { SessionStartToken, SignedCheckpointInput } from '@typedcode/shared/checkpoint';
+import type { SignedCheckpointInput } from '@typedcode/shared/checkpoint';
 import type { IssuedCheckpointEnvelope, SessionRecord } from '../signingDecisions.js';
-import { checkpointInput, createSigningFixture, type SigningFixture } from './signingFixtures.js';
+import { checkpointInput, createSigningFixture, type IssuedToken, type SigningFixture } from './signingFixtures.js';
 import type { ObjectState } from './workerd/entry.js';
 
 const CLASS_NAME = 'CheckpointSession';
@@ -33,7 +33,7 @@ describe('CheckpointSession in workerd', () => {
   let root: string;
   let harness: ReturnType<typeof createTestHarness>;
   let sessionId: string;
-  let token: SessionStartToken;
+  let token: IssuedToken;
   let sessions = 0;
 
   beforeAll(async () => {
@@ -155,6 +155,7 @@ describe('CheckpointSession in workerd', () => {
   it('takes over a record from KV and copies the first signature of a new tab to KV', async () => {
     const env = await harness.getWorker<{ CHECKPOINT_SESSIONS: KVNamespace }>().getEnv();
     const inKv: SessionRecord = {
+      proofSpec: 'typing-proof@2',
       firstSeenAt: '2026-01-02T03:04:05.678Z',
       lastCheckpointIndex: 6,
       lastServerTimestamp: new Date().toISOString(),

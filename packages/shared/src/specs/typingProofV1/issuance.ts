@@ -2,8 +2,8 @@
  * workers の token と署名 cp の発行・照合のうち、仕様の版によらない部分 (#915)。
  *
  * 発行できる仕様の一覧・token の種類の判別・legacy と同じ入力 (`SessionStartInput` / `SignedCheckpointInput`) から payload の
- * 中身を組む関数・registry での検証の手順を持つ。`@2` の発行は `typingProofV2/issuance.ts` (#1142)。legacy の発行
- * (`createSessionStartToken` / `createSignedCheckpointEnvelope`) とは、#938 (#916 D6) で legacy の発行を撤去するまで併存する。
+ * 中身を組む関数・registry での検証の手順を持つ。`@2` の発行は `typingProofV2/issuance.ts` (#1142)。legacy の発行の関数
+ * (`createSessionStartToken` / `createSignedCheckpointEnvelope`) は、workers は呼ばず (#938)、検証器のテストの材料に残す。
  */
 
 import { findCheckpointPublicKey, type CheckpointPublicKey } from '../../checkpointKeys/index.js';
@@ -18,19 +18,16 @@ import { SESSION_TOKEN_KIND } from './constants.js';
 import type { EnvelopeVerificationV1, SessionTokenContent, SignedCheckpointContent } from './payloads.js';
 import { importVerifyKeyV1 } from './signatures.js';
 
-/** legacy の proof (1.2.0) の仕様識別子。workers の `proofSpec` の省略時の値 (#938 で legacy の発行を撤去するまで) */
+/** legacy の proof (1.2.0) の仕様識別子。workers は発行をやめた (#938) が、保存済みの記録と token を見分けるのに使う */
 export const LEGACY_TYPING_PROOF_SPEC_ID = 'legacy-typing-proof@1.2.0' satisfies SpecId;
 
 /**
  * workers が token と署名 cp を発行できる仕様。`/api/session/start` と `/api/checkpoint/sign` の
- * `proofSpec` の値域。legacy は #938 (#916 D6) で発行を撤去するまで残す。
+ * `proofSpec` の値域。legacy の発行は #938 (#916 D6) でやめた。
  *
  * 検証器の登録 (`SpecId` / `REGISTERED_SPEC_IDS`) とは別の一覧だが、発行できる仕様はすべて検証器が読める (型とテストで縛る)。
  */
-export const ISSUABLE_SPEC_IDS = [
-  LEGACY_TYPING_PROOF_SPEC_ID,
-  TYPING_PROOF_SPEC_V2,
-] as const satisfies readonly SpecId[];
+export const ISSUABLE_SPEC_IDS = [TYPING_PROOF_SPEC_V2] as const satisfies readonly SpecId[];
 export type IssuableSpecId = (typeof ISSUABLE_SPEC_IDS)[number];
 
 export function isIssuableSpecId(value: unknown): value is IssuableSpecId {

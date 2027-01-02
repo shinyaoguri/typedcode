@@ -294,7 +294,7 @@ interface CheckpointData {
 
 ### 4.6. 署名済みチェックポイント (Signed Checkpoint)
 
-各チェックポイント作成直後に、editor は Cloudflare Workers へ署名要求を送る。この節の payload と envelope は legacy 1.2.0 (`version: 1`) のもの。editor の既定 (typing-proof@2。#1386) のタブは sign に `proofSpec: "typing-proof@2"` を同送し、`session-token@2` の token で `signed-checkpoint@2` (§4.12) を受ける (#1175)。cp の種類は token の種類で決まる。
+各チェックポイント作成直後に、editor は Cloudflare Workers へ署名要求を送る。この節の payload と envelope は legacy 1.2.0 (`version: 1`) のもので、過去の proof の検証に使う。**workers は legacy の署名を発行しない** (#938。legacy の token は 401 `TOKEN_INVALID`)。いま発行するのは `signed-checkpoint@2` (§4.12) だけで、editor は sign に `proofSpec: "typing-proof@2"` と `session-token@2` の token を同送する (#1175)。下の要求の形と処理の手順は、どちらの仕様にも共通。
 
 **Editor 側ペイロード** (`SignedCheckpointInput`):
 ```typescript
@@ -324,8 +324,8 @@ interface CheckpointData {
 6. checkpointIndex 単調性チェック (best-effort)
 7. signedCount 上限チェック (50,000 / (sessionId, tabId) 単位。超過は 429 `SESSION_LIMIT_EXCEEDED`)。セッション全体の理論上限は `MAX_TABS_PER_SESSION` × `SESSION_MAX_CHECKPOINTS`
 8. **serverTimestamp の単調クランプ (#226)**: `serverTimestamp = max(now, record.lastServerTimestamp + 1ms)`。verifier は連続する署名 cp の `serverTimestamp` に厳密増加を要求する (§6.2) ため、クロックスキューで壁時計が前回署名より戻っても同一 KV record (= 同一 (sessionId, tabId)) に続けて署名する限り値は逆行しない。クランプした値で署名し、`lastServerTimestamp` にも保存する (前回値が無い初回は `now` のまま)。発動時は Workers Logs に warn (sessionId は出さない)。KV は結果整合なので、別コロで record が stale に見える窓までは塞げない (検証器側の許容は別件)。冪等再送は前回 envelope をそのまま返すのでクランプの対象外
-9. `payload = { ...input, serverTimestamp, firstSeenAt, poswIterations: 10000, version: 1 }` を構築 (legacy の token のとき。session-token@2 なら `poswIterations` の無い signed-checkpoint@2 の payload (§4.12))
-10. `signature = ECDSA-P256.sign(privateKey, deterministicStringify(payload))`
+9. `input`・`serverTimestamp`・`firstSeenAt` から、signed-checkpoint@2 の payload (§4.12) を構築 (legacy は `{ ...input, serverTimestamp, firstSeenAt, poswIterations: 10000, version: 1 }` だった)
+10. payload に ECDSA-P256 で署名 (signed-checkpoint@2 は §4.11 の正準化。legacy は `deterministicStringify(payload)` だった)
 11. KV 更新 (TTL **30 日**。署名のたびに延びる)
 12. envelope を返却
 
@@ -618,7 +618,7 @@ legacy 1.2.0 (§4.2〜§4.7) の後継になる新形式の、版によらない
 - 式の固定ベクタ (`fixtures/spec-vectors/typing-proof-1/`) と凍結 proof (`fixtures/frozen-proofs/typing-proof-1/`) は消さず、作り直さない。「対応していない版」と答えることの検査に使う
 - 保存に残った `typing-proof@1` のタブを editor が開くと、続きは書かずに、コードを `unprovenContents` (§5.4.1) に残して知らせ、タブは新しい記録で空から始める
 
-**legacy のタブ**: #937 以降の editor は legacy で新しく書かない。legacy の token を新しく取らず、legacy の `.tcexam` は「作問画面で書き出し直す」と表示して開かない。切り替えより前に作られて復元された legacy のタブは legacy のまま記録を続け、手持ちの token が使える間だけ署名する (#916 の決定 3)。そのため移行中は、1 つの ZIP に違う仕様の proof が混ざりうる (どちらも同じ検証器が proof ごとに仕様を見分けて検証する)。legacy で書く editor は dev で上書きしたときだけ (本番では切り替えられない)。その legacy のタブも legacy の token を取らず、root は未アンカー・署名 cp 無しで記録する (#963)。legacy の発行の撤去は #938 (#916 D6)、legacy の入口の置き換えは #811。
+**legacy のタブ**: #937 以降の editor は legacy で新しく書かない。legacy の token を新しく取らず、legacy の `.tcexam` は「作問画面で書き出し直す」と表示して開かない。切り替えより前に作られて復元された legacy のタブは legacy のまま記録を続ける (#916 の決定 3)。workers が legacy の発行をやめた (#938) ので、そこから先の署名 cp は付かない (手持ちの token を送ると 401 になり、そのタブの署名を止める)。それまでに得た署名は残る。そのため移行中は、1 つの ZIP に違う仕様の proof が混ざりうる (どちらも同じ検証器が proof ごとに仕様を見分けて検証する)。legacy で書く editor は dev で上書きしたときだけ (本番では切り替えられない)。その legacy のタブも legacy の token を取らず、root は未アンカー・署名 cp 無しで記録する (#963)。legacy の入口の置き換えは #811。
 
 legacy 1.2.0 との違い: root が区切り無しの文字列連結 (`fp ‖ nonce ‖ …`) でドメイン分離が無いこと、`typingProofHash` が素の `JSON.stringify` (キー順に依存し、`version`・`mode` を含まない) であること、token と署名 cp が `version: 1` と `poswIterations` を照合するだけであることを、下の式と §4.12 の式で置き換える。
 
@@ -656,7 +656,7 @@ payload のキーは §4.12。ここは版によらない規則だけ。
 - 署名は ECDSA-P256 / SHA-256 over `UTF-8(C(payload))`、envelope は legacy と同じ形 (`{payload, signature, keyId, algorithm:"ECDSA-P256"}`、署名は IEEE P1363 の r‖s の hex)。kind が違うので、cp の署名を token として (と逆に) 使えず、legacy の token / cp は新仕様の検査に通らない
 - 署名 cp の時刻の照合 (post-hoc、#939): 検証器は legacy と同じ規則 (§6.2 Layer 6、#320) で、検査をすべて通った署名 cp の `serverTimestamp` とそれが指すイベントの `event.timestamp` を任意の 2 点で照合する (許容差 `max(60s, 1%)`)。token が検証済み (`sessionAnchor` が `pass`。root も検証済み) のときだけ、その `issuedAt` と最初のイベントの時刻を基点に含める。照合は legacy と同じ関数 (`computeTemporal`) で、結果は共通の結果の `detail.signedCheckpoints.temporal` (legacy の `SignedCheckpointsVerificationResult.temporal` と同じ形。署名 cp が無ければ null)。整合性と `valid` には混ぜず、三層保証の時刻アンカー層 (`postHocSuspected` なら `partial`) だけが読む
 
-**workers の発行経路** (#915・#1142): `/api/session/start` は body の任意項目 `proofSpec` で発行する仕様を選ぶ。省略・`legacy-typing-proof@1.2.0` は legacy の `version: 1`、`typing-proof@2` は `session-token@2` (shared の `issueSessionTokenV2`)、それ以外 (`typing-proof@1` を含む) は 400。`/api/checkpoint/sign` は token の種類 (`sessionTokenSpecOf`: `kind:"session-token"` なら `specVersion` と `proofSpec` の組が `2`・`typing-proof@2`、`kind` が違って `version:1` なら legacy、どれでもなければ 401) で検証器 (`verifySessionTokenV2WithRegistry` は検証器の session token の検査と同じ順: registry で keyId → 署名と形 → `issuedAt` で鍵の有効期間) と署名 (`signCheckpointV2`) を選び、cp の種類をクライアントに選ばせない (送られた `proofSpec` が token と違えば 400、KV の record と違えば 409 の `SPEC_MISMATCH`)。環境・sessionId・30 日の期限の判定は legacy と同じに掛ける。legacy の発行は、editor を切り替えた (#937) 後も、それを含む正式版の後に #938 (#916 D6) で撤去するまで併存する (切り替えより前の editor・復元した legacy のタブ・Pages だけを戻した場面が legacy の token を使う。詳細は packages/workers/docs/api.md)。
+**workers の発行経路** (#915・#1142): `/api/session/start` は body の `proofSpec` で発行する仕様を選ぶ。`typing-proof@2` は `session-token@2` (shared の `issueSessionTokenV2`)、省略とそれ以外 (`legacy-typing-proof@1.2.0`・`typing-proof@1` を含む) は 400 (#938)。`/api/checkpoint/sign` は token の種類 (`sessionTokenSpecOf`: `kind:"session-token"` なら `specVersion` と `proofSpec` の組が `2`・`typing-proof@2`、`kind` が違って `version:1` なら legacy。発行できる仕様でなければ 401) で検証器 (`verifySessionTokenV2WithRegistry` は検証器の session token の検査と同じ順: registry で keyId → 署名と形 → `issuedAt` で鍵の有効期間) と署名 (`signCheckpointV2`) を選び、cp の種類をクライアントに選ばせない (送られた `proofSpec` が token と違えば 400、KV の record と違えば 409 の `SPEC_MISMATCH`)。環境・sessionId・30 日の期限の判定は、どの仕様の token にも同じに掛ける。legacy の発行は、editor の切り替え (#937) を含む最初の正式版の次の版で撤去した (#938。詳細は packages/workers/docs/api.md)。
 
 #### 問題パッケージ
 

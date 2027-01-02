@@ -1,9 +1,8 @@
 /**
- * リクエスト body の任意項目 `proofSpec` (#915)。token と署名 cp をどの仕様の proof 向けに発行するかを選ぶ。
+ * リクエスト body の項目 `proofSpec` (#915)。token と署名 cp をどの仕様の proof 向けに発行するかを選ぶ。
  *
  * 値域は shared の `ISSUABLE_SPEC_IDS` (workers は仕様の識別子・版の定数を書き写さない)。省略の意味は
- * エンドポイントが決める: `/api/session/start` は legacy、`/api/checkpoint/sign` は token の種類に従う。
- * legacy の発行は #938 (#916 D6) で撤去するまで併存する。
+ * エンドポイントが決める: `/api/session/start` は 400 (#938)、`/api/checkpoint/sign` は token の種類に従う。
  */
 
 import { isIssuableSpecId, type IssuableSpecId } from '@typedcode/shared/checkpoint';
