@@ -18,6 +18,7 @@
 
 import { escapeHtml } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
+import { describeDialog } from '@typedcode/app-ui/dialog-a11y';
 import { type ModalButton, showModal } from '@typedcode/app-ui/modal';
 import type { AddableRole } from '../workspace/authorWorkspace.js';
 import type { FolderConflictReason } from '../workspace/materialFolder.js';
@@ -403,10 +404,12 @@ export async function showCopyResult(view: CopyResultView): Promise<void> {
     for (const list of view.lists) {
       const label = document.createElement('p');
       label.className = 'author-copy-result-label';
+      label.id = `copy-result-${list.kind}`;
       label.textContent = list.label;
       const ul = document.createElement('ul');
       ul.className = 'author-copy-result-paths';
       ul.dataset.copyPaths = list.kind;
+      ul.setAttribute('aria-labelledby', label.id);
       for (const path of list.paths) {
         const li = document.createElement('li');
         li.dataset.path = path;
@@ -422,6 +425,8 @@ export async function showCopyResult(view: CopyResultView): Promise<void> {
       note.textContent = view.note;
       body.appendChild(note);
     }
+    // 本文は開いた後に入れたので、説明を付け直す
+    describeDialog(overlay.querySelector<HTMLElement>('[role="dialog"]')!);
   }
   await closed;
 }

@@ -77,7 +77,8 @@ TypedCode の捕捉・分析・コホート基準が、**IME (各言語の入力
 
 捕捉・分析の公平性とは別に、editor 自体をキーボード・スクリーンリーダーで使えることも一次要件とする (#305)。**ダイアログを足す・直すときは `packages/app-ui/src/dialogA11y.ts` (`@typedcode/app-ui/dialog-a11y`) の `attachDialogA11y` を使う**。
 
-- 付与するもの: `role="dialog"` / `aria-modal="true"` / タイトルを指す `aria-labelledby`、開いた直後の初期フォーカス、Tab / Shift+Tab の閉じ込め、Escape、閉じたあとの起点へのフォーカス復帰
+- 付与するもの: `role="dialog"` / `aria-modal="true"` / タイトルを指す `aria-labelledby` / 本文を指す `aria-describedby`、開いた直後の初期フォーカス、Tab / Shift+Tab の閉じ込め、Escape、閉じたあとの起点へのフォーカス復帰
+- 本文の説明は、段落と注意書きだけを自動で拾う (#1665)。初期フォーカスは本文より後ろのボタンに入るので、つながないと「何が起きるのか」が読まれない。一覧・折りたたみ・入力欄・隠れている文・自分で読み上げる欄 (`role="alert"`・`aria-live` など) は入れない。**大事な文は一覧ではなく段落に書く**。開いた後に本文を組み立てるなら、終わりに `describeDialog(dialog)` を呼ぶ
 - document に付けるリスナーはヘルパが持ち、`close()` で解放する (冪等)。**閉じる経路 (ボタン・overlay・Escape・プログラムからの close) を 1 つの close 関数に集約し、その中で `close()` を呼ぶ**。経路ごとに解放を書くと取りこぼす
 - 閉じさせないダイアログ (`closeOnOverlayClick: false`) は Escape でも閉じない。閉じる手段はダイアログ内のボタンで必ず用意する
 - ネイティブ `<dialog>` + `showModal()` は使わない。top layer に出るため `ExamStartGate` (`z-index: 40000`) など既存の重なり規則が変わる
