@@ -5,8 +5,9 @@
  * 授業の配布物で通す。
  */
 
-import { CLASS_POLICY_PRESETS } from '@typedcode/shared';
+import { CLASS_POLICY_PRESETS, EXAM_AUTHORITY_KEYS, type ExamAuthorityKey } from '@typedcode/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { generateAuthorityKey } from '../../authorityKey.js';
 import { DEV_PROOF_SPEC_STORAGE_KEY } from '../../config/packageSpec.js';
 import { WorkspaceChecks } from '../../verification/workspaceChecks.js';
 import { MOODLE_SETTINGS, sebText } from '../../seb/__tests__/sebText.js';
@@ -297,4 +298,64 @@ describe('exporting', () => {
     const { outerHTML } = document.documentElement;
     expect([code.length > 0, outerHTML.includes('JWK-SECRET'), outerHTML.includes(code)]).toEqual([true, false, false]);
   });
+});
+
+describe('keys that students cannot open the exam with (#1664)', () => {
+  const registry = EXAM_AUTHORITY_KEYS as ExamAuthorityKey[];
+  const registered = registry.length;
+  afterEach(() => void registry.splice(registered));
+
+  const noticeShown = () => !q('[data-note="key-unregistered"]').closest('[hidden]');
+  function typeKeyId(value: string): void {
+    const field = q<HTMLInputElement>('#author-keyid');
+    field.value = value;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  it('warns before the export while the keyId is not in the registry', async () => {
+    registry.push((await generateAuthorityKey({ keyId: 'exam-registered' })).registryEntry);
+    await setup();
+    row(EXAM).click();
+    const shown = ['', 'exam-registerd', ' exam-registered ', 'exam-other', ''].map((keyId) => {
+      typeKeyId(keyId);
+      return noticeShown();
+    });
+    expect(shown).toEqual([false, true, false, true, false]);
+    typeKeyId('exam-other');
+    row(CLASS).click();
+    expect(noticeShown()).toBe(false);
+  });
+
+  it('warns about a key generated here, which is not registered yet', async () => {
+    await setup();
+    row(EXAM).click();
+    q('#author-generate-key-btn').click();
+    await vi.waitFor(() => expect(q<HTMLInputElement>('#author-keyid').value).not.toBe(''));
+    expect(noticeShown()).toBe(true);
+  });
+
+  it('still exports the exam, and says in the result whether students can open it', async () => {
+    const [key, other] = await Promise.all(
+      ['exam-registered', 'exam-other'].map((keyId) => generateAuthorityKey({ keyId }))
+    );
+    registry.push(key!.registryEntry);
+    await setup({ [EXAM]: `${FILES[EXAM]}proctorCode: false\n` });
+    row(EXAM).click();
+    const results: (string | undefined)[] = [];
+    for (const [keyId, jwk] of [
+      [key!.keyId, key!.privateJwk],
+      [other!.keyId, other!.privateJwk],
+      [key!.keyId, other!.privateJwk],
+    ] as const) {
+      typeKeyId(keyId);
+      q<HTMLTextAreaElement>('#author-jwk').value = JSON.stringify(jwk);
+      press();
+      await vi.waitFor(() => expect(document.querySelector('#author-result-overlay')).not.toBeNull(), 30_000);
+      results.push(document.querySelector<HTMLElement>('[data-key-trust]')?.dataset.keyTrust);
+      q('#author-result-close').click();
+      await vi.waitFor(() => expect(q('#author-build-btn').getAttribute('aria-disabled')).toBe('false'));
+    }
+    expect(results).toEqual([undefined, 'unregistered', 'rejected']);
+    expect(downloads).toHaveLength(3);
+  }, 60_000);
 });

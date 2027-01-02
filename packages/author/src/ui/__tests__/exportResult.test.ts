@@ -12,7 +12,7 @@ describe('showExportResult exam link', () => {
     proctorToken: 'ABCD2345',
   };
   const SEB = 'https://editor.example.test/seb/exam#tcexam=abc';
-  const show = (links: ExamLinks) => showExportResult(document.body, RESULT, 'mid.tcexam', links);
+  const show = (links: ExamLinks) => showExportResult(document.body, RESULT, 'mid.tcexam', links, 'trusted');
   const state = () => document.querySelector<HTMLElement>('.author-link')?.dataset.linkState;
   const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('[data-exam-link]')];
   const copied = () => document.querySelector<HTMLElement>('.author-link [role="status"]')!.dataset.copied;
@@ -51,10 +51,8 @@ describe('showExportResult exam link', () => {
   });
 
   it('shows where to put an exam without a proctor code instead of a code to copy (#1624)', () => {
-    showExportResult(document.body, { ...RESULT, proctorToken: 'N0C0DE' }, 'mid.tcexam', {
-      status: 'ready',
-      urls: { seb: SEB },
-    });
+    const omitted = { ...RESULT, proctorToken: 'N0C0DE' };
+    showExportResult(document.body, omitted, 'mid.tcexam', { status: 'ready', urls: { seb: SEB } }, 'trusted');
     const text = document.querySelector('#author-result-body')!.textContent!;
     expect([text.includes('N0C0'), text.includes(t('author.token.omittedNotice'))]).toEqual([false, true]);
     expect(text).toContain(t('author.result.linkHintOmitted'));

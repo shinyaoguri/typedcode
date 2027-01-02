@@ -232,6 +232,8 @@ export interface TranslationKeys {
       privateWarning: string;
       registryEntryLabel: string;
       registryHint: string;
+      /** 登録簿に無い keyId を入れている (#1664) */
+      unregistered: string;
       downloadPrivate: string;
     };
     /** 教材フォルダの起動画面 (#796) */
@@ -602,6 +604,9 @@ export interface TranslationKeys {
       downloadMemo: string;
       proctorCodeLabel: string;
       proctorWarning: string;
+      /** 受験者が開けない試験を書き出した (#1664) */
+      keyUnregistered: string;
+      keyRejected: string;
       keyId: string;
       packageHash: string;
       /** 試験を開くリンク (#1603) */
