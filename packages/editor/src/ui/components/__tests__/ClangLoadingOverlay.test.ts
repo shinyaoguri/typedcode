@@ -65,6 +65,10 @@ describe('ClangLoadingOverlay (#1069)', () => {
     expect(dialog.getAttribute('role')).toBe('dialog');
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     expect(dialog.getAttribute('aria-labelledby')).toBe('clang-title');
+    // 説明は静的な 2 文だけ。段階と取得の量は変わったときに読み上げるので、つながない (#1665)
+    const described = dialog.getAttribute('aria-describedby')?.split(' ') ?? [];
+    expect(described.length).toBeGreaterThan(0);
+    for (const id of described) expect(document.getElementById(id)?.className).toBe('clang-description');
     expect(attr('data-clang-phase')).toBe('preparing');
     expect(attr('data-clang-received')).toBeNull();
     expect(attr('data-clang-percent')).toBeNull();

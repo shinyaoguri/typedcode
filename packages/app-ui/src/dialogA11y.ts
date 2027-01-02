@@ -2,7 +2,7 @@
  * Dialog a11y helper (#305)
  *
  * div で組んだダイアログに「支援技術・キーボード利用者が使える最低限」を付ける:
- * role / aria-modal / aria-labelledby、開いたときの初期フォーカス、Tab の閉じ込め、Escape、
+ * role / aria-modal / aria-labelledby / aria-describedby、開いたときの初期フォーカス、Tab の閉じ込め、Escape、
  * 閉じたときの起点へのフォーカス復帰。document に付けるリスナーは `close()` で必ず解放する。
  *
  * ネイティブ `<dialog>` + `showModal()` は使わない: top layer に出るため、`ExamStartGate`
@@ -60,6 +60,45 @@ const FOCUSABLE_SELECTOR = [
 const openDialogs: object[] = [];
 
 let titleIdSeq = 0;
+let textIdSeq = 0;
+
+/** 本文の地の文。並べた一覧・入力欄・折りたたみは、読み上げ利用者が自分でたどる (つなげて読むと長く、区切りも失われる) */
+const DIALOG_TEXT_SELECTOR = '.modal-body p, .modal-body .modal-note, .exam-gate-desc';
+/** 地の文から外すもの: 一覧・折りたたみ・入力欄の中、隠れているもの、変わったときに自分で読み上げるもの */
+const NOT_DIALOG_TEXT_SELECTOR = 'li, details, label, [hidden], .hidden, [role="alert"], [role="status"], [aria-live]';
+
+function dialogTexts(dialog: HTMLElement): HTMLElement[] {
+  // 一覧や入力欄の見出しになっている段落は、その一覧と一緒に読まれる
+  const labels = new Set(
+    [...dialog.querySelectorAll('[aria-labelledby]')].flatMap(
+      (el) => el.getAttribute('aria-labelledby')?.split(/\s+/) ?? []
+    )
+  );
+  return [...dialog.querySelectorAll<HTMLElement>(DIALOG_TEXT_SELECTOR)].filter(
+    (el) =>
+      !el.closest(NOT_DIALOG_TEXT_SELECTOR) &&
+      !el.parentElement?.closest('.modal-note') &&
+      !labels.has(el.id) &&
+      el.textContent?.trim() !== ''
+  );
+}
+
+/**
+ * ダイアログの説明 (`aria-describedby`) を付け直す (#1665)。フォーカスは本文より後ろのボタンに入るので、つながないと
+ * 「何が起きるのか」の文が読まれないままボタンだけが読まれる。`attachDialogA11y` が開くときに呼ぶ。
+ * 開いた後に本文を組み立てるダイアログは、組み立て終えたところでもう一度呼ぶ。
+ */
+export function describeDialog(dialog: HTMLElement): void {
+  const texts = dialogTexts(dialog);
+  if (texts.length === 0) {
+    dialog.removeAttribute('aria-describedby');
+    return;
+  }
+  for (const el of texts) {
+    if (!el.id) el.id = `dialog-text-${++textIdSeq}`;
+  }
+  dialog.setAttribute('aria-describedby', texts.map((el) => el.id).join(' '));
+}
 
 /**
  * 起点が `aria-controls` で制御される popup (メニュー) の中にあれば、その制御元 (メニューを開いたボタン)。
@@ -100,6 +139,7 @@ export function attachDialogA11y(dialog: HTMLElement, options: DialogA11yOptions
   dialog.setAttribute('role', 'dialog');
   dialog.setAttribute('aria-modal', 'true');
   dialog.setAttribute('aria-labelledby', labelledBy.id);
+  describeDialog(dialog);
   if (!dialog.hasAttribute('tabindex')) {
     dialog.tabIndex = -1; // フォーカス可能な子が無いときの受け皿
   }

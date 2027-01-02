@@ -9,6 +9,7 @@
 
 import { canonicalizeStartToken, isNoProctorCodeStartToken } from '@typedcode/shared';
 import { CAN_SET_INPUT_CONDITIONS, type ExamPackageFormat, resolvePackageFormat } from '../config/packageSpec.js';
+import { examKeyTrust } from '../authorityKeyTrust.js';
 import { createDistribution, exportConditions, omitsProctorCode } from '../distribution.js';
 import { createExamLinks } from '../examLinks.js';
 import { t } from '../i18n/index.js';
@@ -183,7 +184,8 @@ export class ExportCenter {
     const { filename } = distribution;
     if (distribution.kind === 'class') return downloadFile(filename, distribution.content, 'application/json');
     const links = await createExamLinks(distribution.created.manifest, import.meta.env.VITE_EDITOR_URL);
+    const keyTrust = await examKeyTrust(distribution.created.manifest);
     downloadFile(filename, distribution.content, 'application/json');
-    showExportResult(this.host.root, distribution.created, filename, links);
+    showExportResult(this.host.root, distribution.created, filename, links, keyTrust);
   }
 }

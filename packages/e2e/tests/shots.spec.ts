@@ -825,6 +825,11 @@ const SHOTS = [
     file: '120-verify-class-seb-en.png',
     caption: '検証 Web: 120 と同じカードを英語で (#1639)',
   },
+  {
+    file: '121-author-key-unregistered.png',
+    caption:
+      '作問画面: 配布のビューに、登録簿に無い keyId を入れたところ。受験者が試験を開けないことを、書き出す前に知らせる。base には知らせが無い (#1664)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -1301,6 +1306,20 @@ async function shootAuthorExportResult(page: Page, file: ShotFile, definition = 
   }
   await page.mouse.move(5, 5);
   await shoot(page.locator('.author-result'), file);
+}
+
+/** /author の配布のビューに、登録簿に無い keyId を入れたところを撮る (#1664) */
+async function shootAuthorUnregisteredKey(page: Page, file: ShotFile): Promise<void> {
+  await openAuthorFolder(page, 'shots-material-1664', {
+    ...TWO_PROBLEMS,
+    '中間試験.exam.yaml':
+      'format: tc-exam/1\nexamId: midterm\nkind: exam\nlanguages: [c]\nproblems:\n  - p1.problem.yaml\n',
+  });
+  await showAuthorExport(page, 'exam');
+  await page.locator('#author-keyid').fill('exam-202701-abcdef');
+  await page.locator('#author-keyid').blur();
+  await page.mouse.move(640, 5);
+  await shoot(page, file);
 }
 
 /** /author で、監督コードを使わない試験の設定と書き出しのビューを撮る (#1624) */
@@ -2326,6 +2345,11 @@ test.describe('見た目・動きの証跡 @shots', () => {
   // 102 (#1603): /author で試験を書き出した後の画面
   test('/author の書き出した後の画面を撮る @shots', async ({ page }) => {
     await shootAuthorExportResult(page, '102-author-export-result.png');
+  });
+
+  // 121 (#1664): /author の配布のビューで、登録簿に無い鍵を入れたところ
+  test('/author の登録簿に無い鍵の知らせを撮る @shots', async ({ page }) => {
+    await shootAuthorUnregisteredKey(page, '121-author-key-unregistered.png');
   });
 
   // 111〜114 (#1624): 監督コードなしの試験の、開始の画面・作問・書き出した後・検証

@@ -1,11 +1,12 @@
 /**
  * 試験パッケージを書き出した後の画面 (`#author-result-overlay`)。監督コード・控え・試験を開くリンク (#1603)・packageHash を
  * 出す。監督コードなしの試験 (#1624) では、コードの代わりに置き場所の案内を出す。開いている間はフォーカスを中に閉じ込め、
- * 閉じると書き出すボタンへ戻す (`dialogA11y`)。監督コードは閉じたら DOM から消す
+ * 閉じると書き出すボタンへ戻す (`dialogA11y`)。監督コードは閉じたら DOM から消す。受験者が開けない試験 (#1664) では、先頭で知らせる
  */
 
 import { attachDialogA11y } from '@typedcode/app-ui/dialog-a11y';
 import { escapeHtml, isNoProctorCodeStartToken } from '@typedcode/shared';
+import type { ExamKeyTrust } from '../authorityKeyTrust.js';
 import type { ExamLinks, ExamLinkTarget } from '../examLinks.js';
 import { type ExamResultSummary, formatProctorTokenForDisplay } from '../examPackageAuthoring.js';
 import { t } from '../i18n/index.js';
@@ -17,7 +18,8 @@ export function showExportResult(
   host: HTMLElement,
   result: ExamResultSummary,
   filename: string,
-  links: ExamLinks
+  links: ExamLinks,
+  keyTrust: ExamKeyTrust
 ): void {
   const omitted = isNoProctorCodeStartToken(result.proctorToken);
   const overlay = document.createElement('div');
@@ -32,6 +34,7 @@ export function showExportResult(
         <button type="button" class="icon-btn" id="author-result-close" title="${escapeHtml(t('common.close'))}" aria-label="${escapeHtml(t('common.close'))}"><i class="codicon codicon-close" aria-hidden="true"></i></button>
       </div>
       <div class="modal-body" id="author-result-body">
+        ${keyTrust === 'trusted' ? '' : keyNotice(keyTrust)}
         <p class="author-result-file"><i class="codicon codicon-package" aria-hidden="true"></i> ${escapeHtml(filename)}
           <button type="button" class="btn btn-secondary" id="author-redownload-btn"><i class="codicon codicon-desktop-download" aria-hidden="true"></i> ${escapeHtml(t('author.result.redownload'))}</button></p>
         <div class="author-token-box">
@@ -73,6 +76,11 @@ export function showExportResult(
     onRequestClose: close,
   });
   on('author-result-close', close);
+}
+
+function keyNotice(keyTrust: Exclude<ExamKeyTrust, 'trusted'>): string {
+  const text = t(keyTrust === 'unregistered' ? 'author.result.keyUnregistered' : 'author.result.keyRejected');
+  return `<div class="author-note author-note-warn" data-key-trust="${keyTrust}"><i class="codicon codicon-warning" aria-hidden="true"></i><span>${escapeHtml(text)}</span></div>`;
 }
 
 const LINK_LABELS = {

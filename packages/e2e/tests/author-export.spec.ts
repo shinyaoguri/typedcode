@@ -19,6 +19,7 @@ import {
   TWO_PROBLEMS,
   waitForAuthorHook,
 } from './helpers/author.js';
+import { refetch } from './helpers/refetch.js';
 import { CLASS_POLICIES } from './helpers/scenario.js';
 
 /**
@@ -26,7 +27,7 @@ import { CLASS_POLICIES } from './helpers/scenario.js';
  *
  * 条件の 1 つずつの値と案内は author-exam-input.spec.ts、授業の配布物を受け取った側は class-typing-assist.spec.ts が見る。
  * ここは、設定した条件がファイルに残って配布物まで届くこと・書き出せない理由を押す前から出すこと・秘密鍵と監督コードを
- * どこにも残さないことを見る。
+ * どこにも残さないこと・受験者が開けない試験 (登録簿に無い鍵) を知らせることを見る。
  */
 
 const FOLDER = 'e2e-1445';
@@ -42,6 +43,23 @@ const focused = (page: Page) => page.locator(':focus');
 async function freshPrivateJwk(): Promise<JsonWebKey> {
   const pair = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   return webcrypto.subtle.exportKey('jwk', pair.privateKey);
+}
+
+/** 作問画面が読む出題者鍵の登録簿を、この鍵だけが入ったものにする (手元の `localKeys.ts` の中身に左右されない) */
+async function registerOnly(page: Page, keyId: string, { kty, crv, x, y }: JsonWebKey): Promise<void> {
+  const entry = {
+    keyId,
+    algorithm: 'ECDSA-P256',
+    publicKeyJwk: { kty, crv, x, y },
+    status: 'active',
+    validFrom: '2026-01-01T00:00:00.000Z',
+  };
+  await page.route('**/examAuthorityKeys/localKeys.ts*', async (route) => {
+    await route.fulfill({
+      response: await refetch(route),
+      body: `export const LOCAL_EXAM_AUTHORITY_KEYS = ${JSON.stringify([entry])};`,
+    });
+  });
 }
 
 async function readDownload(download: Download): Promise<Record<string, unknown>> {
@@ -134,6 +152,32 @@ test('/author: 監督コードと署名鍵の欄は、配布のビューで試�
   await exportEntry(page, CLASS).click();
   await expect(buildButton(page)).toHaveAttribute('data-kind', 'class');
   await expect(secrets.filter({ visible: true })).toHaveCount(0);
+});
+
+test('/author: 登録簿に無い鍵では、受験者が開けないことを書き出す前と後に知らせ、登録済みの鍵では知らせない (#1664)', async ({
+  page,
+}) => {
+  const jwk = await freshPrivateJwk();
+  await registerOnly(page, 'exam-e2e-registered', jwk);
+  await openAuthorFolder(page, FOLDER, { ...TWO_PROBLEMS, [EXAM]: EXAM_TEXT });
+  await openExportView(page);
+  const before = page.locator('[data-note="key-unregistered"]');
+  const after = page.locator('#author-result-overlay [data-key-trust]');
+  await page.locator('#author-jwk').fill(JSON.stringify(jwk));
+  await expect(before).toBeHidden();
+
+  // 打ち間違えた keyId。書き出しは止めない
+  await page.locator('#author-keyid').fill('exam-e2e-registerd');
+  await expect(before).toBeVisible();
+  await Promise.all([page.waitForEvent('download'), buildButton(page).click()]);
+  await expect(after).toHaveAttribute('data-key-trust', 'unregistered');
+  await page.locator('#author-result-close').click();
+
+  await page.locator('#author-keyid').fill('exam-e2e-registered');
+  await expect(before).toBeHidden();
+  await Promise.all([page.waitForEvent('download'), buildButton(page).click()]);
+  await expect(page.locator('#author-result-overlay')).toBeVisible();
+  await expect(after).toHaveCount(0);
 });
 
 /** ページが残せる場所の中身: OPFS の全ファイル・IndexedDB の全レコード・localStorage・URL・HTML (data 属性) */

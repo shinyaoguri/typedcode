@@ -236,7 +236,9 @@ export const en: TranslationKeys = {
       privateWarning: 'The private key is shown only once. Store it safely and never share or commit it.',
       registryEntryLabel: 'Public key entry (append to registry)',
       registryHint:
-        'Append this entry to packages/shared/src/examAuthorityKeys/registry.ts and open a PR to make it verifiable in production.',
+        'Open a PR that appends this entry to packages/shared/src/examAuthorityKeys/registry.ts. Students can open your exams once a version with the entry is released.',
+      unregistered:
+        'This keyId is not in the exam authority key registry. Students cannot open an exam exported with it. Check that the keyId is correct. A new key works once a version with its public key registered is released.',
       downloadPrivate: 'Save private key',
     },
     welcome: {
@@ -607,6 +609,10 @@ export const en: TranslationKeys = {
       proctorCodeLabel: 'Proctor code',
       proctorWarning:
         'Record this code now. It is not contained in the plaintext, so losing it makes the problem undecryptable.',
+      keyUnregistered:
+        'Students cannot open this exam yet. The key that signed it is not in the exam authority key registry. If the keyId is correct, do not hand out the exam until a version with the public key registered is released.',
+      keyRejected:
+        'Students cannot open this exam. The private signing key does not match the registered public key, or the key is revoked or outside its validity period. Check the key and export again.',
       keyId: 'keyId',
       packageHash: 'packageHash',
       linkHeading: 'Link that opens the exam',
