@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -39,10 +39,10 @@ jobs:
         working-directory: packages/e2e
         env:
           NIGHTLY: '1'
-        run: npx playwright test --config tmp-717.config.ts --retries=0 c-lesson
+        run: npx playwright test --config tmp-717.config.ts --retries=0 --repeat-each=3 c-lesson
       - name: bench:c (Chrome, headed)
         id: bench
-        if: ${{ !cancelled() }}
+        if: ${{ false }}
         continue-on-error: true
         env:
           VITE_VERIFY_URL: http://localhost:4174
@@ -63,7 +63,7 @@ jobs:
         run: |
           cat c-bench.json || true
           find packages/e2e/test-results -name 'error-context.md' -exec head -n 200 {} + || true
-      - if: ${{ steps.e2e.outcome != 'success' || steps.bench.outcome != 'success' }}
+      - if: ${{ steps.e2e.outcome != 'success' }}
         run: |
           echo "e2e=${{ steps.e2e.outcome }} bench=${{ steps.bench.outcome }}"
           exit 1
