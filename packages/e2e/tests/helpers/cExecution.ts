@@ -19,7 +19,7 @@ export const FIRST_RUN_TIMEOUT_MS = 240_000;
 /** アクティブなタブの中身を code に置き換える (Monaco の自動補完・自動インデントを通らない 1 回の編集で入れる) */
 export async function replaceCode(app: EditorApp, code: string): Promise<void> {
   await app.focusEditor();
-  await app.page.keyboard.press('ControlOrMeta+A');
+  await app.page.keyboard.press(`${await app.monacoModifier()}+A`);
   await app.page.keyboard.press('Delete');
   await app.injectCodeBlock(code);
 }

@@ -4,5 +4,5 @@ import base from './playwright.build.config.js';
 
 export default defineConfig({
   ...base,
-  projects: [{ name: 'chrome', use: { ...base.projects?.[0]?.use, channel: 'chrome', headless: false, video: 'off' } }],
+  projects: [{ name: 'chrome', use: { ...base.projects?.[0]?.use, userAgent: undefined, channel: 'chrome', headless: false, video: 'off' } }],
 });

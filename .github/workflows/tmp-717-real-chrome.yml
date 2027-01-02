@@ -39,7 +39,7 @@ jobs:
         working-directory: packages/e2e
         env:
           NIGHTLY: '1'
-        run: npx playwright test --config tmp-717.config.ts --retries=0 --repeat-each=3 c-lesson
+        run: npx playwright test --config tmp-717.config.ts --retries=0 --repeat-each=2 c-lesson
       - name: bench:c (Chrome, headed)
         id: bench
         if: ${{ false }}
