@@ -16,7 +16,7 @@
  * - 公開鍵の API フェッチ。本番運用時にも registry が source of truth。
  */
 
-import { type typingProofV1, typingProofV2 } from '@typedcode/shared';
+import { hashSignedCheckpointPayload, type typingProofV1, typingProofV2 } from '@typedcode/shared';
 import type { CheckpointData, SignedCheckpointEnvelope, SignedCheckpointInput } from '@typedcode/shared';
 import { SIGNING_FLUSH_RESEND_JITTER_MS, WORKERS_FETCH_TIMEOUT_MS } from '../config/timeouts.js';
 import { LEGACY_PROOF_SPEC, type TabProofSpec } from '../config/proofSpec.js';
@@ -645,15 +645,16 @@ export class SignedCheckpointService {
     return token;
   }
 
-  /** 次の cp の `previousSignedCheckpointHash` になる、この cp の連鎖 hash (仕様ごとの式) */
+  /**
+   * 次の cp の `previousSignedCheckpointHash` になる、この cp の連鎖 hash (仕様ごとの式)。式を動的 import で読まない (#1669):
+   * タブを開いたまま新しい版が配信されると chunk が取れず、そのタブの署名が最初の 1 つで止まる
+   */
   private async linkHashOf(envelope: AnySignedCheckpointEnvelope): Promise<string> {
     switch (this.spec) {
       case 'typing-proof@2':
         return typingProofV2.computeCheckpointLinkHashV2(envelope.payload as typingProofV2.SignedCheckpointPayloadV2);
-      case 'legacy': {
-        const { hashSignedCheckpointPayload } = await import('@typedcode/shared/checkpoint');
+      case 'legacy':
         return hashSignedCheckpointPayload(envelope.payload as SignedCheckpointEnvelope['payload']);
-      }
     }
   }
 

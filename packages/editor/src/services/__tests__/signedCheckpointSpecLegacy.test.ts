@@ -77,4 +77,22 @@ describe('SignedCheckpointService for a legacy tab (#935)', () => {
     );
     service.dispose();
   });
+
+  // #1669: タブを開いたまま新しい版が配信されると、まだ読んでいない chunk は取れない。署名の途中で chunk を読みに行かない
+  it('keeps signing when a chunk of the running build can no longer be loaded', async () => {
+    vi.doMock('@typedcode/shared/checkpoint', () => {
+      throw new TypeError('Failed to fetch dynamically imported module');
+    });
+    const { service, bodies, attached } = createService();
+    try {
+      service.handleNewCheckpoint(makeCheckpoint(0));
+      await vi.waitFor(() => expect(attached).toHaveLength(1));
+      service.handleNewCheckpoint(makeCheckpoint(5));
+      await vi.waitFor(() => expect(attached.map((a) => a.eventIndex)).toEqual([0, 5]), { timeout: 2000 });
+      expect(bodies).toHaveLength(2);
+    } finally {
+      service.dispose();
+      vi.doUnmock('@typedcode/shared/checkpoint');
+    }
+  });
 });
