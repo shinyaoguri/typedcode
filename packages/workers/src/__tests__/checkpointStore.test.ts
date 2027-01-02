@@ -267,7 +267,11 @@ describe('store settings of the deployed environments (ADR-1416 stage 1)', () =>
   });
 
   // class を足した配信より前へは戻せないので、production は宣言だけの配信 (値は kv) から始める
-  it('declares no object on production yet', () => {
-    expect(checkpointStoreConfig('production')).toEqual({ store: undefined, binding: undefined, exports: {} });
+  it('declares the object class on production but still signs with KV', () => {
+    expect(checkpointStoreConfig('production')).toEqual({
+      store: 'kv',
+      binding: { name: 'CHECKPOINT_SESSION_OBJECTS', className: CheckpointSession.name },
+      exports: { [CheckpointSession.name]: { type: '"durable-object"', storage: '"sqlite"' } },
+    });
   });
 });

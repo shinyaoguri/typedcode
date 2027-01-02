@@ -31,6 +31,9 @@ ENVIRONMENT = "production"
 # (editor=/, verify=/verify) なので origin は 1 つ。カスタムドメインと既定の
 # pages.dev の両方を許可する。シークレットではない公開ドメインなので直接 commit してよい。
 ALLOWED_ORIGINS = "https://typedcode.dev,https://typedcode.pages.dev"
+# 署名の記録の保存先 ("kv" / "durable-object"。ADR-1416)。production はまだ KV。下の class の宣言だけを先に配信し、
+# 切り替えは次の配信に分ける (#1456。docs/operations.md「Durable Object と記録の保存先」)。
+CHECKPOINT_STORE = "kv"
 
 # 必須シークレットを宣言 (wrangler secret put で投入)。未設定のままデプロイすると
 # wrangler が deploy 時にエラーにするので、設定漏れによる本番事故を防げる。
@@ -51,3 +54,13 @@ id = "dbc5d23dd68442379d5ed613494ede6a"
 name = "CHECKPOINT_SIGN_RATE_LIMITER"
 namespace_id = "1328003"
 simple = { limit = 600, period = 60 }
+
+# sessionId ごとの Durable Object (ADR-1416)。**この宣言を配信した後は、それより前の版へ `wrangler rollback` できない**
+# (docs/operations.md「Durable Object と記録の保存先」)。class の名前は src/index.ts の export と一致させる。
+[[durable_objects.bindings]]
+name = "CHECKPOINT_SESSION_OBJECTS"
+class_name = "CheckpointSession"
+
+[exports.CheckpointSession]
+type = "durable-object"
+storage = "sqlite"
