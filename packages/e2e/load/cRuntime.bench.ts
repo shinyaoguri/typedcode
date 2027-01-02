@@ -95,20 +95,23 @@ function browserRss(profile: string): number | null {
 
 async function typeProgram(app: EditorApp, code: string): Promise<void> {
   await app.focusEditor();
-  await app.page.keyboard.press('Control+A');
+  await app.page.keyboard.press('ControlOrMeta+A');
   await app.page.keyboard.press('Delete');
   await app.page.keyboard.type(code);
 }
 
 async function runOnce(page: Page): Promise<void> {
   const run = await startRun(page);
-  // waitOutcome の確認の間隔 (最大 2 秒) を時間に混ぜないよう、終わりは状態の変化で待つ
+  // waitOutcome の確認の間隔 (最大 2 秒) を時間に混ぜないよう、終わりは状態の変化で待つ。条件は waitOutcome と同じ:
+  // 実行ボタンは gcc と ./main を続けて打つので、run の番号は 1 回で 2 つ進む (#1631)
   await page.waitForFunction(
     ([selector, id]) => {
       const el = document.querySelector<HTMLElement>(String(selector));
-      return el?.dataset.execRun === id && el?.dataset.execState === 'idle';
+      if (!el) return false;
+      const { execRun, execState, shellState } = el.dataset;
+      return Number(execRun) >= Number(id) && execState === 'idle' && shellState !== 'busy';
     },
-    [TERMINAL, String(run)] as const,
+    [TERMINAL, run] as const,
     { timeout: FIRST_RUN_TIMEOUT_MS }
   );
   const outcome = await waitOutcome(page, run, 5_000);
