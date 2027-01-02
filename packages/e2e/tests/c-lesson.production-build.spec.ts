@@ -128,14 +128,3 @@ async function runAndWaitWithInput(app: EditorApp, line: string): Promise<string
   await answer(app.page, line);
   return waitOutcome(app.page, run, 60_000);
 }
-
-// 一時的 (#1663)。main には入れない
-test.afterEach(async ({ page }, info) => {
-  const out = await page.evaluate(() => ({
-    term: document.querySelector('#xterm-container .xterm-rows')?.textContent,
-    code: [...document.querySelectorAll('.monaco-editor .view-line')].map((l) => l.textContent),
-    visible: document.visibilityState,
-    focus: document.hasFocus(),
-  }));
-  console.log(`TMPDBG ${info.status} ${JSON.stringify(out)}`);
-});
