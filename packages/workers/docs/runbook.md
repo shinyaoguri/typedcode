@@ -34,7 +34,7 @@ KV の失敗のログ (`KV read failed` / `initial session record write failed` 
 ## 2. HTTP ステータスとログを集める
 
 - **ブラウザ** (再現できる利用者・自分のテスト用セッション): 開発者ツールの Network で `/api/session/start` と `/api/checkpoint/sign` のステータスと応答の本文 (`code`) を見る。editor は失敗した署名を backoff で再送し (1・2・4・8・16・30・60 秒…)、10 回で諦めて Console に `[SignedCheckpointService] giving up on checkpoint event=<N> after 10 attempts: HTTP <status> …` を出す。諦めた cp は未署名のまま proof に残る
-- **Worker のログ**: Cloudflare のダッシュボード → Workers & Pages → `typedcode-api` (staging は `typedcode-api-staging`、beta は `typedcode-api-beta`) → Logs。どの環境も、Worker が出した行 (`[checkpoint] …` など) は全件残る。成功した要求も含む要求ごとの記録が残るのは production だけで、staging と beta では `wrangler tail` を開いた状態で再現する ([operations.md](operations.md))。メンテナの手元からは `npx wrangler tail --config wrangler.staging.toml` (beta は `wrangler.beta.toml`、production は `wrangler.production.toml`) でも読める
+- **Worker のログ**: Cloudflare のダッシュボード → Workers & Pages → `typedcode-api` (staging は `typedcode-api-staging`、beta は `typedcode-api-beta`) → Logs。どの環境も、Worker が出した行 (`[checkpoint] …` など) は全件残る。要求ごとの記録はどの環境にも残らないので、成功した要求も見るときは `wrangler tail` を開いた状態で再現する ([operations.md](operations.md))。メンテナの手元からは `npx wrangler tail --config wrangler.staging.toml` (beta は `wrangler.beta.toml`、production は `wrangler.production.toml`) でも読める
 - **429 の出どころ**: 応答に Worker の JSON (`{ "error", "code" }`) があれば Worker、無ければ Worker の手前で止まっている ([4](#4-http-429))
 
 ## 3. 保存エラー (KV)
@@ -58,7 +58,7 @@ KV の失敗のログ (`KV read failed` / `initial session record write failed` 
 ## 4. HTTP 429
 
 - **Worker が返す 429** (本文が JSON で `code` がある): `TAB_LIMIT_EXCEEDED` (1 セッションのタブが 64 を超えた) と `SESSION_LIMIT_EXCEEDED` (1 タブの署名が 50,000 を超えた)。授業の通常の操作では届かない数なので、同じセッションを開き直し続けるクライアントの不具合や濫用を疑う。どちらも Worker のログには行を出さない
-- **Worker が返す 429 のうち `RATE_LIMITED`** (#1328): 同じ `sessionId` の要求が 60 秒に 600 件を超えた。上の 2 つと同じく、ログに行は出さない (要求ごとの記録の HTTP 429 だけが残る)。editor は再送するので、1〜2 分で署名が付けば対応は要らない。正規の利用で届くのは、長い通信断の間に溜めた署名を一度に送ったときだけなので、断の心当たりが無いのに続くなら、同じセッションで要求を繰り返すクライアントの不具合や濫用を疑う。上限の計算は [api.md](api.md)「sessionId ごとの要求頻度の上限」
+- **Worker が返す 429 のうち `RATE_LIMITED`** (#1328): 同じ `sessionId` の要求が 60 秒に 600 件を超えた。上の 2 つと同じく、ログに行は出さない (件数はダッシュボードの Metrics の状態コードで見る)。editor は再送するので、1〜2 分で署名が付けば対応は要らない。正規の利用で届くのは、長い通信断の間に溜めた署名を一度に送ったときだけなので、断の心当たりが無いのに続くなら、同じセッションで要求を繰り返すクライアントの不具合や濫用を疑う。上限の計算は [api.md](api.md)「sessionId ごとの要求頻度の上限」
 - **頻度の上限が効いていない**: ログに `[checkpoint] rate limit check failed (signing anyway):` があれば、binding の呼び出しが失敗し、数えずに署名している。署名には影響しない
 - **Worker の手前で返る 429** (本文が JSON でない): ゾーンの Rate limiting rule ([api.md](api.md)「Rate Limiting の設定」)。Worker まで届かないので Worker のログには何も残らず、ダッシュボードのゾーンの Security → Events に、そのルールの一致として残る。学内で出口 IP を共有する授業では、同じ IP からの件数が 1 人の何十倍にもなる。上限値の決め方と、実際に当たっているかの確かめ方は api.md の同じ節にある
 - 429 で署名が止まると、提出物は「末尾だけ未署名」になりやすい (提出の直前に件数が集中する)。開始時の `/api/session/start` が止まると、そのタブは開始トークンを持たず、署名も要求できない

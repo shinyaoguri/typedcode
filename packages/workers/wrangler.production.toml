@@ -19,11 +19,15 @@ name = "typedcode-api"
 main = "src/index.ts"
 compatibility_date = "2025-12-26"
 
-# Workers Logs を有効化 (運用時の観測性)。head_sampling_rate=1 は低トラフィックな
-# 署名 API 向けに全リクエストを記録する。トラフィックが増えたら下げる。
+# Workers Logs を有効化 (運用時の観測性)。Worker が出した行 (console.*) は全件残し、要求ごとの記録
+# (invocation logs) は残さない (#1412・#1674。IP アドレスを含みうるため。docs/operations.md)。
 [observability]
 enabled = true
+
+[observability.logs]
+enabled = true
 head_sampling_rate = 1
+invocation_logs = false
 
 [vars]
 ENVIRONMENT = "production"

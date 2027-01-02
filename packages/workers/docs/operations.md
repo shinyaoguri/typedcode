@@ -6,9 +6,8 @@ wrangler の設定、シークレットの宣言、ローカルの立ち上げ�
 
 `wrangler.{staging,production}.toml` に以下を宣言している (dev の `wrangler.toml` は skip-worktree なので対象外):
 
-- **`[observability] enabled = true`**: Workers Logs を有効化。残すものは環境で違う (#1412)。
-  - staging / beta: `[observability.logs]` で `invocation_logs = false`。Worker が出した行 (`console.warn` / `console.error`) は全件残し (`head_sampling_rate = 1`)、要求ごとの記録は残さない。要求の数と状態コードはダッシュボードの Metrics で見る。1 件ずつ追うときは `wrangler tail` ([runbook.md](runbook.md) の 2)
-  - production: 要求ごとの記録も全件残す
+- **`[observability] enabled = true`**: Workers Logs を有効化。残すものはどの環境も同じ (#1412・#1674)。
+  - `[observability.logs]` で `invocation_logs = false`。Worker が出した行 (`console.warn` / `console.error`) は全件残し (`head_sampling_rate = 1`)、要求ごとの記録は残さない (署名の数に比例して増え、IP アドレスを含みうるため)。要求の数と状態コードはダッシュボードの Metrics で見る。1 件ずつ追うときは `wrangler tail` ([runbook.md](runbook.md) の 2)
   - 量を減らすときに `head_sampling_rate` を下げない。応答からは分からない保存の失敗 ([runbook.md](runbook.md) の 3) の行も同じ率で消える。同じ理由で、正規の要求のたびに行を出すコードも足さない
 - **`[secrets] required = [...]`**: `TURNSTILE_SECRET_KEY` / `CHECKPOINT_SIGNING_KEY_ID` / `CHECKPOINT_SIGNING_KEY_JWK` を必須宣言 (export 前アテステーションの署名用 secret は #415 で外した。Worker に残っていても無害で、消す順序は CHANGELOG)。`wrangler secret put` 漏れがあると **deploy 時にエラー**になり、設定漏れによる本番事故を防ぐ。`--dry-run` (CI の config 検証) では secret の存在チェックは走らない。
 

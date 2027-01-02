@@ -696,7 +696,7 @@ export async function installTermsAccepted(target: Page | BrowserContext): Promi
   await target.addInitScript(() => {
     const KEY = 'typedcode-terms-accepted';
     const now = Date.now();
-    const value = JSON.stringify({ version: '1.3', timestamp: now, agreedAt: new Date(now).toISOString() });
+    const value = JSON.stringify({ version: '1.4', timestamp: now, agreedAt: new Date(now).toISOString() });
     const put = () => {
       try {
         window.localStorage.setItem(KEY, value);

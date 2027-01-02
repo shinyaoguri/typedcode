@@ -274,6 +274,7 @@ export interface TranslationKeys {
     privacyTypedContent: string;
     privacyScreenshots: string;
     privacyLocalOnly: string;
+    privacyAnalytics: string;
     privacyExportWarning: string;
     privacyNote: string;
 

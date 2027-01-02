@@ -737,6 +737,10 @@ const SHOTS = [
       'エディタ (授業モード): 利用規約の「ハッシュチェーンと証明」と「データ保存」を開いた状態 (SEB の記録とサーバへ送るもの。#1602)',
   },
   {
+    file: '122-terms-privacy.png',
+    caption: 'エディタ (授業モード): 利用規約の「プライバシーと注意事項」を開いた状態 (アクセス解析と接続情報。#1674)',
+  },
+  {
     file: '106-editor-panels-open.png',
     caption: 'エディタ (自由利用): ターミナルとログを開いた状態。右上の角の開閉のボタンが塗りつぶしになる (#1613)',
   },
@@ -2269,6 +2273,16 @@ test.describe('見た目・動きの証跡 @shots', () => {
     }
     await page.locator('[data-dialog="terms"] [data-i18n-html="terms.dataStorageDesc"]').scrollIntoViewIfNeeded();
     await shoot(page, '105-terms-proof-and-storage.png');
+  });
+
+  // 122 (#1674): 規約の「プライバシーと注意事項」。アクセス解析と接続元の IP アドレスの項目がある
+  test('利用規約のプライバシーの説明を撮る @shots', async ({ page }) => {
+    const app = new EditorApp(page);
+    await app.openModeFresh('class', { acceptTerms: false, waitReady: false });
+    await waitDialogOpen(app, 'terms');
+    await page.locator('[data-dialog="terms"] details:has([data-i18n="terms.privacyTitle"]) summary').click();
+    await page.locator('[data-dialog="terms"] [data-i18n="terms.privacyNote"]').scrollIntoViewIfNeeded();
+    await shoot(page, '122-terms-privacy.png');
   });
 
   // 18 (#240 / #644): 利用規約のモーダルの冒頭。どのモードでも証明しないことの注記が案内の直後にある
